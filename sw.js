@@ -1,7 +1,8 @@
 // Сервис-воркер: сохраняет файлы приложения в телефоне,
-// чтобы «Качалка» открывалась и без интернета.
+// чтобы «Качалка» открывалась и без интернета, и показывает уведомления,
+// даже когда приложение закрыто.
 // Стратегия: сначала пробуем сеть (свежая версия), если её нет — берём из памяти.
-const CACHE = 'kachalka-v1';
+const CACHE = 'kachalka-v2';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'
@@ -33,4 +34,27 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('./index.html')))
   );
+});
+
+// Пришло уведомление от сервера — показать его
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'Качалка', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Качалка', {
+    body: d.body || '',
+    tag: d.tag || undefined,
+    icon: './icons/icon-192.png',
+    badge: './icons/icon-192.png',
+    data: { url: './' },
+  }));
+});
+
+// Нажали на уведомление — открыть приложение (или переключиться на уже открытое)
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) { if ('focus' in c) return c.focus(); }
+    return self.clients.openWindow('./');
+  })());
 });

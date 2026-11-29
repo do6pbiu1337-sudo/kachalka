@@ -32,6 +32,11 @@ const REWARD_EMOJIS = ['🍕', '🍔', '🍣', '🍰', '🍦', '☕️', '🎮',
   '🎣', '🚗', '✈️', '🏖️', '🎟️', '🧸', '⌚️', '🍷', '🎳'];
 const SKIP_REASONS = ['Болею', 'Нет возможности', 'Выходной', 'В дороге'];
 
+// Сервер уведомлений (Cloudflare Worker) и его открытый ключ
+const PUSH_SERVER = 'https://kachalka-push.kachalka-push.workers.dev';
+const VAPID_PUBLIC = 'BDLE6K5dQj_NFQlCJH4bvjAVGj8zwN5pZ5CTU9yGAtN_wBQWd-IASq7SPfOUvDaz7V3ZX2aUxGO83icvndFDd6w';
+const PUSH_SENT_KEY = 'kachalka.pushSent';
+
 const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4 4 9-9.5"/></svg>';
 const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4.5v15a1 1 0 001.5.86l12.5-7.5a1 1 0 000-1.72L7.5 3.64A1 1 0 006 4.5z"/></svg>';
 const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
@@ -105,8 +110,11 @@ function defaultState() {
       { id: uid(), name: 'Новая игра', emoji: '🎮', price: 1500 },
     ],
     ach: [],
-    settings: { theme: 'auto', accent: 'orange', name: 'Босс', hideInstall: false },
+    settings: { theme: 'auto', accent: 'orange', name: 'Босс', hideInstall: false, push: defaultPush() },
   };
+}
+function defaultPush() {
+  return { on: false, id: '', token: '', summary: '21:30', repeat: 0, quiet: { on: false, from: '23:00', to: '07:00' } };
 }
 
 function normalize(data) {
@@ -117,6 +125,8 @@ function normalize(data) {
   data.rewards = Array.isArray(data.rewards) ? data.rewards : [];
   data.ach = Array.isArray(data.ach) ? data.ach : [];
   data.settings = { ...d.settings, ...(data.settings || {}) };
+  const p = data.settings.push || {};
+  data.settings.push = { ...defaultPush(), ...p, quiet: { ...defaultPush().quiet, ...(p.quiet || {}) } };
   return data;
 }
 
@@ -131,6 +141,7 @@ function load() {
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast('⚠️ Не удалось сохранить'); }
+  schedulePushSync();
 }
 
 /* ---------- Дела: логика ---------- */
@@ -477,6 +488,8 @@ function renderSettings() {
     <div class="group"><div class="swatches">${Object.entries(ACCENTS).map(([k, c]) =>
       `<button class="swatch ${s.accent === k ? 'on' : ''}" style="background:${c}" data-action="accent" data-v="${k}" aria-label="Цвет"></button>`).join('')}</div></div>
 
+    ${pushSettingsHtml()}
+
     <div class="group-title">Мои дела · ${habits.length}</div>
     <div class="group">${habits.map((h) => `
       <button class="set-row" data-action="edit-habit" data-id="${h.id}"><span class="ic">${esc(h.emoji)}</span>
@@ -493,11 +506,162 @@ function renderSettings() {
 
     <div class="group-title">Скоро в Качалке</div>
     <div class="group">
-      ${[['🔔', 'Напоминания', 'уведомления в нужное время'], ['🩺', 'Дневник давления', 'фото тонометра, графики, PDF для врача'],
+      ${[['🩺', 'Дневник давления', 'фото тонометра, графики, PDF для врача'],
          ['🎯', 'Цели и вес', 'большие цели по шагам'], ['🏋️', 'Спорт дома', 'программы, таймер, советы']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${i}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 1</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 2</div>`;
+}
+
+/* ----- Настройки: напоминания ----- */
+function pushSettingsHtml() {
+  const p = S.settings.push;
+  const head = '<div class="group-title">Напоминания</div>';
+  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  if (!isStandalone() || !supported) {
+    return head + `<div class="group"><div class="set-row"><span class="ic">🔔</span><span class="lbl">Уведомления</span><span class="val">недоступны</span></div></div>
+      <div class="hint">${!isStandalone()
+        ? 'Уведомления на айфоне работают, только когда Качалка открыта с иконки на экране «Домой».'
+        : 'Этот телефон не поддерживает уведомления от веб-приложений. Нужна iOS 16.4 или новее.'}</div>`;
+  }
+  if (Notification.permission === 'denied') {
+    return head + `<div class="group"><div class="set-row"><span class="ic">🔕</span><span class="lbl">Уведомления</span><span class="val">запрещены</span></div></div>
+      <div class="hint">Разрешите их в «Настройки» айфона → «Уведомления» → «Качалка», затем вернитесь сюда.</div>`;
+  }
+  if (!p.on) {
+    return head + `<div class="group"><button class="set-row accent" data-action="push-on"><span class="ic">🔔</span><span class="lbl">Включить уведомления</span></button></div>
+      <div class="hint">Качалка напомнит о делах в то время, которое указано у дела, и пришлёт вечернюю сводку. Уже отмеченные дела не напоминаются.</div>`;
+  }
+  const st = ui.pushMsg || { cls: '', text: 'Соединяюсь с сервером…' };
+  const repeat = [[0, 'Нет'], [15, '15 мин'], [30, '30 мин'], [60, '1 час']]
+    .map(([v, l]) => `<button class="${p.repeat === v ? 'on' : ''}" data-action="push-repeat" data-v="${v}">${l}</button>`).join('');
+  const withTime = activeHabits().filter((h) => h.remind).length;
+  return head + `<div class="group">
+      <button class="set-row" data-action="push-off"><span class="ic">🔔</span><span class="lbl">Уведомления</span><span class="switch on" aria-label="Включены"></span></button>
+      <label class="cell">Вечерняя сводка<input id="p-summary" type="time" value="${p.summary}"></label>
+      <button class="set-row" data-action="push-quiet"><span class="ic">🌙</span><span class="lbl">Тихие часы</span><span class="switch ${p.quiet.on ? 'on' : ''}"></span></button>
+      ${p.quiet.on ? `<label class="cell">С<input id="p-qfrom" type="time" value="${p.quiet.from}"></label>
+        <label class="cell">До<input id="p-qto" type="time" value="${p.quiet.to}"></label>` : ''}
+      <div class="cell" style="min-height:40px;padding-top:8px">Повторить, если не отмечено</div>
+      <div class="seg inset">${repeat}</div>
+      <button class="set-row accent" data-action="push-test"><span class="ic">📨</span><span class="lbl">Проверить уведомление</span></button>
+    </div>
+    <div class="hint push-status"><span class="dot ${st.cls}"></span><span>${esc(st.text)}</span></div>
+    <div class="hint">Напоминания приходят для дел, у которых указано время (сейчас таких ${withTime}). Время меняется в «Мои дела» → дело → «Напоминание». Чтобы сводку не присылать — сотрите её время.</div>`;
+}
+
+/* =========================================================
+   УВЕДОМЛЕНИЯ: связь с сервером
+   ========================================================= */
+function b64uToBytes(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+}
+const randomId = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-'[b & 63]).join('');
+
+function setPushMsg(cls, text) {
+  ui.pushMsg = { cls, text };
+  if (ui.tab === 'settings') {
+    const el = document.querySelector('.push-status');
+    if (el) el.innerHTML = `<span class="dot ${cls}"></span><span>${esc(text)}</span>`;
+  }
+}
+
+async function pushSubscription() {
+  const reg = await navigator.serviceWorker.ready;
+  return (await reg.pushManager.getSubscription())
+    || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(VAPID_PUBLIC) });
+}
+
+// Что отправляем на сервер: дела (название, значок, дни, время), что закрыто сегодня, настройки
+function pushPayload(sub) {
+  const p = S.settings.push, t = todayKey();
+  const closed = activeHabits().filter((h) => { const e = entry(t, h.id) || {}; return e.done || e.skip; }).map((h) => h.id);
+  return {
+    id: p.id, token: p.token, sub: sub.toJSON ? sub.toJSON() : sub,
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Moscow',
+    summary: p.summary, repeat: p.repeat, quiet: p.quiet,
+    habits: activeHabits().map((h) => ({ id: h.id, name: h.name, emoji: h.emoji, days: h.days, remind: h.remind || '', points: h.points })),
+    done: { date: t, ids: closed },
+  };
+}
+
+async function pushPost(path, body) {
+  const res = await fetch(PUSH_SERVER + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+  return data;
+}
+
+let pushTimer = null, pushBusy = false, pushAgain = false;
+function schedulePushSync() {
+  if (!S || !S.settings.push.on) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(pushSync, 1500);
+}
+// Отправить данные на сервер (только если что-то поменялось)
+async function pushSync(force = false) {
+  const p = S.settings.push;
+  if (!p.on || !PUSH_SERVER) return;
+  if (pushBusy) { pushAgain = true; return; }
+  pushBusy = true;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) { setPushMsg('warn', 'Подписка потерялась — выключите и снова включите уведомления'); return; }
+    const body = JSON.stringify(pushPayload(sub));
+    if (!force && localStorage.getItem(PUSH_SENT_KEY) === body) { setPushMsg('ok', 'Работают. Сервер знает актуальное расписание'); return; }
+    await pushPost('/sync', JSON.parse(body));
+    localStorage.setItem(PUSH_SENT_KEY, body);
+    setPushMsg('ok', 'Работают. Сервер знает актуальное расписание');
+  } catch (e) {
+    setPushMsg('warn', 'Нет связи с сервером. Повторю, когда появится интернет');
+  } finally {
+    pushBusy = false;
+    if (pushAgain) { pushAgain = false; schedulePushSync(); }
+  }
+}
+
+async function pushEnable() {
+  if (!PUSH_SERVER) { toast('Сервер уведомлений ещё не подключён'); return; }
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { render(); toast('Уведомления не разрешены'); return; }
+    const p = S.settings.push;
+    if (!p.id) { p.id = 'dev_' + randomId(24); p.token = randomId(40); }
+    await pushSubscription();
+    p.on = true;
+    localStorage.removeItem(PUSH_SENT_KEY);
+    save(); render();
+    await pushSync(true);
+    if (ui.pushMsg && ui.pushMsg.cls === 'ok') toast('🔔 Уведомления включены');
+  } catch (e) {
+    toast('Не получилось включить уведомления');
+    setPushMsg('warn', 'Ошибка: ' + (e && e.message ? e.message : e));
+  }
+}
+
+async function pushDisable() {
+  const p = S.settings.push;
+  try { await pushPost('/off', { id: p.id, token: p.token }); } catch (e) { /* сервер сам забудет телефон */ }
+  try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { /* ничего */ }
+  p.on = false; ui.pushMsg = null;
+  localStorage.removeItem(PUSH_SENT_KEY);
+  save(); render(); toast('Уведомления выключены');
+}
+
+async function pushTest() {
+  const p = S.settings.push;
+  setPushMsg('', 'Отправляю проверочное уведомление…');
+  try {
+    await pushSync(true);
+    const r = await pushPost('/test', { id: p.id, token: p.token });
+    if (r.ok) setPushMsg('ok', 'Отправлено. Если не пришло — проверьте режим «Не беспокоить»');
+    else setPushMsg('warn', 'Apple не принял уведомление (код ' + r.status + ')');
+  } catch (e) {
+    setPushMsg('warn', 'Нет связи с сервером');
+  }
 }
 
 /* =========================================================
@@ -928,6 +1092,13 @@ document.addEventListener('click', (ev) => {
     case 'accent': S.settings.accent = el.dataset.v; save(); render(); break;
     case 'export': exportData(); break;
     case 'import': $('#import-file').click(); break;
+    case 'push-on': pushEnable(); break;
+    case 'push-off':
+      confirmSheet({ emoji: '🔕', title: 'Выключить уведомления?', text: 'Напоминания и вечерняя сводка перестанут приходить. Включить снова можно в любой момент.', ok: 'Выключить', danger: true }, pushDisable);
+      break;
+    case 'push-test': pushTest(); break;
+    case 'push-quiet': S.settings.push.quiet.on = !S.settings.push.quiet.on; save(); render(); break;
+    case 'push-repeat': S.settings.push.repeat = Number(el.dataset.v); save(); render(); break;
 
     /* общее */
     case 'close-sheet': closeSheet(); break;
@@ -945,6 +1116,10 @@ document.addEventListener('click', (ev) => {
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 's-name') { S.settings.name = ev.target.value.trim().slice(0, 20); save(); }
   if (ev.target.id === 'import-file' && ev.target.files[0]) { importData(ev.target.files[0]); ev.target.value = ''; }
+  const pp = S.settings.push;
+  if (ev.target.id === 'p-summary') { pp.summary = ev.target.value || ''; save(); }
+  if (ev.target.id === 'p-qfrom' && ev.target.value) { pp.quiet.from = ev.target.value; save(); }
+  if (ev.target.id === 'p-qto' && ev.target.value) { pp.quiet.to = ev.target.value; save(); }
 });
 
 // Enter в поле названия = «Готово»
@@ -964,7 +1139,8 @@ function checkNewDay() {
   }
   if (ui.timer) timerTick();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewDay(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewDay(); pushSync(); } });
+window.addEventListener('online', () => pushSync());
 setInterval(checkNewDay, 60000);
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
@@ -973,5 +1149,5 @@ load();
 render();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(() => pushSync()).catch(() => {}));
 }
