@@ -724,3 +724,31 @@ html[data-theme="night"] .tab-pill{background:rgba(24,33,74,.97);box-shadow:0 8p
 .fact-top .t-ic svg{width:16px;height:16px}
 .fact-text{font-size:17px;line-height:1.38;font-weight:500;margin:9px 0 8px}
 .fact-src{font-size:13px;color:var(--accent)}
+
+/* ---------- версия 19: «Глобальные цели» и кнопка «Награды» ---------- */
+.tab{width:48px;height:48px;border-radius:24px}
+.tab svg{width:23px;height:23px}
+.tab-add{width:60px;height:60px;border-radius:30px}
+.gl-list{display:flex;flex-direction:column;gap:10px}
+.gl-card{background:var(--card);border:1px solid var(--glass-b,transparent);border-radius:22px;padding:13px 15px;cursor:pointer}
+.gl-card.main{background:rgba(63,193,201,.16);margin-top:4px;padding:15px 16px}
+.gl-card.main .gl-name{font-size:19px}
+.gl-card.done{opacity:.7}
+.gl-eyebrow{font-size:13px;font-weight:600;color:var(--accent);margin-bottom:6px}
+.gl-top{display:flex;align-items:center;gap:10px}
+.gl-top .t-ic{width:32px;height:32px}
+.gl-name{flex:1;min-width:0;font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.gl-tag{font-size:12px;padding:3px 8px;border-radius:9px;background:rgba(127,119,221,.25);color:#C9C3FF;flex:none}
+.gl-sub{font-size:13px;color:var(--text2);margin-top:6px}
+.gl-card .bar{height:7px;margin-top:10px}
+.g-plus{flex:none;height:32px;min-width:44px;padding:0 10px;border-radius:16px;background:var(--accent);color:#06202A;font-weight:700;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:16px;background:var(--card);border:1px solid var(--glass-b,transparent);font-size:14px;font-weight:500}
+.chip svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--accent)}
+.g-count{display:flex;align-items:center;justify-content:center;gap:18px;margin:16px 0 4px}
+.g-btn{width:56px;height:56px;border-radius:28px;background:var(--fill);font-size:20px;font-weight:700}
+.g-btn.on{background:var(--accent);color:#06202A}
+.g-big{display:flex;flex-direction:column;align-items:center;font-size:40px;font-weight:700;line-height:1.1;min-width:110px;font-variant-numeric:tabular-nums}
+.g-big span{font-size:14px;font-weight:500;color:var(--text2)}
+.g-mainrow{margin-top:14px;background:var(--card);border-radius:16px}
+.cell select{border:0;background:transparent;color:var(--accent);font:inherit;text-align:right;max-width:190px;outline:none}
