@@ -545,8 +545,7 @@ function renderToday() {
   sections += `<button class="set-row add-row" data-action="new-habit"><span class="ic">${ICON_PLUS}</span><span class="lbl">Новое дело</span></button>
     ${activeHabits().length ? '<div class="hint">Нажмите на дело, чтобы изменить или удалить его.</div>' : ''}`;
 
-  // плитки 2×2: дела, спорт, давление, вес
-  const spMin = Math.round(S.workouts.filter((w) => dkey(new Date(w.ts)) === k).reduce((a, w) => a + w.sec, 0) / 60);
+  // плитки: давление и вес
   const bLast = bpSorted()[0], wAll = wSorted(), wLast = wAll[0];
   const w90 = wAll.filter((e) => e.ts >= Date.now() - 90 * 86400000);
   const wDiff = w90.length > 1 ? wLast.kg - w90[w90.length - 1].kg : 0;
@@ -554,8 +553,6 @@ function renderToday() {
       <span class="t-top"><span class="t-ic">${ico(icon)}</span>${name}</span>
       <b class="t-val">${val}${unit ? ` <small>${unit}</small>` : ''}</b><span class="t-sub">${sub}</span></button>`;
   const tiles = `<div class="t-grid">
-    ${tile('c1', 'checkcircle', 'Дела', 'data-action="tab" data-tab="progress"', `${st.done}<small>/${st.total}</small>`, '', st.total && st.done === st.total ? 'всё сделано!' : `+${fmtNum(dayPts)} ★${best >= 2 ? ` · серия ${best}` : ''}`)}
-    ${tile('c2', 'dumbbell', 'Спорт', 'data-action="tab" data-tab="sport"', `${spMin}<small>/${SPORT_GOAL_MIN}</small>`, '', 'минут')}
     ${tile('c2', 'heartpulse', 'Давление', bLast ? 'data-action="health-view" data-v="bp"' : 'data-action="bp-new"', bLast ? `${bLast.sys}/${bLast.dia}` : '—', '', bLast ? bpLevel(bLast.sys, bLast.dia).name.toLowerCase() : 'записать')}
     ${tile('c1', 'scale', 'Вес', wLast ? 'data-action="health-view" data-v="weight"' : 'data-action="w-new"', wLast ? fmtKg(wLast.kg) : '—', wLast ? 'кг' : '', wLast ? (w90.length > 1 ? `${wDiff > 0 ? '+' : wDiff < 0 ? '−' : ''}${fmtKg(Math.abs(wDiff))} кг за 3 мес.` : fmtStamp(wLast.ts)) : 'записать')}
   </div>`;
@@ -729,7 +726,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 14</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 15</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
