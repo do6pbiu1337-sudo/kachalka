@@ -82,7 +82,7 @@ function fmtStamp(ts) {
 
 /* ---------- Данные ---------- */
 let S;
-const ui = { tab: 'today', day: todayKey(), lastToday: todayKey(), edit: null, redit: null, timer: null, confirmCb: null };
+const ui = { tab: 'today', day: todayKey(), lastToday: todayKey(), edit: null, redit: null, timer: null, confirmCb: null, bpRange: 30, bpEdit: null };
 
 function defaultState() {
   const t = todayKey();
@@ -104,13 +104,14 @@ function defaultState() {
     ],
     log: {},
     ledger: [],
+    bp: [],
     rewards: [
       { id: uid(), name: 'Пицца', emoji: '🍕', price: 300 },
       { id: uid(), name: 'Поход в кино', emoji: '🎬', price: 600 },
       { id: uid(), name: 'Новая игра', emoji: '🎮', price: 1500 },
     ],
     ach: [],
-    settings: { theme: 'auto', accent: 'orange', name: 'Босс', hideInstall: false, push: defaultPush() },
+    settings: { theme: 'auto', accent: 'orange', name: 'Босс', hideInstall: false, push: defaultPush(), bp: { remind: '' } },
   };
 }
 function defaultPush() {
@@ -124,9 +125,11 @@ function normalize(data) {
   data.ledger = Array.isArray(data.ledger) ? data.ledger : [];
   data.rewards = Array.isArray(data.rewards) ? data.rewards : [];
   data.ach = Array.isArray(data.ach) ? data.ach : [];
+  data.bp = Array.isArray(data.bp) ? data.bp : [];
   data.settings = { ...d.settings, ...(data.settings || {}) };
   const p = data.settings.push || {};
   data.settings.push = { ...defaultPush(), ...p, quiet: { ...defaultPush().quiet, ...(p.quiet || {}) } };
+  data.settings.bp = { remind: '', ...(data.settings.bp || {}) };
   return data;
 }
 
@@ -312,7 +315,7 @@ function ring(pct, size, stroke, cls = '') {
 function render() {
   applyTheme();
   const v = $('#view');
-  v.innerHTML = { today: renderToday, progress: renderProgress, rewards: renderRewards, settings: renderSettings }[ui.tab]();
+  v.innerHTML = { today: renderToday, progress: renderProgress, bp: renderBp, rewards: renderRewards, settings: renderSettings }[ui.tab]();
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
 }
 
@@ -506,11 +509,11 @@ function renderSettings() {
 
     <div class="group-title">Скоро в Качалке</div>
     <div class="group">
-      ${[['🩺', 'Дневник давления', 'фото тонометра, графики, PDF для врача'],
+      ${[['📷', 'Фото тонометра', 'цифры заполнятся сами по фото экрана'],
          ['🎯', 'Цели и вес', 'большие цели по шагам'], ['🏋️', 'Спорт дома', 'программы, таймер, советы']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${i}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 2</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 3</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -578,11 +581,16 @@ async function pushSubscription() {
 function pushPayload(sub) {
   const p = S.settings.push, t = todayKey();
   const closed = activeHabits().filter((h) => { const e = entry(t, h.id) || {}; return e.done || e.skip; }).map((h) => h.id);
+  const habits = activeHabits().map((h) => ({ id: h.id, name: h.name, emoji: h.emoji, days: h.days, remind: h.remind || '', points: h.points }));
+  if (S.settings.bp.remind) {
+    habits.push({ id: 'bp', name: 'Измерить давление', emoji: '🩺', days: [1, 2, 3, 4, 5, 6, 7], remind: S.settings.bp.remind, points: BP_POINTS });
+    if (bpMeasuredToday()) closed.push('bp');
+  }
   return {
     id: p.id, token: p.token, sub: sub.toJSON ? sub.toJSON() : sub,
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Moscow',
     summary: p.summary, repeat: p.repeat, quiet: p.quiet,
-    habits: activeHabits().map((h) => ({ id: h.id, name: h.name, emoji: h.emoji, days: h.days, remind: h.remind || '', points: h.points })),
+    habits,
     done: { date: t, ids: closed },
   };
 }
@@ -662,6 +670,210 @@ async function pushTest() {
   } catch (e) {
     setPushMsg('warn', 'Нет связи с сервером');
   }
+}
+
+/* =========================================================
+   ДНЕВНИК ДАВЛЕНИЯ (часть 3)
+   Записи хранятся только в телефоне: S.bp = [{ id, ts, sys, dia, pulse }]
+   ========================================================= */
+const BP_POINTS = 5;        // очки за измерение…
+const BP_POINTS_PER_DAY = 2; // …но не больше двух раз в день
+// Оценка по общепринятым границам (ВОЗ / Российское кардиологическое общество). Это не диагноз.
+const BP_LEVELS = [
+  { id: 'low', name: 'Пониженное', icon: '↓' },
+  { id: 'ok', name: 'Норма', icon: '✓' },
+  { id: 'warn', name: 'Повышенное', icon: '!' },
+  { id: 'high', name: 'Высокое', icon: '!!' },
+  { id: 'vhigh', name: 'Очень высокое', icon: '!!!' },
+];
+function bpLevel(sys, dia) {
+  if (sys >= 160 || dia >= 100) return BP_LEVELS[4];
+  if (sys >= 140 || dia >= 90) return BP_LEVELS[3];
+  if (sys >= 130 || dia >= 85) return BP_LEVELS[2];
+  if (sys < 90 || dia < 60) return BP_LEVELS[0];
+  return BP_LEVELS[1];
+}
+const bpBadge = (lv) => `<span class="bp-badge lv-${lv.id}"><i>${lv.icon}</i>${lv.name}</span>`;
+const bpSorted = () => S.bp.slice().sort((a, b) => b.ts - a.ts);
+const bpInRange = () => { const from = Date.now() - ui.bpRange * 86400000; return bpSorted().filter((e) => e.ts >= from); };
+const avg = (arr) => (arr.length ? Math.round(arr.reduce((s, x) => s + x, 0) / arr.length) : 0);
+const fmtBpTime = (ts) => { const d = new Date(ts); return `${d.getDate()} ${MONTHS[d.getMonth()]}, ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const bpMeasuredToday = () => S.bp.some((e) => dkey(new Date(e.ts)) === todayKey());
+
+function renderBp() {
+  const all = bpSorted(), list = bpInRange(), last = all[0];
+  const head = `<header class="lg-header"><div><div class="eyebrow">Дневник</div><h1>Давление</h1></div>
+    <div class="hdr-actions"><button class="icon-btn" data-action="bp-new" aria-label="Записать давление">${ICON_PLUS}</button></div></header>`;
+  const remind = `<div class="section-title">Напоминание</div>
+    <div class="group"><label class="cell">Напомнить измерить<input id="bp-remind" type="time" value="${S.settings.bp.remind}"></label></div>
+    <div class="hint">${S.settings.bp.remind ? 'Если в этот день давление уже записано — напоминание не придёт. Чтобы выключить, сотрите время.' : 'Сейчас выключено. Выберите время, если хотите напоминание каждый день.'}
+      ${S.settings.push.on ? '' : ' Нужны включённые уведомления: «Настройки» → «Напоминания».'}</div>`;
+  if (!last) {
+    return head + `<div class="card empty"><div class="e">🩺</div>Здесь будет дневник давления.<br>Измерьте давление и запишите три числа с экрана тонометра.
+      <button class="btn primary" data-action="bp-new">Записать давление</button></div>` + remind;
+  }
+  const lv = bpLevel(last.sys, last.dia);
+  const ranges = [[7, 'Неделя'], [30, 'Месяц'], [90, '3 месяца']]
+    .map(([v, l]) => `<button class="${ui.bpRange === v ? 'on' : ''}" data-action="bp-range" data-v="${v}">${l}</button>`).join('');
+  const sys = list.map((e) => e.sys), dia = list.map((e) => e.dia), pul = list.map((e) => e.pulse).filter(Boolean);
+  const okPct = list.length ? Math.round(list.filter((e) => bpLevel(e.sys, e.dia).id === 'ok').length / list.length * 100) : 0;
+  return head + `
+    <div class="card bp-last" data-action="bp-edit" data-id="${last.id}">
+      <div class="eyebrow">Последнее · ${fmtStamp(last.ts)}</div>
+      <div class="bp-big"><b>${last.sys}/${last.dia}</b>${last.pulse ? `<span>пульс ${last.pulse}</span>` : ''}</div>
+      ${bpBadge(lv)}
+    </div>
+    <button class="btn primary" data-action="bp-new">Записать давление</button>
+
+    <div class="seg" style="margin-top:22px">${ranges}</div>
+    ${list.length ? `
+    <div class="card bp-chart-card">
+      <div class="bp-legend"><span><i class="sw sys"></i>Верхнее</span><span><i class="sw dia"></i>Нижнее</span><span class="ref">- - граница 140 / 90</span></div>
+      ${bpChart(list)}
+      <div class="bp-tip" id="bp-tip">Нажмите на точку, чтобы увидеть измерение</div>
+    </div>
+    <div class="stats3" style="margin-top:10px">
+      <div class="stat"><b>${avg(sys)}/${avg(dia)}</b><span>в среднем</span></div>
+      <div class="stat"><b>${pul.length ? avg(pul) : '—'}</b><span>средний пульс</span></div>
+      <div class="stat"><b>${okPct}%</b><span>в норме</span></div>
+    </div>
+    <div class="stats3" style="margin-top:10px">
+      <div class="stat"><b>${Math.max(...sys)}/${Math.max(...dia)}</b><span>самое высокое</span></div>
+      <div class="stat"><b>${Math.min(...sys)}/${Math.min(...dia)}</b><span>самое низкое</span></div>
+      <div class="stat"><b>${list.length}</b><span>${plural(list.length, 'измерение', 'измерения', 'измерений')}</span></div>
+    </div>` : '<div class="card empty" style="margin-top:10px">За этот период измерений нет</div>'}
+
+    <div class="section-title">Для врача</div>
+    <div class="group">
+      <button class="set-row" data-action="bp-pdf"><span class="ic">📄</span><span class="lbl">Отчёт PDF</span><span class="chev">›</span></button>
+      <button class="set-row" data-action="bp-csv"><span class="ic">📊</span><span class="lbl">Таблица для Excel</span><span class="chev">›</span></button>
+    </div>
+    <div class="hint">В отчёт попадает выбранный период (${ui.bpRange} дней). Для PDF откроется окно печати: нажмите «Поделиться» → «Сохранить в Файлы» или отправьте врачу.</div>
+
+    ${remind}
+
+    <div class="section-title">Записи</div>
+    <div class="list">${(list.length ? list : all.slice(0, 10)).slice(0, 100).map((e) => {
+      const l = bpLevel(e.sys, e.dia);
+      return `<div class="row" data-action="bp-edit" data-id="${e.id}">
+        <div class="row-main"><div class="row-title"><span class="t bp-val">${e.sys}/${e.dia}</span>${e.pulse ? `<span class="bp-pulse">♥ ${e.pulse}</span>` : ''}</div>
+          <div class="row-sub">${fmtBpTime(e.ts)}</div></div>${bpBadge(l)}</div>`;
+    }).join('')}</div>
+    <div class="hint">Цвет — по общепринятым границам: норма до 130/85, повышенное до 140/90, высокое от 140/90, очень высокое от 160/100. Это подсказка, а не диагноз — решения принимает врач.</div>`;
+}
+
+// График: две линии (верхнее и нижнее), одна ось, пунктир — граница 140/90
+function bpChart(list) {
+  const W = 340, H = 200, L = 30, R = 8, T = 10, B = 22;
+  const pts = list.slice().sort((a, b) => a.ts - b.ts);
+  const t1 = Date.now(), t0 = t1 - ui.bpRange * 86400000;
+  let lo = Math.min(60, ...pts.map((e) => e.dia)) - 5, hi = Math.max(160, ...pts.map((e) => e.sys)) + 5;
+  lo = Math.floor(lo / 20) * 20; hi = Math.ceil(hi / 20) * 20;
+  const x = (t) => L + (t - t0) / (t1 - t0) * (W - L - R);
+  const y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
+  let grid = '';
+  for (let v = lo; v <= hi; v += 20) grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="g"/><text x="${L - 5}" y="${y(v) + 4}" class="ax" text-anchor="end">${v}</text>`;
+  const ref = [140, 90].map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="ref"/>`).join('');
+  const line = (key, cls) => pts.length > 1 ? `<polyline class="ln ${cls}" points="${pts.map((e) => `${x(e.ts).toFixed(1)},${y(e[key]).toFixed(1)}`).join(' ')}"/>` : '';
+  const dots = (key, cls) => pts.map((e) => `<circle class="dt ${cls}" cx="${x(e.ts).toFixed(1)}" cy="${y(e[key]).toFixed(1)}" r="4"/>`).join('');
+  const hits = pts.map((e) => `<rect class="hit" data-action="bp-point" data-id="${e.id}" x="${(x(e.ts) - 9).toFixed(1)}" y="${T}" width="18" height="${H - T - B}"/>`).join('');
+  const startLbl = (() => { const d = new Date(t0); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; })();
+  return `<svg class="bp-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="График давления за ${ui.bpRange} дней">
+    ${grid}${ref}${line('sys', 'sys')}${line('dia', 'dia')}${dots('sys', 'sys')}${dots('dia', 'dia')}
+    <text x="${L}" y="${H - 5}" class="ax">${startLbl}</text><text x="${W - R}" y="${H - 5}" class="ax" text-anchor="end">сегодня</text>
+    ${hits}</svg>`;
+}
+
+function bpEditorHtml() {
+  const e = ui.bpEdit, d = new Date(e.ts);
+  const when = `${dkey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `
+    <div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button>
+      <div class="sheet-title">${e.id ? 'Измерение' : 'Новое измерение'}</div>
+      <button class="link strong" data-action="bp-save">Готово</button></div>
+    <div class="bp-inputs">
+      <label><span>Верхнее</span><input id="b-sys" type="number" inputmode="numeric" min="50" max="280" placeholder="120" value="${e.sys || ''}"></label>
+      <div class="slash">/</div>
+      <label><span>Нижнее</span><input id="b-dia" type="number" inputmode="numeric" min="30" max="180" placeholder="80" value="${e.dia || ''}"></label>
+      <label class="pulse"><span>Пульс</span><input id="b-pulse" type="number" inputmode="numeric" min="30" max="220" placeholder="70" value="${e.pulse || ''}"></label>
+    </div>
+    <div class="hint">Числа — как на экране тонометра: SYS (верхнее), DIA (нижнее), PUL (пульс). Пульс можно не заполнять.</div>
+    <div class="group" style="margin-top:18px"><label class="cell">Когда<input id="b-when" type="datetime-local" value="${when}"></label></div>
+    ${e.id ? '<button class="danger-btn" data-action="bp-delete">Удалить измерение</button>' : ''}`;
+}
+
+function openBpEditor(id) {
+  const e = id ? S.bp.find((x) => x.id === id) : null;
+  ui.bpEdit = e ? { ...e } : { id: '', ts: Date.now(), sys: '', dia: '', pulse: '' };
+  openSheet(bpEditorHtml());
+  if (!e) setTimeout(() => { const f = $('#b-sys'); if (f) f.focus(); }, 350);
+}
+
+function saveBp(lvBefore) {
+  const num = (id) => Number(($(id) || {}).value || 0);
+  const sys = num('#b-sys'), dia = num('#b-dia'), pulse = num('#b-pulse');
+  const whenVal = ($('#b-when') || {}).value;
+  if (!(sys >= 50 && sys <= 280)) { toast('Верхнее давление: от 50 до 280'); return; }
+  if (!(dia >= 30 && dia <= 180)) { toast('Нижнее давление: от 30 до 180'); return; }
+  if (dia >= sys) { toast('Нижнее должно быть меньше верхнего'); return; }
+  if (pulse && !(pulse >= 30 && pulse <= 220)) { toast('Пульс: от 30 до 220'); return; }
+  let ts = ui.bpEdit.ts;
+  if (whenVal) { const [dd, tt] = whenVal.split('T'); const p = parseKey(dd); const [hh, mm] = tt.split(':').map(Number); p.setHours(hh, mm, 0, 0); ts = p.getTime(); }
+  if (ts > Date.now() + 5 * 60000) { toast('Время измерения ещё не наступило'); return; }
+  const rec = { id: ui.bpEdit.id || uid(), ts, sys, dia, pulse: pulse || 0 };
+  const isNew = !ui.bpEdit.id;
+  if (isNew) {
+    S.bp.push(rec);
+    const day = dkey(new Date(ts));
+    const paid = S.ledger.filter((l) => l.kind === 'bp' && l.date === day).length;
+    if (paid < BP_POINTS_PER_DAY) addLedger({ kind: 'bp', ref: 'bp|' + rec.id, date: day, amount: BP_POINTS, note: '🩺 Измерение давления' });
+  } else {
+    Object.assign(S.bp.find((x) => x.id === rec.id), rec);
+  }
+  ui.bpEdit = null; closeSheet(); commit(lvBefore);
+  const lv = bpLevel(sys, dia);
+  toast(`${sys}/${dia} — ${lv.name.toLowerCase()}`);
+}
+
+/* ----- Выгрузка для врача ----- */
+async function shareFile(blob, name, title) {
+  try {
+    const file = new File([blob], name, { type: blob.type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+function bpCsv() {
+  const list = bpInRange().slice().reverse();
+  if (!list.length) { toast('За этот период измерений нет'); return; }
+  const rows = [['Дата', 'Время', 'Верхнее (SYS)', 'Нижнее (DIA)', 'Пульс', 'Оценка']];
+  list.forEach((e) => { const d = new Date(e.ts); rows.push([`${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`, `${pad(d.getHours())}:${pad(d.getMinutes())}`, e.sys, e.dia, e.pulse || '', bpLevel(e.sys, e.dia).name]); });
+  // «;» и метка BOM — чтобы русский Excel сразу открыл по столбцам и с кириллицей
+  const csv = '﻿' + rows.map((r) => r.join(';')).join('\r\n');
+  shareFile(new Blob([csv], { type: 'text/csv' }), `davlenie-${todayKey()}.csv`, 'Давление — таблица');
+}
+
+function bpPdf() {
+  const list = bpInRange();
+  if (!list.length) { toast('За этот период измерений нет'); return; }
+  const sys = list.map((e) => e.sys), dia = list.map((e) => e.dia), pul = list.map((e) => e.pulse).filter(Boolean);
+  const from = new Date(Math.min(...list.map((e) => e.ts))), to = new Date(Math.max(...list.map((e) => e.ts)));
+  const fd = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+  const pr = $('#print');
+  pr.innerHTML = `<h1>Дневник артериального давления</h1>
+    <p class="meta">${S.settings.name ? esc(S.settings.name) + ' · ' : ''}период: ${fd(from)} — ${fd(to)} · измерений: ${list.length}</p>
+    <table class="sum"><tr><th>Среднее</th><th>Самое высокое</th><th>Самое низкое</th><th>Средний пульс</th></tr>
+      <tr><td>${avg(sys)}/${avg(dia)}</td><td>${Math.max(...sys)}/${Math.max(...dia)}</td><td>${Math.min(...sys)}/${Math.min(...dia)}</td><td>${pul.length ? avg(pul) : '—'}</td></tr></table>
+    <div class="pchart">${bpChart(list)}</div>
+    <table class="rows"><tr><th>Дата</th><th>Время</th><th>Верхнее</th><th>Нижнее</th><th>Пульс</th><th>Оценка</th></tr>
+      ${list.map((e) => { const d = new Date(e.ts), l = bpLevel(e.sys, e.dia);
+        return `<tr class="lv-${l.id}"><td>${fd(d)}</td><td>${pad(d.getHours())}:${pad(d.getMinutes())}</td><td>${e.sys}</td><td>${e.dia}</td><td>${e.pulse || ''}</td><td>${l.icon} ${l.name}</td></tr>`; }).join('')}</table>
+    <p class="foot">Оценка — по общепринятым границам (норма до 130/85, высокое от 140/90). Составлено в приложении «Качалка».</p>`;
+  setTimeout(() => { window.print(); }, 50);
 }
 
 /* =========================================================
@@ -770,7 +982,7 @@ function habitEditorHtml() {
       <div class="cell">Очки за выполнение<div class="stepper"><button data-action="pts" data-d="-5" aria-label="Меньше">−</button><b>${h.points}</b><button data-action="pts" data-d="5" aria-label="Больше">+</button></div></div>
       <label class="cell">Напоминание<input id="f-remind" type="time" value="${h.remind || ''}"></label>
     </div>
-    <div class="hint">Уведомления включатся в следующей части приложения — время можно указать уже сейчас.</div>
+    <div class="hint">В это время придёт уведомление, если дело ещё не отмечено. Чтобы не напоминать — сотрите время.</div>
     ${h.id ? '<button class="danger-btn" data-action="delete-habit">Удалить дело</button>' : ''}`;
 }
 function syncHabitFields() {
@@ -1092,6 +1304,24 @@ document.addEventListener('click', (ev) => {
     case 'accent': S.settings.accent = el.dataset.v; save(); render(); break;
     case 'export': exportData(); break;
     case 'import': $('#import-file').click(); break;
+    case 'bp-new': openBpEditor(null); break;
+    case 'bp-edit': openBpEditor(id); break;
+    case 'bp-save': saveBp(lv); break;
+    case 'bp-delete': {
+      const bid = ui.bpEdit && ui.bpEdit.id; if (!bid) break;
+      confirmSheet({ emoji: '🗑️', title: 'Удалить измерение?', text: 'Запись пропадёт из дневника, очки за неё спишутся.', ok: 'Удалить', danger: true }, () => {
+        S.bp = S.bp.filter((x) => x.id !== bid); removeLedger('bp|' + bid); ui.bpEdit = null; commit(); toast('Измерение удалено');
+      });
+      break;
+    }
+    case 'bp-range': ui.bpRange = Number(el.dataset.v); render(); break;
+    case 'bp-point': {
+      const e = S.bp.find((x) => x.id === id); const tip = $('#bp-tip');
+      if (e && tip) tip.innerHTML = `<b>${e.sys}/${e.dia}</b>${e.pulse ? ' · пульс ' + e.pulse : ''} · ${fmtBpTime(e.ts)} · ${bpLevel(e.sys, e.dia).name}`;
+      break;
+    }
+    case 'bp-pdf': bpPdf(); break;
+    case 'bp-csv': bpCsv(); break;
     case 'push-on': pushEnable(); break;
     case 'push-off':
       confirmSheet({ emoji: '🔕', title: 'Выключить уведомления?', text: 'Напоминания и вечерняя сводка перестанут приходить. Включить снова можно в любой момент.', ok: 'Выключить', danger: true }, pushDisable);
@@ -1118,6 +1348,7 @@ document.addEventListener('change', (ev) => {
   if (ev.target.id === 'import-file' && ev.target.files[0]) { importData(ev.target.files[0]); ev.target.value = ''; }
   const pp = S.settings.push;
   if (ev.target.id === 'p-summary') { pp.summary = ev.target.value || ''; save(); }
+  if (ev.target.id === 'bp-remind') { S.settings.bp.remind = ev.target.value || ''; save(); render(); }
   if (ev.target.id === 'p-qfrom' && ev.target.value) { pp.quiet.from = ev.target.value; save(); }
   if (ev.target.id === 'p-qto' && ev.target.value) { pp.quiet.to = ev.target.value; save(); }
 });
