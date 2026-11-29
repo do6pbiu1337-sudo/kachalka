@@ -1,0 +1,4 @@
+Модель человека: Universal Base Characters (Superhero Male), автор Quaternius — https://quaternius.com
+Скачано с https://quaternius.itch.io/universal-base-characters (бесплатная версия Standard).
+Лицензия в архиве: CC0 1.0 Universal (общественное достояние) — https://creativecommons.org/publicdomain/zero/1.0/
+Изменения: убраны карты рельефа и шероховатости, текстуры уменьшены до 512×512, всё собрано в один файл human.glb.

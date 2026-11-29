@@ -4,7 +4,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Object3D, Mesh, MeshStandardMaterial, MeshBasicMaterial,
   CapsuleGeometry, SphereGeometry, BoxGeometry, CylinderGeometry, PlaneGeometry, HemisphereLight, DirectionalLight,
-  Color, Vector3, Quaternion, Euler, CanvasTexture, SRGBColorSpace,
+  Color, Vector3, Quaternion, Euler, CanvasTexture, SRGBColorSpace, Box3, GLTFLoader, skeletonClone,
 } from './vendor/three-lite.js';
 
 const D2R = Math.PI / 180;
@@ -17,7 +17,7 @@ const B = {
 };
 
 /* ---------- Сборка скелета ---------- */
-function buildBody(mats) {
+function buildBody(mats, D = B) {
   const J = {};      // суставы
   const M = [];      // точки касания: { obj, r, g: группа }
   const part = {};   // меши по частям тела — для подсветки
@@ -39,41 +39,41 @@ function buildBody(mats) {
   mark(pelvis, 'side', 0.02, 0.16, -0.01, 0); mark(pelvis, 'side', 0.02, -0.16, -0.01, 0);
   mark(pelvis, 'seat', 0.0, 0.07, -0.09, -0.04); mark(pelvis, 'seat', 0.0, -0.07, -0.09, -0.04);
 
-  const spine = add(pelvis, 'spine', 0, 0.05, 0);
+  const spine = add(pelvis, 'spine', 0, D.spineOff ?? 0.05, 0);
   mesh(spine, sphere, 'core', 0, 0.09, 0, 0.14, 0.12, 0.095);
   mark(spine, 'back', 0.02, 0, 0.09, -0.095); mark(spine, 'front', 0.02, 0, 0.08, 0.095);
-  const chest = add(spine, 'chest', 0, B.spine, 0);
+  const chest = add(spine, 'chest', 0, D.spine, 0);
   mesh(chest, sphere, 'chest', 0, 0.11, 0, 0.19, 0.17, 0.115);
   mark(chest, 'back', 0.02, 0, 0.13, -0.115); mark(chest, 'front', 0.02, 0, 0.1, 0.115);
   mark(chest, 'side', 0.02, 0.19, 0.12, 0); mark(chest, 'side', 0.02, -0.19, 0.12, 0);
-  const neck = add(chest, 'neck', 0, B.chest, 0);
+  const neck = add(chest, 'neck', 0, D.chest, 0);
   mesh(neck, cap(0.045, 0.05), 'head', 0, 0.04, 0);
-  const head = add(neck, 'head', 0, B.neck, 0);
-  mesh(head, sphere, 'head', 0, B.headR, 0.01, 0.092, B.headR * 1.08, 0.1);
-  mark(head, 'head', B.headR, 0, B.headR, 0.01);
+  const head = add(neck, 'head', 0, D.neck, 0);
+  mesh(head, sphere, 'head', 0, D.headR, 0.01, 0.092, D.headR * 1.08, 0.1);
+  mark(head, 'head', D.headR, 0, D.headR, 0.01);
 
   for (const s of ['L', 'R']) {
     const sx = s === 'L' ? 1 : -1;
-    const sh = add(chest, 'sh' + s, sx * B.shX, B.shY, 0);
+    const sh = add(chest, 'sh' + s, sx * D.shX, D.shY, 0);
     mesh(sh, sphere, 'shoulders', 0, 0, 0, 0.058, 0.058, 0.058);
-    mesh(sh, cap(0.046, B.upArm - 0.07), 'arms', 0, -B.upArm / 2, 0);
-    const el = add(sh, 'el' + s, 0, -B.upArm, 0);
+    mesh(sh, cap(0.046, D.upArm - 0.07), 'arms', 0, -D.upArm / 2, 0);
+    const el = add(sh, 'el' + s, 0, -D.upArm, 0);
     mark(el, 'elbows', 0.045, 0, 0, 0);
-    mesh(el, cap(0.038, B.foreArm - 0.06), 'arms', 0, -B.foreArm / 2, 0);
-    const hand = add(el, 'hand' + s, 0, -B.foreArm, 0);
+    mesh(el, cap(0.038, D.foreArm - 0.06), 'arms', 0, -D.foreArm / 2, 0);
+    const hand = add(el, 'hand' + s, 0, -D.foreArm, 0);
     mesh(hand, sphere, 'arms', 0, -0.05, 0, 0.032, 0.06, 0.045);
     mark(hand, 'hands', 0.035, 0, -0.05, 0);
-    mark(el, 'forearms', 0.04, 0, -B.foreArm * 0.55, 0);
+    mark(el, 'forearms', 0.04, 0, -D.foreArm * 0.55, 0);
 
-    const hip = add(pelvis, 'hip' + s, sx * B.hipX, -0.04, 0);
-    mesh(hip, cap(0.07, B.thigh - 0.1), 'legs', 0, -B.thigh / 2, 0);
-    const kn = add(hip, 'kn' + s, 0, -B.thigh, 0);
+    const hip = add(pelvis, 'hip' + s, sx * D.hipX, D.hipOff ?? -0.04, 0);
+    mesh(hip, cap(0.07, D.thigh - 0.1), 'legs', 0, -D.thigh / 2, 0);
+    const kn = add(hip, 'kn' + s, 0, -D.thigh, 0);
     mark(kn, 'knees', 0.055, 0, -0.01, 0.03);
-    mesh(kn, cap(0.052, B.shin - 0.08), 'legs', 0, -B.shin / 2, 0);
-    const an = add(kn, 'an' + s, 0, -B.shin, 0);
-    mesh(an, cap(0.04, 0.15), 'legs', 0, -B.ankle + 0.035, 0.06, 1, 1, 1).rotation.x = Math.PI / 2;
-    mark(an, 'feet', 0.0, 0, -B.ankle, -0.04); mark(an, 'feet', 0.0, 0, -B.ankle, 0.16);
-    mark(an, 'toes', 0.0, 0, -B.ankle + 0.01, 0.17);
+    mesh(kn, cap(0.052, D.shin - 0.08), 'legs', 0, -D.shin / 2, 0);
+    const an = add(kn, 'an' + s, 0, -D.shin, 0);
+    mesh(an, cap(0.04, 0.15), 'legs', 0, -D.ankle + 0.035, 0.06, 1, 1, 1).rotation.x = Math.PI / 2;
+    mark(an, 'feet', 0.0, 0, -D.ankle, -0.04); mark(an, 'feet', 0.0, 0, -D.ankle, 0.16);
+    mark(an, 'toes', 0.0, 0, -D.ankle + 0.01, 0.17);
   }
   return { root, J, M, part };
 }
@@ -335,6 +335,80 @@ function shadowTexture() {
   const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
 }
 
+/* ---------- Модель человека (Quaternius, CC0) ----------
+   Невидимый манекен считает позу; кости модели каждый кадр поворачиваются вслед за его суставами. */
+let humanP = null;
+export function loadHuman(url = './vendor/human.glb') {
+  humanP = humanP || new GLTFLoader().loadAsync(url).then((g) => g.scene).catch((e) => { humanP = null; throw e; });
+  return humanP;
+}
+const LIMB = [['upperarm', 'lowerarm'], ['lowerarm', 'hand'], ['thigh', 'calf'], ['calf', 'foot']];
+function prepareHuman(src) {
+  const model = skeletonClone(src);
+  const holder = new Group(); holder.add(model);
+  model.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; } });
+  const bones = {}; model.traverse((o) => { if (o.isBone) bones[o.name] = o; });
+  const P = (n) => bones[n].getWorldPosition(new Vector3());
+  holder.updateMatrixWorld(true);
+  if (P('ball_l').sub(P('foot_l')).z < 0) { holder.rotation.y = Math.PI; holder.updateMatrixWorld(true); }
+  const S = P('upperarm_l').x > 0 ? { L: '_l', R: '_r' } : { L: '_r', R: '_l' };
+  const ground = new Box3().setFromObject(model).min.y;
+  const pel = P('pelvis'), L = S.L, d = (a, b) => P(a).distanceTo(P(b));
+  const dims = { ...B,
+    spineOff: P('spine_01').y - pel.y, spine: P('spine_03').y - P('spine_01').y, chest: P('neck_01').y - P('spine_03').y,
+    neck: P('Head').y - P('neck_01').y, shX: Math.abs(P('upperarm' + L).x - P('spine_03').x), shY: P('upperarm' + L).y - P('spine_03').y,
+    upArm: d('upperarm' + L, 'lowerarm' + L), foreArm: d('lowerarm' + L, 'hand' + L),
+    hipX: Math.abs(P('thigh' + L).x - pel.x), hipOff: P('thigh' + L).y - pel.y,
+    thigh: d('thigh' + L, 'calf' + L), shin: d('calf' + L, 'foot' + L), ankle: P('foot' + L).y - ground };
+  const rest = {};
+  for (const [n, b] of Object.entries(bones)) rest[n] = { local: b.quaternion.clone(), world: b.getWorldQuaternion(new Quaternion()) };
+  for (const s of ['_l', '_r']) for (const [a, c] of LIMB) rest[a + s].child = bones[c + s].position.clone().normalize();
+  return { holder, bones, S, dims, rest };
+}
+const hq0 = new Quaternion(), hq1 = new Quaternion(), hq2 = new Quaternion(), hq3 = new Quaternion(), hv1 = new Vector3(), hv2 = new Vector3(), hv3 = new Vector3();
+function setWorldQuat(b, qW) { b.parent.getWorldQuaternion(hq0); b.quaternion.copy(hq0.invert().multiply(qW)); b.updateMatrixWorld(true); }
+function retarget(H, rig, ourRest) {
+  const { bones: Bn, rest, holder, S } = H, J = rig.J;
+  // таз модели — туда же, где таз манекена
+  holder.updateMatrixWorld(true);
+  J.pelvis.getWorldPosition(hv1); Bn.pelvis.getWorldPosition(hv2);
+  holder.position.add(hv1.sub(hv2)); holder.updateMatrixWorld(true);
+  // корпус и голова: тот же поворот, что у манекена относительно стойки
+  const torso = [['pelvis', 'pelvis'], ['spine_01', 'spine'], ['spine_02', 'chest'], ['spine_03', 'chest'], ['neck_01', 'neck'], ['Head', 'head']];
+  for (const [bn, jn] of torso) {
+    J[jn].getWorldQuaternion(hq2); hq2.multiply(hq3.copy(ourRest[jn]).invert()).multiply(rest[bn].world);
+    setWorldQuat(Bn[bn], hq2);
+  }
+  for (const side of ['L', 'R']) {
+    const s = S[side];
+    const aim = (bn, from, to) => {
+      const b = Bn[bn + s]; b.quaternion.copy(rest[bn + s].local); b.updateMatrixWorld(true);
+      b.getWorldQuaternion(hq2); hv1.copy(rest[bn + s].child).applyQuaternion(hq2);
+      J[from].getWorldPosition(hv2); J[to].getWorldPosition(hv3); hv3.sub(hv2).normalize();
+      hq1.setFromUnitVectors(hv1.normalize(), hv3); setWorldQuat(b, hq1.multiply(hq2));
+    };
+    Bn['clavicle' + s].quaternion.copy(rest['clavicle' + s].local); Bn['clavicle' + s].updateMatrixWorld(true);
+    aim('upperarm', 'sh' + side, 'el' + side);
+    aim('lowerarm', 'el' + side, 'hand' + side);
+    Bn['hand' + s].quaternion.copy(rest['hand' + s].local); Bn['hand' + s].updateMatrixWorld(true);
+    aim('thigh', 'hip' + side, 'kn' + side);
+    aim('calf', 'kn' + side, 'an' + side);
+    J['an' + side].getWorldQuaternion(hq2); hq2.multiply(hq3.copy(ourRest['an' + side]).invert()).multiply(rest['foot' + s].world);
+    setWorldQuat(Bn['foot' + s], hq2);
+  }
+}
+
+// для проверки привязки модели
+export function debugHuman(H0) {
+  const H = prepareHuman(H0), rig = buildBody({ body: new MeshStandardMaterial() }, H.dims);
+  applyPose(rig, P({})); rig.root.updateMatrixWorld(true);
+  const r = (v) => v.toArray().map((x) => +x.toFixed(3));
+  const our = {}; for (const n of ['pelvis', 'shL', 'elL', 'handL', 'hipL', 'knL', 'anL']) our[n] = r(rig.J[n].getWorldPosition(new Vector3()));
+  const mod = {}; for (const n of ['pelvis', 'upperarm_l', 'lowerarm_l', 'hand_l', 'thigh_l', 'calf_l', 'foot_l', 'upperarm_r', 'thigh_r']) mod[n] = r(H.bones[n].getWorldPosition(new Vector3()));
+  const dims = {}; for (const [k, v] of Object.entries(H.dims)) dims[k] = +(+v).toFixed(3);
+  return { S: H.S, dims, our, mod, holderRotY: H.holder.rotation.y, childL: r(H.rest.thigh_l.child) };
+}
+
 /* ---------- Сцена ---------- */
 export const supported = (id) => !!A[id];
 // для проверки: высоты точек в произвольной позе
@@ -373,11 +447,20 @@ export function mount(container, id, opts = {}) {
   const mats = { body: new MeshStandardMaterial({ color: baseCol, roughness: 0.55, metalness: 0.02 }) };
   const hlMat = new MeshStandardMaterial({ color: baseCol.clone().lerp(accent, 0.75), roughness: 0.5, metalness: 0.02 });
   const propMat = new MeshStandardMaterial({ color: dark ? '#636366' : '#8E8E93', roughness: 0.6 });
-  const rig = buildBody(mats);
+  const H = opts.human ? prepareHuman(opts.human) : null;
+  const rig = buildBody(mats, H ? H.dims : B);
   // пометить стороны, чтобы различать левую/правую точку
   for (const s of ['L', 'R']) { rig.J['sh' + s].name = s; rig.J['hip' + s].name = s; }
   for (const h of ex.hl || []) for (const m of rig.part[h] || []) m.material = hlMat;
   scene.add(rig.root);
+  let ourRest = null;
+  if (H) {
+    // манекен становится невидимым «скелетом», показываем человека
+    for (const list of Object.values(rig.part)) for (const m of list) m.visible = false;
+    applyPose(rig, P({})); rig.root.updateMatrixWorld(true);
+    ourRest = {}; for (const [n, g] of Object.entries(rig.J)) ourRest[n] = g.getWorldQuaternion(new Quaternion());
+    scene.add(H.holder);
+  }
 
   // ключевые позы: подобрать углы касания
   const keys = ex.keys.map((k) => (k.solve && k.solve.b === 'floor' ? k : solvePose(rig, k, ex)));
@@ -513,6 +596,7 @@ export function mount(container, id, opts = {}) {
 
   const frame = (time) => {
     place(poseAt(ex, keys, time));
+    if (H) retarget(H, rig, ourRest);
     updateBand();
     placeCamera();
     renderer.render(scene, camera);

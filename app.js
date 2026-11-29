@@ -653,7 +653,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 8</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 9</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -1597,7 +1597,10 @@ async function mqShow(slot, el, exId) {
     if (!el.isConnected || !MQmod.supported(exId)) return;
     const css = getComputedStyle(document.documentElement);
     const dark = S.settings.theme === 'dark' || (S.settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-    const c = MQmod.mount(el, exId, { accent: css.getPropertyValue('--accent').trim() || '#FF9500', dark });
+    let human = null;
+    try { human = await MQmod.loadHuman(); } catch (e) { /* модель не загрузилась — покажем манекен */ }
+    if (!el.isConnected) return;
+    const c = MQmod.mount(el, exId, { accent: css.getPropertyValue('--accent').trim() || '#FF9500', dark, human });
     if (!c) return;
     mqStop(slot); mqLive[slot] = c;
     const fb = el.querySelector('.mq-fallback'); if (fb) fb.remove();
