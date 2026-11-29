@@ -194,7 +194,7 @@ function fmtStamp(ts) {
 
 /* ---------- Данные ---------- */
 let S;
-const ui = { tab: 'today', day: todayKey(), lastToday: todayKey(), edit: null, redit: null, timer: null, confirmCb: null, bpRange: 30, bpEdit: null, progView: 'goals', wRange: 90, wEdit: null, gOpen: null, gEdit: null, exFilter: 'all', spPicking: false, wk: null };
+const ui = { tab: 'today', day: todayKey(), lastToday: todayKey(), edit: null, redit: null, timer: null, confirmCb: null, bpRange: 30, bpEdit: null, progView: 'main', wRange: 90, wEdit: null, gOpen: null, gEdit: null, exFilter: 'all', spPicking: false, wk: null };
 
 function defaultState() {
   const t = todayKey();
@@ -472,8 +472,8 @@ const isStandalone = () => window.navigator.standalone === true || window.matchM
 
 /* ----- Сегодня ----- */
 function renderToday() {
-  const k = ui.day, t = todayKey(), st = dayStats(k);
-  const dayPts = S.ledger.filter((l) => l.date === k && l.amount > 0).reduce((s, l) => s + l.amount, 0);
+  const k = ui.day, t = todayKey(), st = dayStats(k), isToday = k === t;
+  const dayPts = S.ledger.filter((l) => l.date === k && l.amount > 0).reduce((s2, l) => s2 + l.amount, 0);
   const monday = addDays(k, -(weekday(k) - 1));
   let week = '';
   for (let i = 0; i < 7; i++) {
@@ -487,24 +487,53 @@ function renderToday() {
       <div class="row-sub">В Safari нажмите «Поделиться» (квадрат со стрелкой), затем «На экран "Домой"». Качалка откроется как обычное приложение.</div></div>
       <button class="x" data-action="install-hide" aria-label="Скрыть">✕</button></div>` : '';
 
-  const pctTxt = Math.round(st.pct * 100) + '%';
+  const best = activeHabits().reduce((m, h) => Math.max(m, streak(h, k)), 0);
   const sumTitle = st.all === 0 ? 'Дел нет' : st.total > 0 && st.done === st.total ? 'Всё сделано!' : `Сделано ${st.done} из ${st.total}`;
-  const sumSub = `Заработано <b>+${fmtNum(dayPts)}</b> ★` + (st.skip ? ` · пропущено ${st.skip}` : '');
+  const sumSub = `+${fmtNum(dayPts)} ★` + (best >= 2 ? ` · серия ${best} ${plural(best, 'день', 'дня', 'дней')}` : '') + (st.skip ? ` · пропущено ${st.skip}` : '');
 
+  // карточка «Сейчас» и быстрые действия — только для сегодняшнего дня
+  let now = '', quick = '';
+  if (isToday) {
+    const nh = nextHabit(k);
+    if (nh) {
+      const hr = new Date().getHours() * 60 + new Date().getMinutes(), rm = nh.remind ? Number(nh.remind.slice(0, 2)) * 60 + Number(nh.remind.slice(3)) : null;
+      const when = rm == null ? 'дальше' : rm <= hr ? `сейчас · ${nh.remind}` : `в ${nh.remind}`;
+      now = `<div class="now-card" data-action="habit-menu" data-id="${nh.id}">
+        <div class="now-ic">${glyph(nh.emoji)}</div>
+        <div class="now-main"><div class="now-when">${when}</div><div class="now-name">${esc(nh.name)}</div></div>
+        ${habitCtrl(nh, k)}</div>`;
+    }
+    quick = `<div class="quick">
+      <button class="q-btn" data-action="bp-new"><span class="q-ic red">${ico('heartpulse')}</span>Давление</button>
+      <button class="q-btn" data-action="w-new"><span class="q-ic blue">${ico('scale')}</span>Вес</button>
+      <button class="q-btn" data-action="sp-start" data-p="z5"><span class="q-ic">${ico('sun')}</span>Зарядка 5 мин</button></div>`;
+  }
+
+  // дела: сегодня — только несделанные, сделанные свёрнуты
+  const isClosed = (h) => { const e = entry(k, h.id) || {}; return e.done || e.skip; };
   let sections = '';
   PARTS.forEach((p) => {
-    const list = activeHabits().filter((h) => h.part === p.id && isScheduled(h, k));
+    const list = activeHabits().filter((h) => h.part === p.id && isScheduled(h, k) && (!isToday || !isClosed(h)));
     list.sort((a, b) => (a.remind || '99').localeCompare(b.remind || '99'));
     if (list.length) sections += `<div class="section-title">${ico(p.icon, 'st')} ${p.name}</div><div class="list">${list.map((h) => habitRow(h, k)).join('')}</div>`;
   });
-  if (!sections) {
-    sections = `<div class="card empty" style="margin-top:20px"><div class="e">${ico('cloudsun')}</div>${activeHabits().length ? 'На этот день дел нет' : 'Пока нет ни одного дела'}
-      <button class="btn primary" data-action="new-habit">Добавить дело</button></div>`;
+  if (isToday) {
+    const closed = activeHabits().filter((h) => isScheduled(h, k) && isClosed(h))
+      .sort((a, b) => PARTS.findIndex((x) => x.id === a.part) - PARTS.findIndex((x) => x.id === b.part));
+    if (closed.length) {
+      sections += `<button class="done-toggle" data-action="today-done-toggle">${ico('checkcircle', 'sm')} Сделано · ${closed.length}<span class="chev">${ui.showDone ? '⌃' : '⌄'}</span></button>
+        ${ui.showDone ? `<div class="list">${closed.map((h) => habitRow(h, k)).join('')}</div>` : ''}`;
+    }
   }
+  if (!activeHabits().filter((h) => isScheduled(h, k)).length) {
+    sections = `<div class="card empty" style="margin-top:20px"><div class="e">${ico('cloudsun')}</div>${activeHabits().length ? 'На этот день дел нет' : 'Пока нет ни одного дела'}</div>`;
+  }
+  sections += `<button class="set-row add-row" data-action="new-habit"><span class="ic">${ICON_PLUS}</span><span class="lbl">Новое дело</span></button>
+    ${activeHabits().length ? '<div class="hint">Нажмите на дело, чтобы изменить или удалить его.</div>' : ''}`;
 
   return `
     <header class="lg-header">
-      <div style="min-width:0"><div class="eyebrow">${k === t ? esc(greeting()) : fmtDayFull(k)}</div><h1>${fmtDayTitle(k)}</h1></div>
+      <div style="min-width:0"><div class="eyebrow">${isToday ? esc(greeting()) : fmtDayFull(k)}</div><h1>${fmtDayTitle(k)}</h1></div>
       <div class="hdr-actions">
         <button class="pill" data-action="tab" data-tab="rewards"><span class="star">★</span>${fmtNum(balance())}</button>
         <button class="icon-btn" data-action="new-habit" aria-label="Новое дело">${ICON_PLUS}</button>
@@ -517,11 +546,40 @@ function renderToday() {
       <button class="arrow" data-action="week" data-dir="1" aria-label="Следующая неделя" ${addDays(monday, 7) > t ? 'disabled' : ''}>›</button>
     </div>
     <div class="card summary">
-      <div class="sum-ring">${ring(st.pct, 92, 12)}<div class="sum-pct">${pctTxt}</div></div>
+      <div class="sum-ring">${ring(st.pct, 92, 12)}<div class="sum-pct">${Math.round(st.pct * 100)}%</div></div>
       <div><div class="sum-title">${sumTitle}</div><div class="sum-sub">${sumSub}</div></div>
     </div>
-    ${k !== t ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
+    ${!isToday ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
+    ${now}${quick}
     ${sections}`;
+}
+
+function habitCtrl(h, k) {
+  const e = entry(k, h.id) || {}, done = !!e.done, skip = !!e.skip;
+  if (skip) return `<button class="ghost" data-action="unskip" data-id="${h.id}">Вернуть</button>`;
+  if (done || h.type === 'check') return `<button class="check ${done ? 'on' : ''}" data-action="toggle" data-id="${h.id}" aria-label="Отметить">${ICON_CHECK}</button>`;
+  if (h.type === 'count') return `<button class="count-btn" data-action="inc" data-id="${h.id}" aria-label="Плюс один">${ring((e.v || 0) / h.target, 40, 4)}<span>+1</span></button>`;
+  return `<button class="play" data-action="timer" data-id="${h.id}" aria-label="Запустить таймер">${ICON_PLAY}</button>`;
+}
+const partNow = () => { const hr = new Date().getHours(); return hr < 12 ? 'morning' : hr < 17 ? 'day' : 'evening'; };
+// Ближайшее несделанное дело: по времени напоминания, иначе — из текущей части дня
+function nextHabit(k) {
+  const pend = activeHabits().filter((h) => isScheduled(h, k) && !(entry(k, h.id) || {}).done && !(entry(k, h.id) || {}).skip);
+  if (!pend.length) return null;
+  const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
+  const toM = (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3));
+  const timed = pend.filter((h) => h.remind).sort((a, b) => a.remind.localeCompare(b.remind));
+  const soon = timed.find((h) => toM(h.remind) >= nowM - 60);
+  if (soon && toM(soon.remind) - nowM <= 120) return soon; // скоро (в ближайшие 2 часа) — это важнее всего
+  const order = ['morning', 'day', 'evening', 'any'], cur = order.indexOf(partNow());
+  const inPart = pend.filter((h) => h.part === order[cur] || h.part === 'any');
+  if (inPart.length) return inPart.sort((a, b) => (a.part === 'any') - (b.part === 'any') || (a.remind || '99').localeCompare(b.remind || '99'))[0];
+  if (soon) return soon;
+  return pend.slice().sort((a, b) => {
+    const pa = order.indexOf(a.part), pb = order.indexOf(b.part);
+    const da = pa === 3 ? 0 : (pa - cur + 3) % 3, db = pb === 3 ? 0 : (pb - cur + 3) % 3;
+    return da - db;
+  })[0];
 }
 
 function habitRow(h, k) {
@@ -636,12 +694,7 @@ function renderSettings() {
 
     ${pushSettingsHtml()}
 
-    <div class="group-title">Мои дела · ${habits.length}</div>
-    <div class="group">${habits.map((h) => `
-      <button class="set-row" data-action="edit-habit" data-id="${h.id}"><span class="ic">${glyph(h.emoji)}</span>
-        <span class="lbl">${esc(h.name)}</span><span class="val">${PARTS.find((p) => p.id === h.part).short}</span><span class="chev">›</span></button>`).join('')}
-      <button class="set-row accent" data-action="new-habit"><span class="ic">＋</span><span class="lbl">Новое дело</span></button>
-    </div>
+    <div class="hint" style="margin-top:18px">Дела добавляются и удаляются прямо на экране «Сегодня».</div>
 
     <div class="group-title">Данные</div>
     <div class="group">
@@ -655,7 +708,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 10</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 11</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -1044,12 +1097,76 @@ const goalPct = (g) => (g.steps.length ? g.steps.filter((s) => s.done).length / 
 const findGoal = (id) => S.goals.find((g) => g.id === id);
 const fmtDeadline = (k) => { const d = parseKey(k); return d.getDate() + ' ' + MONTHS[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); };
 
+// Три кольца дня (как в Apple Fitness)
+function rings3(vals) {
+  const R = [42, 30, 18], C = ['var(--accent)', 'var(--green)', 'var(--ring3)'];
+  return `<svg class="rings3" viewBox="0 0 100 100" aria-hidden="true">${vals.map((v, i) => {
+    const r = R[i], c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, v));
+    return `<circle cx="50" cy="50" r="${r}" fill="none" stroke="${C[i]}" stroke-opacity=".2" stroke-width="10"/>
+      <circle cx="50" cy="50" r="${r}" fill="none" stroke="${C[i]}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 50 50)" style="opacity:${p > 0 ? 1 : 0}"/>`;
+  }).join('')}</svg>`;
+}
+const SPORT_GOAL_MIN = 30; // цель по спорту на день, минут
+function sparkline(vals) {
+  if (vals.length < 2) return '';
+  const lo = Math.min(...vals), hi = Math.max(...vals), sp = hi - lo || 1;
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1) * 100).toFixed(1)},${(26 - (v - lo) / sp * 22).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--bp-sys)" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+
 function renderProgress() {
-  const tabs = [['goals', 'Цели и вес'], ['stats', 'Статистика'], ['rewards', 'Награды']]
-    .map(([v, l]) => `<button class="${ui.progView === v ? 'on' : ''}" data-action="prog-view" data-v="${v}">${l}</button>`).join('');
+  const v = ui.progView || 'main';
+  if (v !== 'main') {
+    const title = { weight: 'Вес', goals: 'Цели', stats: 'Статистика', rewards: 'Награды' }[v] || 'Прогресс';
+    const body = v === 'weight' ? goalsHtml('weight') : v === 'goals' ? goalsHtml('goals') : v === 'rewards' ? renderRewards(true) : statsHtml();
+    return `<header class="sub-header"><button class="link back" data-action="prog-view" data-v="main">‹ Прогресс</button>
+      ${v === 'rewards' ? `<button class="icon-btn" data-action="reward-new" aria-label="Новая награда" style="margin-left:auto">${ICON_PLUS}</button>` : ''}</header>
+      <h1 class="sub-title">${title}</h1>${body}`;
+  }
+  const t = todayKey(), st = dayStats(t), L = levelInfo();
+  const todayPts = S.ledger.filter((l) => l.date === t && l.amount > 0).reduce((a, l) => a + l.amount, 0);
+  const maxPts = Math.max(1, activeHabits().filter((h) => isScheduled(h, t)).reduce((a, h) => a + h.points, 0));
+  const sportMin = Math.round(S.workouts.filter((w) => dkey(new Date(w.ts)) === t).reduce((a, w) => a + w.sec, 0) / 60);
+  // вес
+  const wl = S.weight.slice().sort((a, b) => a.ts - b.ts), wLast = wl[wl.length - 1];
+  const w90 = wl.filter((e) => e.ts >= Date.now() - 90 * 86400000);
+  const wDiff = w90.length > 1 ? wLast.kg - w90[0].kg : 0;
+  const wTile = wLast ? `<button class="s-tile" data-action="prog-view" data-v="weight"><span class="s-lbl">Вес</span><b>${fmtKg(wLast.kg)} <small>кг</small></b>
+      ${sparkline(w90.map((e) => e.kg))}<span class="s-sub">${w90.length > 1 ? `${wDiff > 0 ? '+' : wDiff < 0 ? '−' : ''}${fmtKg(Math.abs(wDiff))} кг за 3 мес.` : fmtStamp(wLast.ts)}</span></button>`
+    : `<button class="s-tile" data-action="w-new"><span class="s-lbl">Вес</span><b class="dim">—</b><span class="s-sub">Записать вес</span></button>`;
+  // давление
+  const b = bpSorted()[0];
+  const bTile = b ? `<button class="s-tile" data-action="tab" data-tab="bp"><span class="s-lbl">Давление</span><b>${b.sys}/${b.dia}</b>
+      ${bpBadge(bpLevel(b.sys, b.dia))}<span class="s-sub">${fmtStamp(b.ts)}</span></button>`
+    : `<button class="s-tile" data-action="bp-new"><span class="s-lbl">Давление</span><b class="dim">—</b><span class="s-sub">Записать давление</span></button>`;
+  // серия и уровень
+  const cur = activeHabits().reduce((m, h) => Math.max(m, streak(h, t)), 0);
+  const best = S.habits.reduce((m, h) => Math.max(m, bestStreak(h)), 0);
+  const sTile = `<button class="s-tile" data-action="prog-view" data-v="stats"><span class="s-lbl">Серия</span><b>${cur} <small>${plural(cur, 'день', 'дня', 'дней')}</small></b><span class="s-sub">рекорд ${best}</span></button>`;
+  const lTile = `<button class="s-tile" data-action="prog-view" data-v="stats"><span class="s-lbl">Уровень ${L.i + 1}</span><b>${L.cur.name}</b>
+      <div class="bar"><i style="width:${Math.round(L.pct * 100)}%"></i></div><span class="s-sub">${L.next ? `${fmtNum(L.earned)} / ${fmtNum(L.next.min)} ★` : 'максимум'}</span></button>`;
+  // ближайшая цель
+  const g = S.goals.filter((x) => !x.doneAt).sort((a, b2) => goalPct(b2) - goalPct(a))[0];
+  const gTile = g ? `<button class="s-tile wide" data-action="prog-view" data-v="goals"><span class="g-ic">${glyph(g.emoji)}</span>
+      <span class="g-main"><span class="g-name">${esc(g.name)}</span><span class="bar"><i style="width:${Math.round(goalPct(g) * 100)}%"></i></span></span>
+      <span class="s-sub">${g.steps.filter((x) => x.done).length} из ${g.steps.length}</span></button>`
+    : `<button class="s-tile wide" data-action="prog-view" data-v="goals"><span class="g-ic">${ico('target')}</span><span class="g-main"><span class="g-name">Поставить цель</span>
+      <span class="s-sub">большую цель по шагам</span></span><span class="chev">›</span></button>`;
+  const ach = achievements();
   return `<header class="lg-header"><div><div class="eyebrow">Ваши успехи</div><h1>Прогресс</h1></div></header>
-    <div class="seg" style="margin-bottom:6px">${tabs}</div>
-    ${ui.progView === 'goals' ? goalsHtml() : ui.progView === 'rewards' ? renderRewards(true) : statsHtml()}`;
+    <div class="card rings-card" data-action="prog-view" data-v="stats">
+      ${rings3([st.total ? st.done / st.total : 0, sportMin / SPORT_GOAL_MIN, todayPts / maxPts])}
+      <div class="rings-legend">
+        <div><i style="background:var(--accent)"></i>Дела<b>${st.done} из ${st.total}</b></div>
+        <div><i style="background:var(--green)"></i>Спорт<b>${sportMin} из ${SPORT_GOAL_MIN} мин</b></div>
+        <div><i style="background:var(--ring3)"></i>Очки<b>+${fmtNum(todayPts)} ★</b></div>
+      </div>
+    </div>
+    <div class="s-grid">${wTile}${bTile}${sTile}${lTile}${gTile}</div>
+    <div class="section-title">Достижения <span class="more" style="color:var(--text2)">${ach.filter((a) => a.ok).length} из ${ach.length}</span></div>
+    <div class="ach-strip" data-action="prog-view" data-v="stats">${ach.slice().sort((a, b2) => b2.ok - a.ok).map((a) => `<span class="ach-dot ${a.ok ? '' : 'locked'}" title="${esc(a.n)}">${ico(a.e)}</span>`).join('')}</div>
+    <button class="set-row shop-row" data-action="prog-view" data-v="rewards"><span class="ic">${ico('gift')}</span><span class="lbl">Магазин наград</span><span class="val">★ ${fmtNum(balance())}</span><span class="chev">›</span></button>
+    <div class="hint">Нажмите на любую плитку, чтобы открыть подробности.</div>`;
 }
 
 /* ----- Вес ----- */
@@ -1170,7 +1287,7 @@ function setWeightGoal(raw) {
 }
 
 /* ----- Цели ----- */
-function goalsHtml() {
+function goalsHtml(part = 'all') {
   const active = S.goals.filter((g) => !g.doneAt), done = S.goals.filter((g) => g.doneAt).sort((a, b) => b.doneAt - a.doneAt);
   const card = (g) => {
     const n = g.steps.filter((s) => s.done).length, pct = goalPct(g);
@@ -1186,11 +1303,10 @@ function goalsHtml() {
         ${g.doneAt ? '' : `<div class="bar"><i style="width:${Math.round(pct * 100)}%"></i></div>`}</div>
       <span class="chev">›</span></div>`;
   };
+  if (part === 'weight') return `${weightCardHtml()}${weightSettingsHtml()}`;
   return `
-    <div class="section-title">Вес</div>
-    ${weightCardHtml()}
-    ${weightSettingsHtml()}
-    <div class="section-title">Цели <span class="more"><button class="link" data-action="g-new">+ Новая</button></span></div>
+    ${part === 'all' ? `<div class="section-title">Вес</div>${weightCardHtml()}${weightSettingsHtml()}` : ''}
+    <div class="section-title">${part === 'goals' ? 'Активные' : 'Цели'} <span class="more"><button class="link" data-action="g-new">+ Новая</button></span></div>
     <div class="list">${active.length ? active.map(card).join('') : `<div class="empty"><div class="e">${ico('target')}</div>Поставьте большую цель и разбейте её на шаги.<br>За каждый шаг +${STEP_POINTS} ★, за всю цель +${GOAL_BONUS} ★.</div>`}</div>
     ${active.length ? '' : '<button class="btn plain" data-action="g-new">Новая цель</button>'}
     ${done.length ? `<div class="section-title">Достигнуто · ${done.length}</div><div class="list">${done.map(card).join('')}</div>` : ''}`;
@@ -1879,6 +1995,7 @@ function habitMenuHtml(h) {
       ${skip ? item('unskip', 'Снять пропуск') : done ? item('menu-undo', 'Снять отметку') : item('menu-done', 'Отметить выполненным')}
       ${!skip && !done ? item('menu-skip', 'Пропустить…') : ''}
       ${item('edit-habit', 'Изменить дело')}
+      ${item('menu-delete', 'Удалить дело', 'red')}
     </div>
     <button class="btn plain" data-action="close-sheet">Закрыть</button>`;
 }
@@ -2164,7 +2281,7 @@ document.addEventListener('click', (ev) => {
 
   switch (a) {
     /* навигация */
-    case 'tab': ui.tab = el.dataset.tab; if (ui.tab === 'rewards') { ui.tab = 'progress'; ui.progView = 'rewards'; } if (ui.tab === 'today') ui.day = todayKey(); ui.spPicking = false; ui.sportView = 'main'; render(); window.scrollTo(0, 0); break;
+    case 'tab': ui.tab = el.dataset.tab; if (ui.tab === 'rewards') { ui.tab = 'progress'; ui.progView = 'rewards'; } else if (ui.tab === 'progress') ui.progView = 'main'; if (ui.tab === 'today') ui.day = todayKey(); ui.spPicking = false; ui.sportView = 'main'; render(); window.scrollTo(0, 0); break;
     case 'pick-day': ui.day = el.dataset.day; render(); break;
     case 'go-today': ui.day = todayKey(); render(); break;
     case 'week': {
@@ -2182,6 +2299,12 @@ document.addEventListener('click', (ev) => {
     /* меню дела */
     case 'habit-menu': if (h) openSheet(habitMenuHtml(h)); break;
     case 'menu-done': if (h) { markDone(h, k, true); commit(lv); closeSheet(); } break;
+    case 'menu-delete': if (h) {
+      confirmSheet({ emoji: 'trash', title: `Удалить «${esc(h.name)}»?`, text: 'Дело пропадёт из списка. Заработанные очки и история останутся.', ok: 'Удалить', danger: true }, () => {
+        h.archived = true; commit(); toast('Дело удалено');
+      });
+    } break;
+    case 'today-done-toggle': ui.showDone = !ui.showDone; render(); break;
     case 'menu-undo': if (h) { markDone(h, k, false); commit(lv); updateSheet(habitMenuHtml(h)); } break;
     case 'menu-count': if (h) { changeCount(h, k, Number(el.dataset.d)); commit(lv); updateSheet(habitMenuHtml(h)); } break;
     case 'menu-skip': if (h) updateSheet(skipHtml(h)); break;
@@ -2261,7 +2384,7 @@ document.addEventListener('click', (ev) => {
     case 'accent': S.settings.accent = el.dataset.v; save(); render(); break;
     case 'export': exportData(); break;
     case 'import': $('#import-file').click(); break;
-    case 'prog-view': ui.progView = el.dataset.v; render(); break;
+    case 'prog-view': ui.progView = el.dataset.v; render(); window.scrollTo(0, 0); break;
     case 'sp-start': startWorkout(el.dataset.p); break;
     case 'sp-change': ui.spPicking = true; render(); break;
     case 'sp-change-cancel': ui.spPicking = false; render(); break;
