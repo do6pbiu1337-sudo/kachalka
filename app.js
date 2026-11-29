@@ -15,7 +15,7 @@ const PARTS = [
   { id: 'any', name: 'В течение дня', short: 'Любое', icon: 'clock' },
 ];
 const ACCENTS = {
-  orange: '#FF9500', pink: '#FF2D55', red: '#FF3B30', green: '#34C759',
+  aqua: '#3FC1C9', orange: '#FF9500', pink: '#FF2D55', red: '#FF3B30', green: '#34C759',
   teal: '#30B0C7', blue: '#007AFF', indigo: '#5856D6', purple: '#AF52DE',
 };
 const LEVELS = [
@@ -229,7 +229,7 @@ function defaultState() {
       { id: uid(), name: 'Новая игра', emoji: 'gamepad', price: 1500 },
     ],
     ach: [],
-    settings: { theme: 'auto', accent: 'orange', name: 'Босс', hideInstall: false, push: defaultPush(), bp: { remind: '' }, weight: defaultWeight(), sport: { rTime: '', rDays: [1, 3, 5], section: 'morning' } },
+    settings: { theme: 'night', accent: 'aqua', design: 2, name: 'Босс', hideInstall: false, push: defaultPush(), bp: { remind: '' }, weight: defaultWeight(), sport: { rTime: '', rDays: [1, 3, 5], section: 'morning' } },
   };
 }
 function defaultWeight() { return { goal: 0, goalStart: 0, rTime: '', rDay: 7 }; }
@@ -262,6 +262,8 @@ function normalize(data) {
   data.settings.weight = { ...defaultWeight(), ...(data.settings.weight || {}) };
   data.settings.sport = { rTime: '', rDays: [1, 3, 5], section: 'morning', ...(data.settings.sport || {}) };
   data.settings.collapsed = data.settings.collapsed || {};
+  // новый дизайн (версия 14): тёмная тема «Ночь», бирюзовый цвет — один раз
+  if (data.settings.theme !== 'night') { data.settings.design = 2; data.settings.theme = 'night'; data.settings.accent = 'aqua'; }
   return data;
 }
 
@@ -465,7 +467,7 @@ function render() {
   if (ui.tab === 'sport') fillThumbs();
   // кнопка профиля (настройки) — справа в большой шапке каждого раздела
   const hdr = v.querySelector('.lg-header');
-  if (hdr && ui.tab !== 'settings') {
+  if (hdr && ui.tab !== 'settings' && !v.querySelector('.avatar')) {
     let act = hdr.querySelector('.hdr-actions');
     if (!act) { act = document.createElement('div'); act.className = 'hdr-actions'; hdr.appendChild(act); }
     act.insertAdjacentHTML('beforeend', avatarBtn());
@@ -493,8 +495,8 @@ function renderToday() {
   for (let i = 0; i < 7; i++) {
     const d = addDays(monday, i), fut = d > t, ds = dayStats(d);
     week += `<button class="wd ${d === k ? 'sel' : ''} ${d === t ? 'today' : ''}" data-action="pick-day" data-day="${d}" ${fut ? 'disabled' : ''}>
-      <span class="wd-name">${DAY_NAMES[i]}</span>
-      <span class="wd-ring">${ring(fut ? 0 : ds.pct, 34, 4)}<span class="wd-num">${parseKey(d).getDate()}</span></span></button>`;
+      <span class="wd-num">${parseKey(d).getDate()}</span><span class="wd-name">${DAY_NAMES[i]}</span>
+      <span class="wd-bar"><i style="width:${fut ? 0 : Math.round(ds.pct * 100)}%"></i></span></button>`;
   }
   const install = !isStandalone() && !S.settings.hideInstall ? `
     <div class="card banner"><div class="b-ico">${ico('plussquare')}</div><div style="flex:1"><b>Установите на экран «Домой»</b>
@@ -502,11 +504,9 @@ function renderToday() {
       <button class="x" data-action="install-hide" aria-label="Скрыть">✕</button></div>` : '';
 
   const best = activeHabits().reduce((m, h) => Math.max(m, streak(h, k)), 0);
-  const sumTitle = st.all === 0 ? 'Дел нет' : st.total > 0 && st.done === st.total ? 'Всё сделано!' : `Сделано ${st.done} из ${st.total}`;
-  const sumSub = `+${fmtNum(dayPts)} ★` + (best >= 2 ? ` · серия ${best} ${plural(best, 'день', 'дня', 'дней')}` : '') + (st.skip ? ` · пропущено ${st.skip}` : '');
 
   // карточка «Сейчас» и быстрые действия — только для сегодняшнего дня
-  let now = '', quick = '';
+  let now = '';
   if (isToday) {
     const nh = nextHabit(k);
     if (nh) {
@@ -517,10 +517,6 @@ function renderToday() {
         <div class="now-main"><div class="now-when">${when}</div><div class="now-name">${esc(nh.name)}</div></div>
         ${habitCtrl(nh, k)}</div>`;
     }
-    quick = `<div class="quick">
-      <button class="q-btn" data-action="bp-new"><span class="q-ic red">${ico('heartpulse')}</span>Давление</button>
-      <button class="q-btn" data-action="w-new"><span class="q-ic blue">${ico('scale')}</span>Вес</button>
-      <button class="q-btn" data-action="sp-start" data-p="z5"><span class="q-ic">${ico('sun')}</span>Зарядка 5 мин</button></div>`;
   }
 
   // дела: сегодня — только несделанные, сделанные свёрнуты
@@ -549,13 +545,25 @@ function renderToday() {
   sections += `<button class="set-row add-row" data-action="new-habit"><span class="ic">${ICON_PLUS}</span><span class="lbl">Новое дело</span></button>
     ${activeHabits().length ? '<div class="hint">Нажмите на дело, чтобы изменить или удалить его.</div>' : ''}`;
 
+  // плитки 2×2: дела, спорт, давление, вес
+  const spMin = Math.round(S.workouts.filter((w) => dkey(new Date(w.ts)) === k).reduce((a, w) => a + w.sec, 0) / 60);
+  const bLast = bpSorted()[0], wAll = wSorted(), wLast = wAll[0];
+  const w90 = wAll.filter((e) => e.ts >= Date.now() - 90 * 86400000);
+  const wDiff = w90.length > 1 ? wLast.kg - w90[w90.length - 1].kg : 0;
+  const tile = (cls, icon, name, act, val, unit, sub) => `<button class="t-tile ${cls}" ${act}>
+      <span class="t-top"><span class="t-ic">${ico(icon)}</span>${name}</span>
+      <b class="t-val">${val}${unit ? ` <small>${unit}</small>` : ''}</b><span class="t-sub">${sub}</span></button>`;
+  const tiles = `<div class="t-grid">
+    ${tile('c1', 'checkcircle', 'Дела', 'data-action="tab" data-tab="progress"', `${st.done}<small>/${st.total}</small>`, '', st.total && st.done === st.total ? 'всё сделано!' : `+${fmtNum(dayPts)} ★${best >= 2 ? ` · серия ${best}` : ''}`)}
+    ${tile('c2', 'dumbbell', 'Спорт', 'data-action="tab" data-tab="sport"', `${spMin}<small>/${SPORT_GOAL_MIN}</small>`, '', 'минут')}
+    ${tile('c2', 'heartpulse', 'Давление', bLast ? 'data-action="health-view" data-v="bp"' : 'data-action="bp-new"', bLast ? `${bLast.sys}/${bLast.dia}` : '—', '', bLast ? bpLevel(bLast.sys, bLast.dia).name.toLowerCase() : 'записать')}
+    ${tile('c1', 'scale', 'Вес', wLast ? 'data-action="health-view" data-v="weight"' : 'data-action="w-new"', wLast ? fmtKg(wLast.kg) : '—', wLast ? 'кг' : '', wLast ? (w90.length > 1 ? `${wDiff > 0 ? '+' : wDiff < 0 ? '−' : ''}${fmtKg(Math.abs(wDiff))} кг за 3 мес.` : fmtStamp(wLast.ts)) : 'записать')}
+  </div>`;
   return `
+    <div class="hello">${avatarBtn()}<span class="hello-t">${esc(greeting())}</span>
+      <button class="pill" data-action="tab" data-tab="rewards"><span class="star">★</span>${fmtNum(balance())}</button></div>
     <header class="lg-header">
-      <div style="min-width:0"><div class="eyebrow">${isToday ? esc(greeting()) : fmtDayFull(k)}</div><h1>${fmtDayTitle(k)}</h1></div>
-      <div class="hdr-actions">
-        <button class="pill" data-action="tab" data-tab="rewards"><span class="star">★</span>${fmtNum(balance())}</button>
-        <button class="icon-btn" data-action="new-habit" aria-label="Новое дело">${ICON_PLUS}</button>
-      </div>
+      <div style="min-width:0"><div class="eyebrow">${fmtDayFull(k)}</div><h1>${isToday ? 'Мои дела' : fmtDayTitle(k)}</h1></div>
     </header>
     ${install}
     <div class="weekbar">
@@ -563,12 +571,9 @@ function renderToday() {
       <div class="week">${week}</div>
       <button class="arrow" data-action="week" data-dir="1" aria-label="Следующая неделя" ${addDays(monday, 7) > t ? 'disabled' : ''}>›</button>
     </div>
-    <div class="card summary">
-      <div class="sum-ring">${ring(st.pct, 92, 12)}<div class="sum-pct">${Math.round(st.pct * 100)}%</div></div>
-      <div><div class="sum-title">${sumTitle}</div><div class="sum-sub">${sumSub}</div></div>
-    </div>
+    ${tiles}
     ${!isToday ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
-    ${now}${quick}
+    ${now}
     ${sections}`;
 }
 
@@ -697,8 +702,6 @@ function renderRewards(embedded) {
 /* ----- Настройки ----- */
 function renderSettings() {
   const s = S.settings;
-  const themeSeg = [['auto', 'Авто'], ['light', 'Светлая'], ['dark', 'Тёмная']]
-    .map(([v, l]) => `<button class="${s.theme === v ? 'on' : ''}" data-action="theme" data-v="${v}">${l}</button>`).join('');
   const habits = activeHabits();
   return `
     <header class="sub-header"><button class="link back" data-action="close-settings">‹ ${{ today: 'Сегодня', progress: 'Прогресс', health: 'Здоровье', sport: 'Спорт' }[ui.prevTab] || 'Назад'}</button></header>
@@ -706,8 +709,7 @@ function renderSettings() {
     <div class="group-title">Профиль</div>
     <div class="group"><label class="cell">Обращение<input id="s-name" class="name-input" value="${esc(s.name)}" maxlength="20" placeholder="Имя"></label></div>
 
-    <div class="group-title">Оформление</div>
-    <div class="seg">${themeSeg}</div>
+    <div class="group-title">Цвет</div>
     <div class="group"><div class="swatches">${Object.entries(ACCENTS).map(([k, c]) =>
       `<button class="swatch ${s.accent === k ? 'on' : ''}" style="background:${c}" data-action="accent" data-v="${k}" aria-label="Цвет"></button>`).join('')}</div></div>
 
@@ -727,7 +729,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 13</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 14</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -1790,7 +1792,7 @@ const THUMB_CACHE = 'kachalka-thumbs-v2';
 const thumbUrl = {};
 const thumbQueue = [];
 let thumbBusy = false;
-const isDarkTheme = () => S.settings.theme === 'dark' || (S.settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+const isDarkTheme = () => true; // приложение всегда тёмное (тема «Ночь»)
 function fillThumbs() {
   const dark = isDarkTheme();
   document.querySelectorAll('img[data-thumb]').forEach((img) => {
@@ -1866,7 +1868,7 @@ async function mqShow(slot, el, exId) {
     MQmod = MQmod || await import('./mannequin.js');
     if (!el.isConnected || !MQmod.supported(exId)) return;
     const css = getComputedStyle(document.documentElement);
-    const dark = S.settings.theme === 'dark' || (S.settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    const dark = isDarkTheme();
     let human = null;
     try { human = await MQmod.loadHuman(); } catch (e) { /* модель не загрузилась — покажем манекен */ }
     if (!el.isConnected) return;
@@ -2297,10 +2299,9 @@ function celebrate(emoji, title, text) {
    ========================================================= */
 function applyTheme() {
   const s = S.settings, root = document.documentElement;
-  if (s.theme === 'auto') root.removeAttribute('data-theme'); else root.dataset.theme = s.theme;
-  root.style.setProperty('--accent', ACCENTS[s.accent] || ACCENTS.orange);
-  const dark = s.theme === 'dark' || (s.theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  $('#meta-theme').setAttribute('content', dark ? '#000000' : '#F2F2F7');
+  root.dataset.theme = 'night';
+  root.style.setProperty('--accent', ACCENTS[s.accent] || ACCENTS.aqua);
+  $('#meta-theme').setAttribute('content', '#0B1230');
 }
 
 /* =========================================================
@@ -2456,6 +2457,18 @@ document.addEventListener('click', (ev) => {
     case 'import': $('#import-file').click(); break;
     case 'prog-view': ui.progView = el.dataset.v; render(); window.scrollTo(0, 0); break;
     case 'health-view': ui.tab = 'health'; ui.healthView = el.dataset.v; render(); window.scrollTo(0, 0); break;
+    case 'quick-add': openSheet(`<div class="sheet-head"><span style="width:60px"></span><div class="sheet-title">Добавить</div><button class="link" data-action="close-sheet" style="width:60px;text-align:right">Закрыть</button></div>
+      <div class="qa-grid">
+        <button class="qa" data-action="qa-go" data-v="new-habit"><span class="t-ic">${ico('plussquare')}</span>Новое дело</button>
+        <button class="qa" data-action="qa-go" data-v="bp-new"><span class="t-ic red">${ico('heartpulse')}</span>Давление</button>
+        <button class="qa" data-action="qa-go" data-v="w-new"><span class="t-ic blue">${ico('scale')}</span>Вес</button>
+        <button class="qa" data-action="qa-go" data-v="z5"><span class="t-ic">${ico('sun')}</span>Зарядка 5 мин</button>
+      </div>`); break;
+    case 'qa-go': {
+      const v = el.dataset.v; closeSheet();
+      setTimeout(() => { if (v === 'new-habit') openHabitEditor(null); else if (v === 'bp-new') openBpEditor(null); else if (v === 'w-new') openWeightEditor(null); else startWorkout('z5'); }, 330);
+      break;
+    }
     case 'open-settings': ui.prevTab = ui.tab; ui.tab = 'settings'; render(); window.scrollTo(0, 0); break;
     case 'close-settings': ui.tab = ui.prevTab || 'today'; render(); window.scrollTo(0, 0); break;
     case 'sp-start': startWorkout(el.dataset.p); break;

@@ -613,3 +613,93 @@ html,body{touch-action:manipulation}
 .h-foot .spark{flex:1;height:30px;max-width:160px;margin-left:auto}
 .h-sub{color:var(--text2);font-size:14px}
 .h-add{margin-top:12px}
+
+/* =========================================================
+   версия 14: тема «Ночь» — тёмный перелив и стеклянные карточки
+   ========================================================= */
+:root[data-theme="night"]{
+  color-scheme:dark;
+  --bg:#0B1230; --card:rgba(255,255,255,.075); --card2:rgba(255,255,255,.12);
+  --text:#EEF2FF; --text2:rgba(214,222,255,.62); --text3:rgba(214,222,255,.32);
+  --sep:rgba(255,255,255,.10); --fill:rgba(255,255,255,.10); --segon:rgba(255,255,255,.22);
+  --green:#3DDC97; --red:#FF5A5F; --gold:#FFC83D; --ring3:#A89BFF;
+  --tabbar:rgba(20,28,64,.72); --glass-b:rgba(255,255,255,.09);
+  --radius:20px;
+}
+:root[data-theme="night"] html,html[data-theme="night"]{background:#0B1230}
+html[data-theme="night"] body{background:transparent}
+html[data-theme="night"] body::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(120% 60% at 100% 0%,rgba(83,74,183,.55),transparent 60%),
+    radial-gradient(90% 55% at 0% 45%,rgba(29,158,160,.38),transparent 65%),
+    radial-gradient(100% 60% at 80% 100%,rgba(60,52,137,.5),transparent 60%),
+    linear-gradient(180deg,#0B1230,#101A44 50%,#0B1230);
+}
+/* стекло: полупрозрачные карточки с тонкой светлой рамкой */
+html[data-theme="night"] :is(.card,.list,.group,.s-tile,.h-card,.t-tile,.sp-stats,.z-tile,.p-tile,.hero,.row-card,.set-row.shop-row,.pill,.now-card,.done-toggle,.add-row){
+  border:1px solid var(--glass-b);
+}
+html[data-theme="night"] .list,html[data-theme="night"] .group{border-radius:20px;overflow:hidden}
+html[data-theme="night"] .sheet{background:#121B45;border-top:1px solid var(--glass-b)}
+html[data-theme="night"] .sheet-head{background:#121B45}
+html[data-theme="night"] .sheet :is(.list,.group,.card){background:rgba(255,255,255,.06)}
+html[data-theme="night"] .seg{background:rgba(255,255,255,.08)}
+html[data-theme="night"] .btn.primary{color:#06202A;font-weight:700}
+html[data-theme="night"] .icon-btn{color:#06202A}
+
+/* приветствие сверху */
+.hello{display:flex;align-items:center;gap:10px;margin:6px 0 2px}
+.hello .avatar{width:40px;height:40px;border-radius:20px;background:var(--accent);color:#06202A;font-size:17px}
+.hello-t{flex:1;min-width:0;font-size:15px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-theme="night"] .lg-header .eyebrow{text-transform:none;font-size:15px;font-weight:500;letter-spacing:0}
+
+/* дни недели — капсулы */
+.weekbar .arrow{width:20px}
+.week{gap:5px}
+.wd{gap:1px;padding:7px 0 6px;border-radius:16px;background:var(--card);border:1px solid var(--glass-b,transparent)}
+.wd .wd-num{position:static;display:block;font-size:16px;font-weight:600;line-height:1.2}
+.wd .wd-name{font-size:11px;font-weight:500}
+.wd-bar{width:60%;height:3px;border-radius:2px;background:var(--fill);margin-top:4px;overflow:hidden}
+.wd-bar i{display:block;height:100%;background:var(--accent);border-radius:2px}
+.wd.sel{background:#EEF2FF;color:#0B1230}
+.wd.sel .wd-name{color:#4A5580}
+.wd.sel .wd-bar{background:rgba(11,18,48,.15)}
+.wd.today:not(.sel) .wd-num{color:var(--accent)}
+
+/* плитки 2×2 */
+.t-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.t-tile{border-radius:22px;padding:12px 14px 13px;text-align:left;display:flex;flex-direction:column;gap:3px;min-height:118px;background:rgba(63,193,201,.13)}
+.t-tile.c2{background:rgba(127,119,221,.17)}
+.t-top{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600}
+.t-ic{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.12);color:var(--text);flex:none}
+.t-ic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.t-ic.red{background:rgba(255,90,95,.25)}.t-ic.blue{background:rgba(10,132,255,.28)}
+.t-val{font-size:26px;font-weight:700;margin-top:auto;font-variant-numeric:tabular-nums;line-height:1.15}
+.t-val small{font-size:15px;font-weight:500;color:var(--text2)}
+.t-sub{font-size:13px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* дела — округлые «таблетки» */
+html[data-theme="night"] .list{background:transparent;border:0;overflow:visible;display:flex;flex-direction:column;gap:8px}
+html[data-theme="night"] .list>.row{background:var(--card);border:1px solid var(--glass-b);border-radius:22px}
+html[data-theme="night"] .list>*+*::before{display:none}
+html[data-theme="night"] .row-emoji{border-radius:50%;background:rgba(255,255,255,.1)}
+.sec-count{background:var(--fill)}
+
+/* нижнее меню: плавающая капсула и круглая «+» */
+.tabbar{left:50%;right:auto;bottom:calc(10px + var(--safe-b));transform:translateX(-50%);width:auto;padding:0;background:none;border:0;
+  -webkit-backdrop-filter:none;backdrop-filter:none;display:flex;align-items:center;gap:10px}
+.tab-pill{display:flex;gap:4px;padding:6px;border-radius:32px;background:var(--tabbar);border:1px solid var(--glass-b);
+  -webkit-backdrop-filter:saturate(160%) blur(18px);backdrop-filter:saturate(160%) blur(18px)}
+.tab{width:52px;height:52px;max-width:none;flex:none;border-radius:26px;display:grid;place-items:center;color:var(--text2)}
+.tab svg{width:24px;height:24px}
+.tab .tab-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.tab.active{background:var(--accent);color:#06202A}
+.tab-add{width:64px;height:64px;border-radius:32px;background:var(--accent);color:#06202A;display:grid;place-items:center;
+  box-shadow:0 6px 20px rgba(63,193,201,.35);border:1px solid rgba(255,255,255,.25)}
+.tab-add svg{width:26px;height:26px}
+#view{padding-bottom:calc(110px + var(--safe-b))}
+
+/* окно «Добавить» */
+.qa-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 6px}
+.qa{background:rgba(255,255,255,.07);border:1px solid var(--glass-b);border-radius:20px;padding:16px 12px;display:flex;flex-direction:column;align-items:flex-start;gap:10px;font-weight:600;font-size:16px;text-align:left}
