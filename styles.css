@@ -761,3 +761,6 @@ html[data-theme="night"] .tab-pill{background:rgba(24,33,74,.97);box-shadow:0 8p
 .gl-empty{width:100%;text-align:left;border-style:dashed}
 .gl-card.pick{width:100%;text-align:left}
 .gl-top .chev{color:var(--text3);font-size:20px}
+
+/* ---------- версия 21: кнопка «Профиль» с человечком ---------- */
+.hello .avatar svg{width:22px;height:22px;stroke-width:2.2}

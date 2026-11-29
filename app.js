@@ -466,13 +466,6 @@ function render() {
   const v = $('#view');
   v.innerHTML = { today: renderToday, goals: renderGoals, sport: renderSport, health: renderHealth, rewards: () => renderRewards(false), settings: renderSettings }[ui.tab]();
   if (ui.tab === 'sport') fillThumbs();
-  // кнопка профиля (настройки) — справа в большой шапке каждого раздела
-  const hdr = v.querySelector('.lg-header');
-  if (hdr && ui.tab !== 'settings' && !v.querySelector('.avatar')) {
-    let act = hdr.querySelector('.hdr-actions');
-    if (!act) { act = document.createElement('div'); act.className = 'hdr-actions'; hdr.appendChild(act); }
-    act.insertAdjacentHTML('beforeend', avatarBtn());
-  }
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
 }
 
@@ -482,8 +475,7 @@ function greeting() {
   return g + (S.settings.name ? ', ' + S.settings.name : '');
 }
 function avatarBtn() {
-  const n = (S.settings.name || '').trim();
-  return `<button class="avatar" data-action="open-settings" aria-label="Профиль и настройки">${n ? esc(n[0].toUpperCase()) : ico('person')}</button>`;
+  return `<button class="avatar" data-action="open-settings" aria-label="Профиль и настройки">${ico('person')}</button>`;
 }
 const isStandalone = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
 
@@ -726,7 +718,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 20</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 21</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
