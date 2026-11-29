@@ -648,7 +648,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 6</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 7</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -1319,7 +1319,7 @@ const EX = {
   bandwalk: { n: 'Шаги в сторону с резинкой', eq: 'band', m: 'Ягодицы', t: 'time', d: 'Резинка над коленями. Полуприсед, шагайте в сторону, не сводя колени. Половину времени вправо, половину влево.' },
   catcow: { n: 'Кошка-корова', eq: 'mat', m: 'Растяжка', t: 'time', d: 'На четвереньках. На вдохе прогните спину, на выдохе округлите. Медленно, в ритме дыхания.' },
   child: { n: 'Поза ребёнка', eq: 'mat', m: 'Растяжка', t: 'time', d: 'Сядьте на пятки, наклонитесь вперёд и вытяните руки по полу. Расслабьтесь и дышите.' },
-  hamstr: { n: 'Растяжка задней поверхности бедра', eq: 'mat', m: 'Растяжка', t: 'time', side: true, d: 'Сидя, одна нога вытянута. Тянитесь грудью к колену с прямой спиной до лёгкого натяжения. Половину времени на каждую ногу.' },
+  hamstr: { n: 'Растяжка задней поверхности бедра', eq: 'mat', m: 'Растяжка', t: 'time', d: 'Сидя на полу, ноги вытянуты вперёд, носки на себя. Тянитесь грудью к коленям с прямой спиной до лёгкого натяжения. Не пружиньте.' },
   chest: { n: 'Растяжка груди у стены', eq: 'none', m: 'Растяжка', t: 'time', side: true, d: 'Ладонь и предплечье на стене, разворачивайте корпус от стены до лёгкого натяжения в груди. Смените сторону на середине.' },
   quad: { n: 'Растяжка передней поверхности бедра', eq: 'none', m: 'Растяжка', t: 'time', side: true, d: 'Стоя, держась за стену, возьмите стопу рукой и подтяните пятку к ягодице. Колени рядом. Смените ногу на середине.' },
   twist: { n: 'Скручивание лёжа', eq: 'mat', m: 'Растяжка', t: 'time', side: true, d: 'Лёжа на спине, согнутые колени опустите вбок, плечи на полу. Смените сторону на середине.' },
@@ -1514,7 +1514,9 @@ function renderSport() {
 function exSheetHtml(id) {
   const x = EX[id];
   return `<div class="sheet-head"><span></span><div class="sheet-title">Упражнение</div><button class="link" data-action="close-sheet">Закрыть</button></div>
-    <div class="emoji-big">${ico(exIc(id))}</div><div class="sheet-title big" style="text-align:center">${esc(x.n)}</div>
+    <div class="mq-box" id="mq-sheet"><div class="mq-fallback">${ico(exIc(id))}</div></div>
+    <div class="mq-hint">Поверните фигуру пальцем</div>
+    <div class="sheet-title big" style="text-align:center">${esc(x.n)}</div>
     <div class="hint" style="text-align:center">${esc(x.m)} · ${EQUIP[x.eq].toLowerCase()} · ${x.t === 'time' ? 'на время' : 'на повторения'}${x.side ? ' · на обе стороны' : ''}</div>
     <div class="card" style="margin-top:14px;line-height:1.45">${esc(x.d)}</div>`;
 }
@@ -1529,6 +1531,25 @@ function progSheetHtml(id) {
     <div class="hint" style="text-align:center">Первая тренировка ≈ ${Math.round(w.sec / 60)} мин · нужно: ${p.eq.map((q) => EQUIP[q].toLowerCase()).join(', ')}</div>
     ${days}${load}
     <button class="btn primary" data-action="sp-choose" data-p="${p.id}">${S.sport.prog === p.id ? 'Это текущая программа' : 'Выбрать эту программу'}</button>`;
+}
+
+/* ----- 3D-манекен: загружается только когда нужен ----- */
+let MQmod = null;
+const mqLive = {};
+function mqStop(slot) { if (mqLive[slot]) { mqLive[slot].destroy(); mqLive[slot] = null; } }
+async function mqShow(slot, el, exId) {
+  mqStop(slot);
+  if (!el) return;
+  try {
+    MQmod = MQmod || await import('./mannequin.js');
+    if (!el.isConnected || !MQmod.supported(exId)) return;
+    const css = getComputedStyle(document.documentElement);
+    const dark = S.settings.theme === 'dark' || (S.settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    const c = MQmod.mount(el, exId, { accent: css.getPropertyValue('--accent').trim() || '#FF9500', dark });
+    if (!c) return;
+    mqStop(slot); mqLive[slot] = c;
+    const fb = el.querySelector('.mq-fallback'); if (fb) fb.remove();
+  } catch (e) { /* нет 3D (старый телефон) — остаётся значок */ }
 }
 
 /* ----- Плеер тренировки ----- */
@@ -1566,9 +1587,10 @@ function wkRender() {
         <button class="round-lg accent" data-action="wk-next">Пропуск</button></div>`;
   } else {
     const x = EX[st.ex];
-    const center = st.mode === 'time' ? `<div class="timer-ring">${ring(1, 240, 14, 'big')}<div class="timer-time" id="wk-time"></div></div>`
-      : `<div class="wk-reps"><b>${st.v}</b><span>${plural(st.v, 'повторение', 'повторения', 'повторений')}${x.side ? '<br>на каждую сторону' : ''}</span></div>`;
-    body = `<div class="timer-emoji">${ico(exIc(st.ex))}</div><div class="timer-name">${esc(x.n)}</div>
+    const center = st.mode === 'time' ? `<div class="wk-time" id="wk-time"></div><div class="wk-tbar"><i id="wk-tfill"></i></div>`
+      : `<div class="wk-reps2"><b>${st.v}</b><span>${plural(st.v, 'повторение', 'повторения', 'повторений')}${x.side ? ' на каждую сторону' : ''}</span></div>`;
+    body = `<div class="mq-box wk-mq" id="mq-wk"><div class="mq-fallback">${ico(exIc(st.ex))}</div></div>
+      <div class="timer-name wk-name">${esc(x.n)}</div>
       ${st.label ? `<div class="wk-label">${esc(st.label)}</div>` : ''}
       ${center}
       <div class="wk-desc">${esc(x.d)}</div>
@@ -1576,7 +1598,9 @@ function wkRender() {
         ? `<button class="round-lg gray" id="wk-pause" data-action="wk-pause">${W.running ? 'Пауза' : 'Дальше'}</button><button class="round-lg accent" data-action="wk-next">Готово</button>`
         : `<button class="round-lg gray" data-action="wk-prev">Назад</button><button class="round-lg accent" data-action="wk-next">Готово</button>`}</div>`;
   }
+  mqStop('wk');
   o.innerHTML = `<div class="timer-box">${top}${body}</div>`;
+  if (st.k === 'ex') mqShow('wk', $('#mq-wk'), st.ex);
   wkTick();
 }
 function wkTick() {
@@ -1587,6 +1611,7 @@ function wkTick() {
   if (left < 0) left = 0;
   const s = Math.ceil(left / 1000);
   const t = $('#wk-time'); if (t) t.textContent = pad(Math.floor(s / 60)) + ':' + pad(s % 60);
+  const tf = $('#wk-tfill'); if (tf) tf.style.width = (100 * (1 - left / W.total)).toFixed(1) + '%';
   const fg = $('#workout .ring-fg');
   if (fg) { const c = parseFloat(fg.getAttribute('stroke-dasharray')); fg.setAttribute('stroke-dashoffset', c * (1 - left / W.total)); fg.style.opacity = left > 0 ? 1 : 0; }
   if (W.running && s !== W.lastSec) { W.lastSec = s; if (s > 0 && s <= 3) blip(st.k === 'rest' ? 660 : 990); }
@@ -1610,6 +1635,7 @@ function wkPause() {
   const b = $('#wk-pause'); if (b) b.textContent = W.running ? 'Пауза' : 'Дальше';
 }
 function wkCloseUi() {
+  mqStop('wk');
   const W = ui.wk; if (W) clearInterval(W.iv);
   ui.wk = null; keepAwake(false);
   const o = $('#workout'); o.classList.remove('show'); o.innerHTML = '';
@@ -1672,6 +1698,7 @@ function openSheet(html) {
 }
 function updateSheet(html) { const c = $('#sheet-root .sheet-content'); if (c) c.innerHTML = html; }
 function closeSheet() {
+  mqStop('sheet');
   const root = $('#sheet-root');
   if (!root.classList.contains('open')) return;
   root.classList.remove('show');
@@ -2098,7 +2125,7 @@ document.addEventListener('click', (ev) => {
       toast('Программа выбрана'); break;
     }
     case 'sp-filter': ui.exFilter = el.dataset.v; render(); break;
-    case 'sp-ex': openSheet(exSheetHtml(id)); break;
+    case 'sp-ex': openSheet(exSheetHtml(id)); mqShow('sheet', $('#mq-sheet'), id); break;
     case 'sp-rday': {
       const d = Number(el.dataset.d), r = S.settings.sport.rDays;
       S.settings.sport.rDays = r.includes(d) ? r.filter((x) => x !== d) : [...r, d].sort();
