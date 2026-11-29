@@ -515,7 +515,7 @@ export function mount(container, id, opts = {}) {
   const props = ex.props || [];
   if (props.includes('mat')) {
     const mat = new Mesh(new BoxGeometry(Math.max(0.65, hi.x - lo.x + 0.3), 0.012, Math.max(0.65, hi.z - lo.z + 0.3)),
-      new MeshStandardMaterial({ color: accent.clone().lerp(new Color(dark ? '#1c1c1e' : '#ffffff'), 0.55), roughness: 0.9 }));
+      new MeshStandardMaterial({ color: accent.clone().lerp(new Color(dark ? '#2c2c2e' : '#ffffff'), dark ? 0.8 : 0.7), roughness: 0.9 }));
     mat.position.set(center.x, 0.006, center.z); scene.add(mat);
   }
   // стена / стул — по положению тела в первой позе

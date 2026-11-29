@@ -133,6 +133,7 @@ const IC = {
   checkcircle: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l2.7 2.7L16.2 9.5"/>',
   warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".9" fill="currentColor" stroke="none"/>',
   circle: '<circle cx="12" cy="12" r="8.5"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/>',
 };
 
 // Старые эмодзи (из уже сохранённых данных) → новые значки
@@ -458,6 +459,7 @@ function render() {
   applyTheme();
   const v = $('#view');
   v.innerHTML = { today: renderToday, progress: renderProgress, sport: renderSport, bp: renderBp, rewards: renderRewards, settings: renderSettings }[ui.tab]();
+  if (ui.tab === 'sport') fillThumbs();
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
 }
 
@@ -653,7 +655,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 9</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 10</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -853,7 +855,7 @@ const bpMeasuredToday = () => S.bp.some((e) => dkey(new Date(e.ts)) === todayKey
 function renderBp() {
   const all = bpSorted(), list = bpInRange(), last = all[0];
   const head = `<header class="lg-header"><div><div class="eyebrow">Дневник</div><h1>Давление</h1></div>
-    <div class="hdr-actions"><button class="icon-btn" data-action="bp-new" aria-label="Записать давление">${ICON_PLUS}</button></div></header>`;
+</header>`;
   const remind = `<div class="section-title">Напоминание</div>
     <div class="group"><label class="cell">Напомнить измерить<input id="bp-remind" type="time" value="${S.settings.bp.remind}"></label></div>
     <div class="hint">${S.settings.bp.remind ? 'Если в этот день давление уже записано — напоминание не придёт. Чтобы выключить, сотрите время.' : 'Сейчас выключено. Выберите время, если хотите напоминание каждый день.'}
@@ -1478,8 +1480,29 @@ function buildWorkout(p, index) {
 const progTotal = (p) => p.per * p.weeks;
 
 /* ----- Экран «Спорт» ----- */
+// Картинка для плитки: снимок 3D-фигуры в позе упражнения
+const PROG_POSE = { fat: 'climber', body: 'pushup', back: 'birddog', mass: 'goblet', dbfull: 'dbpress', z5: 'reach', z10: 'armcircle', z15: 'sidebend' };
+const thumbImg = (exId, cls = '') => `<div class="thumb ${cls}"><div class="thumb-ph">${ico(exIc(exId))}</div><img data-thumb="${exId}" alt=""></div>`;
+// Группы мышц для фильтра упражнений
+const EX_GROUPS = [
+  ['all', 'Все'], ['legs', 'Ноги'], ['upper', 'Грудь и руки'], ['core', 'Пресс'], ['back', 'Спина'],
+  ['cardio', 'Кардио'], ['stretch', 'Растяжка'], ['db', 'С гантелями'],
+];
+function exGroup(x) {
+  return ({ 'Ноги': 'legs', 'Ягодицы': 'legs', 'Икры': 'legs', 'Задняя поверхность бедра': 'legs', 'Грудь, руки': 'upper', 'Грудь': 'upper',
+    'Руки': 'upper', 'Грудь, трицепс': 'upper', 'Плечи': 'upper', 'Пресс': 'core', 'Спина': 'back', 'Кардио': 'cardio', 'Всё тело': 'cardio',
+    'Разминка': 'cardio', 'Баланс': 'stretch', 'Растяжка': 'stretch' })[x.m] || 'all';
+}
+// Серия: сколько дней подряд (до сегодня или вчера) была хоть одна тренировка или зарядка
+function sportStreak() {
+  const days = new Set(S.workouts.map((w) => dkey(new Date(w.ts))));
+  let d = todayKey(); if (!days.has(d)) d = addDays(d, -1);
+  let n = 0; while (days.has(d)) { n++; d = addDays(d, -1); }
+  return n;
+}
+
 function renderSport() {
-  const sec = S.settings.sport.section || 'morning';
+  if (ui.sportView === 'ex') return renderExercises();
   const lastBp = bpSorted()[0];
   const bpWarn = lastBp && dkey(new Date(lastBp.ts)) === todayKey() && bpLevel(lastBp.sys, lastBp.dia).id === 'vhigh'
     ? `<div class="card banner warn-card"><div class="b-ico">${ico('stethoscope')}</div><div style="flex:1"><b>Давление сегодня ${lastBp.sys}/${lastBp.dia}</b>
@@ -1487,80 +1510,141 @@ function renderSport() {
   const weekAgo = Date.now() - 7 * 86400000;
   const wk = S.workouts.filter((w) => w.ts >= weekAgo);
   const wkMin = Math.round(wk.reduce((s, w) => s + w.sec, 0) / 60);
-  const chips = (w) => [...new Set(w.steps.filter((s) => s.k === 'ex').map((s) => s.ex))];
-  const progCard = (x) => `<div class="row" data-action="sp-prog" data-p="${x.id}">
-      <div class="row-emoji">${ico(x.e)}</div>
-      <div class="row-main"><div class="row-title"><span class="t">${esc(x.name)}</span></div>
-        <div class="row-sub">${x.per} раза в неделю · ${x.weeks} недели · ${x.eq.map((q) => EQUIP[q].toLowerCase()).join(', ')}</div></div>
+  const streak = sportStreak();
+  const d = new Date();
+
+  // главные карточки: следующая тренировка в выбранных программах
+  const active = ['home', 'db'].map((sec) => ({ sec, slot: S.sport[sec] })).filter((a) => findProg(a.slot.prog))
+    .sort((a, b) => (b.slot.started || '').localeCompare(a.slot.started || ''));
+  const hero = active.map(({ slot }) => {
+    const p = findProg(slot.prog), total = progTotal(p), next = buildWorkout(p, slot.done);
+    const ex = [...new Set(next.steps.filter((x) => x.k === 'ex').map((x) => x.ex))];
+    return `<div class="hero" data-action="sp-prog" data-p="${p.id}">
+      ${thumbImg(ex[0], 'hero-thumb')}
+      <div class="hero-main"><div class="hero-eyebrow">Тренировка ${Math.min(slot.done + 1, total)} из ${total}</div>
+        <div class="hero-title">${esc(p.name)}</div>
+        <div class="hero-sub">≈ ${Math.round(next.sec / 60)} мин · ${ex.length} ${plural(ex.length, 'упражнение', 'упражнения', 'упражнений')}</div>
+        <div class="hero-bar"><i style="width:${Math.round(slot.done / total * 100)}%"></i></div></div>
+      <button class="hero-play" data-action="sp-start" data-p="${p.id}" aria-label="Начать тренировку">${ICON_PLAY}</button></div>`;
+  }).join('') || `<div class="hero empty-hero" data-action="sp-scroll-progs">
+      <div class="hero-main"><div class="hero-title">Выберите программу</div><div class="hero-sub">Ниже — программы для дома и с гантелями. Начните с «Похудение · старт».</div></div>
       <span class="chev">›</span></div>`;
 
-  let main = '';
-  if (sec === 'morning') {
-    const zHabit = activeHabits().find((h) => /заряд/i.test(h.name));
-    main = PROGRAMS.filter((p) => p.sec === 'morning').map((p) => {
-      const w = buildWorkout(p, 0), ex = chips(w);
-      return `<div class="card z-card">
-        <div class="z-head"><div class="row-emoji">${ico(p.e)}</div><div style="flex:1"><div class="sp-title">${esc(p.name)}</div>
-          <div class="row-sub">${ex.length} ${plural(ex.length, 'упражнение', 'упражнения', 'упражнений')} · без инвентаря · +${WORKOUT_POINTS} ★</div></div></div>
-        <div class="hint" style="margin:8px 0 0">${esc(p.desc)}</div>
-        <div class="sp-chips">${ex.map((e) => `<span class="chip" data-action="sp-ex" data-id="${e}">${EX[e].n}</span>`).join('')}</div>
-        <button class="btn primary" data-action="sp-start" data-p="${p.id}">Начать</button></div>`;
-    }).join('') + `<div class="hint">${zHabit ? `После зарядки дело «${esc(zHabit.name)}» на экране «Сегодня» отметится само.` : 'Все упражнения стоя: можно утром в домашней одежде, коврик не нужен.'}</div>`;
-  } else {
-    const slot = S.sport[sec], p = findProg(slot.prog);
-    let current = '';
-    if (p) {
-      const total = progTotal(p), next = buildWorkout(p, slot.done), ex = chips(next);
-      current = `<div class="card">
-        <div class="eyebrow">${ico(p.e, 'sm')} Программа · тренировка ${Math.min(slot.done + 1, total)} из ${total}</div>
-        <div class="sp-title">${esc(next.title)}</div>
-        <div class="row-sub">≈ ${Math.round(next.sec / 60)} мин · ${ex.length} ${plural(ex.length, 'упражнение', 'упражнения', 'упражнений')} · +${WORKOUT_POINTS} ★</div>
-        <div class="bar"><i style="width:${Math.round(slot.done / total * 100)}%"></i></div>
-        <div class="sp-chips">${ex.map((e) => `<span class="chip" data-action="sp-ex" data-id="${e}">${EX[e].n}</span>`).join('')}</div>
-        <button class="btn primary" data-action="sp-start" data-p="${p.id}">Начать тренировку</button>
-        <button class="btn plain" data-action="sp-change">Сменить программу</button>
-      </div>`;
-    }
-    const list = PROGRAMS.filter((x) => x.sec === sec);
-    main = p && !ui.spPicking ? current : `<div class="section-title">${p ? 'Сменить программу' : 'Выберите программу'}</div>
-      <div class="list">${list.map(progCard).join('')}</div>
-      ${p ? '<button class="btn plain" data-action="sp-change-cancel">Оставить текущую</button>'
-        : `<div class="hint">${sec === 'home' ? 'Для новичка хорошо начать с «Похудение · старт». ' : 'Начните с лёгких гантелей: последние 2 повторения должны даваться с усилием, но без рывков. '}Программу можно сменить в любой момент.</div>`}`;
-  }
-  // упражнения раздела
-  const inSec = (x, id) => sec === 'db' ? x.eq === 'db'
-    : sec === 'home' ? x.eq !== 'db'
-    : PROGRAMS.some((p) => p.sec === 'morning' && p.days.flat().includes(id));
-  const exList = Object.entries(EX).filter(([id, x]) => inSec(x, id));
-  const sr = S.settings.sport;
-  return `<header class="lg-header"><div><div class="eyebrow">Тренировки</div><h1>Спорт</h1></div></header>
-    <div class="seg" style="margin-bottom:12px">${SECTIONS.map(([v, l]) => `<button class="${sec === v ? 'on' : ''}" data-action="sp-section" data-v="${v}">${l}</button>`).join('')}</div>
+  const zCards = PROGRAMS.filter((p) => p.sec === 'morning').map((p) => {
+    const min = Math.round(buildWorkout(p, 0).sec / 60);
+    return `<button class="z-tile" data-action="sp-start" data-p="${p.id}"><b>${min}</b><span>мин</span><small>${esc(p.name.split(' · ')[0])}</small></button>`;
+  }).join('');
+
+  const progTiles = PROGRAMS.filter((p) => p.sec !== 'morning').map((p) => {
+    const cur = (S.sport[p.sec] || {}).prog === p.id;
+    return `<button class="p-tile" data-action="sp-prog" data-p="${p.id}">
+      ${thumbImg(PROG_POSE[p.id] || 'squat', 'p-thumb')}
+      ${cur ? '<span class="p-badge">Текущая</span>' : ''}
+      <span class="p-name">${esc(p.name.split(' · ')[0])}</span>
+      <span class="p-sub">${p.sec === 'db' ? 'с гантелями' : 'дома'} · ${p.weeks} нед.</span></button>`;
+  }).join('');
+
+  return `<header class="lg-header"><div><div class="eyebrow">${WEEKDAYS[weekday(todayKey()) - 1]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>Спорт</h1></div>
+      <div class="hdr-actions"><button class="icon-btn gray" data-action="sp-settings" aria-label="Напоминание">${ico('bell')}</button></div></header>
     ${bpWarn}
-    <div class="card tip-card"><div class="eyebrow">${ico('bulb', 'sm')} Совет дня</div><div>${esc(tipOfDay())}</div></div>
-    ${main}
+    <button class="sp-stats" data-action="sp-journal">
+      <div><b>${wk.length}</b><span>${plural(wk.length, 'тренировка', 'тренировки', 'тренировок')} за неделю</span></div>
+      <div><b>${wkMin}</b><span>минут за неделю</span></div>
+      <div><b>${streak}</b><span>${plural(streak, 'день', 'дня', 'дней')} подряд</span></div>
+    </button>
+    <div class="sp-tip">${ico('bulb', 'sm')} ${esc(tipOfDay())}</div>
+    ${hero}
+    <div class="section-title">Зарядка <span class="more" style="color:var(--text2)">всё стоя</span></div>
+    <div class="z-row">${zCards}</div>
+    <div class="section-title" id="sp-progs">Программы</div>
+    <div class="p-grid">${progTiles}</div>
+    <button class="set-row all-ex" data-action="sp-exlist"><span class="ic">${ico('list')}</span><span class="lbl">Все упражнения</span><span class="val">${Object.keys(EX).length}</span><span class="chev">›</span></button>
+    <div class="hint">Если есть хронические болезни, давление или боли в суставах — согласуйте нагрузку с врачом.</div>`;
+}
 
-    <div class="section-title">Упражнения · ${exList.length}</div>
-    <div class="list">${exList.map(([id, x]) => `<div class="row" data-action="sp-ex" data-id="${id}">
-      <div class="row-emoji">${ico(exIc(id))}</div><div class="row-main"><div class="row-title"><span class="t">${esc(x.n)}</span></div>
-      <div class="row-sub">${esc(x.m)} · ${EQUIP[x.eq].toLowerCase()}</div></div><span class="chev">›</span></div>`).join('')}</div>
+// Отдельный экран: все упражнения с поиском и фильтром
+function renderExercises() {
+  const f = ui.exFilter || 'all';
+  const list = Object.entries(EX).filter(([, x]) => f === 'all' || (f === 'db' ? x.eq === 'db' : exGroup(x) === f && x.eq !== 'db'));
+  return `<header class="sub-header"><button class="link back" data-action="sp-back">‹ Спорт</button></header>
+    <h1 class="sub-title">Упражнения</h1>
+    <div class="search">${ico('search', 'sm')}<input id="ex-search" type="search" placeholder="Найти упражнение" autocomplete="off" value="${esc(ui.exQuery || '')}"></div>
+    <div class="chips-row">${EX_GROUPS.map(([v, l]) => `<button class="chip ${f === v ? 'on' : ''}" data-action="sp-group" data-v="${v}">${l}</button>`).join('')}</div>
+    <div class="ex-grid">${list.map(([id, x]) => `<button class="ex-tile" data-action="sp-ex" data-id="${id}" data-name="${esc(x.n.toLowerCase())}">
+        ${thumbImg(id, 'ex-thumb')}
+        <span class="p-name">${esc(x.n)}</span><span class="p-sub">${esc(x.m)}${x.eq === 'db' ? ' · гантели' : ''}</span></button>`).join('')}</div>
+    <div class="empty" id="ex-none" style="display:none">Ничего не нашлось</div>`;
+}
+function filterExSearch() {
+  const q = (ui.exQuery || '').trim().toLowerCase();
+  let shown = 0;
+  document.querySelectorAll('.ex-tile').forEach((t) => { const ok = !q || t.dataset.name.includes(q); t.style.display = ok ? '' : 'none'; if (ok) shown++; });
+  const n = $('#ex-none'); if (n) n.style.display = shown ? 'none' : '';
+}
 
-    <div class="section-title">Журнал</div>
-    <div class="stats3">
-      <div class="stat"><b>${wk.length}</b><span>${plural(wk.length, 'тренировка', 'тренировки', 'тренировок')} за 7 дней</span></div>
-      <div class="stat"><b>${wkMin}</b><span>минут за 7 дней</span></div>
-      <div class="stat"><b>${S.workouts.length}</b><span>всего</span></div>
-    </div>
-    <div class="list" style="margin-top:10px">${S.workouts.length ? S.workouts.slice().sort((a, b) => b.ts - a.ts).slice(0, 10).map((w) => `
+function sportSettingsHtml() {
+  const sr = S.settings.sport;
+  return `<div class="sheet-head"><span></span><div class="sheet-title">Напоминание</div><button class="link strong" data-action="close-sheet">Готово</button></div>
+    <div class="group" style="margin-top:8px"><label class="cell">Напомнить о тренировке<input id="sp-rtime" type="time" value="${sr.rTime}"></label></div>
+    ${sr.rTime ? `<div class="days" style="margin-top:8px">${DAY_NAMES.map((n, i) => `<button class="day ${sr.rDays.includes(i + 1) ? 'on' : ''}" data-action="sp-rday" data-d="${i + 1}">${n}</button>`).join('')}</div>` : ''}
+    <div class="hint">${sr.rTime ? 'Если в этот день тренировка или зарядка уже сделана — напоминание не придёт. Чтобы выключить, сотрите время.' : 'Выключено. Укажите время и дни, чтобы Качалка напоминала о тренировке.'}
+    ${S.settings.push.on ? '' : ' Нужны включённые уведомления: «Настройки» → «Напоминания».'}</div>`;
+}
+function journalHtml() {
+  const list = S.workouts.slice().sort((a, b) => b.ts - a.ts).slice(0, 40);
+  return `<div class="sheet-head"><span></span><div class="sheet-title">Журнал тренировок</div><button class="link strong" data-action="close-sheet">Готово</button></div>
+    <div class="list" style="margin-top:8px">${list.length ? list.map((w) => `
       <div class="row"><div class="row-emoji">${ico((findProg(w.prog) || {}).e || 'dumbbell')}</div>
         <div class="row-main"><div class="row-title"><span class="t">${esc(w.title)}</span></div>
           <div class="row-sub">${fmtStamp(w.ts)} · ${Math.max(1, Math.round(w.sec / 60))} мин</div></div></div>`).join('')
       : '<div class="empty">Здесь появятся ваши тренировки</div>'}</div>
+    <div class="hint">Всего тренировок: ${S.workouts.length}.</div>`;
+}
 
-    <div class="section-title">Напоминание</div>
-    <div class="group"><label class="cell">Напомнить о тренировке<input id="sp-rtime" type="time" value="${sr.rTime}"></label></div>
-    ${sr.rTime ? `<div class="days" style="margin-top:8px">${DAY_NAMES.map((n, i) => `<button class="day ${sr.rDays.includes(i + 1) ? 'on' : ''}" data-action="sp-rday" data-d="${i + 1}">${n}</button>`).join('')}</div>` : ''}
-    <div class="hint">${sr.rTime ? 'Если в этот день тренировка или зарядка уже сделана — напоминание не придёт. Чтобы выключить, сотрите время.' : 'Выключено. Укажите время и дни, чтобы Качалка напоминала о тренировке.'}</div>
-    <div class="hint">Если есть хронические болезни, давление или боли в суставах — согласуйте нагрузку с врачом.</div>`;
+/* ----- Снимки 3D-фигуры для плиток (делаются один раз и хранятся в телефоне) ----- */
+const THUMB_CACHE = 'kachalka-thumbs-v2';
+const thumbUrl = {};
+const thumbQueue = [];
+let thumbBusy = false;
+const isDarkTheme = () => S.settings.theme === 'dark' || (S.settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+function fillThumbs() {
+  const dark = isDarkTheme();
+  document.querySelectorAll('img[data-thumb]').forEach((img) => {
+    const key = img.dataset.thumb + (dark ? '-d' : '-l');
+    if (thumbUrl[key]) { img.src = thumbUrl[key]; img.parentNode.classList.add('ready'); return; }
+    if (!thumbQueue.includes(key)) thumbQueue.push(key);
+  });
+  runThumbs();
+}
+async function runThumbs() {
+  if (thumbBusy) return;
+  thumbBusy = true;
+  try {
+    let cache = null;
+    try { cache = await caches.open(THUMB_CACHE); } catch (e) { /* без кэша — просто нарисуем */ }
+    while (thumbQueue.length) {
+      const key = thumbQueue.shift(); if (thumbUrl[key]) continue;
+      const exId = key.slice(0, -2), dark = key.endsWith('-d'), req = `./thumb/${key}.png`;
+      let blob = null;
+      if (cache) { const r = await cache.match(req); if (r) blob = await r.blob(); }
+      if (!blob) {
+        MQmod = MQmod || await import('./mannequin.js');
+        let human = null; try { human = await MQmod.loadHuman(); } catch (e) { /* манекен */ }
+        const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:-1000px;top:0;width:240px;height:240px';
+        document.body.appendChild(box);
+        const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#FF9500';
+        const c = MQmod.mount(box, exId, { still: 0.46, dark, human, accent, thumb: true });
+        if (c) { blob = await new Promise((res) => c.canvas.toBlob(res, 'image/png')); c.destroy(); }
+        box.remove();
+        if (blob && cache) await cache.put(req, new Response(blob, { headers: { 'Content-Type': 'image/png' } }));
+      }
+      if (!blob) continue;
+      thumbUrl[key] = URL.createObjectURL(blob);
+      document.querySelectorAll(`img[data-thumb="${exId}"]`).forEach((img) => { if (isDarkTheme() === dark) { img.src = thumbUrl[key]; img.parentNode.classList.add('ready'); } });
+      await new Promise((r) => setTimeout(r, 30)); // дать телефону передохнуть между снимками
+    }
+  } catch (e) { /* не получилось — останутся значки */ }
+  thumbBusy = false;
 }
 
 function exSheetHtml(id) {
@@ -1582,7 +1666,9 @@ function progSheetHtml(id) {
     <div class="hint" style="text-align:center">${esc(p.desc)}</div>
     <div class="hint" style="text-align:center">Первая тренировка ≈ ${Math.round(w.sec / 60)} мин · нужно: ${p.eq.map((q) => EQUIP[q].toLowerCase()).join(', ')}</div>
     ${days}${load}
-    <button class="btn primary" data-action="sp-choose" data-p="${p.id}">${(S.sport[p.sec] || {}).prog === p.id ? 'Это текущая программа' : 'Выбрать эту программу'}</button>`;
+    ${(S.sport[p.sec] || {}).prog === p.id
+      ? `<button class="btn primary" data-action="sp-start" data-p="${p.id}">Начать тренировку</button><div class="hint" style="text-align:center">Это ваша текущая программа</div>`
+      : `<button class="btn primary" data-action="sp-choose" data-p="${p.id}">Выбрать эту программу</button>`}`;
 }
 
 /* ----- 3D-манекен: загружается только когда нужен ----- */
@@ -2078,7 +2164,7 @@ document.addEventListener('click', (ev) => {
 
   switch (a) {
     /* навигация */
-    case 'tab': ui.tab = el.dataset.tab; if (ui.tab === 'rewards') { ui.tab = 'progress'; ui.progView = 'rewards'; } if (ui.tab === 'today') ui.day = todayKey(); ui.spPicking = false; render(); window.scrollTo(0, 0); break;
+    case 'tab': ui.tab = el.dataset.tab; if (ui.tab === 'rewards') { ui.tab = 'progress'; ui.progView = 'rewards'; } if (ui.tab === 'today') ui.day = todayKey(); ui.spPicking = false; ui.sportView = 'main'; render(); window.scrollTo(0, 0); break;
     case 'pick-day': ui.day = el.dataset.day; render(); break;
     case 'go-today': ui.day = todayKey(); render(); break;
     case 'week': {
@@ -2180,18 +2266,23 @@ document.addEventListener('click', (ev) => {
     case 'sp-change': ui.spPicking = true; render(); break;
     case 'sp-change-cancel': ui.spPicking = false; render(); break;
     case 'sp-prog': openSheet(progSheetHtml(el.dataset.p)); break;
-    case 'sp-section': S.settings.sport.section = el.dataset.v; ui.spPicking = false; save(); render(); break;
+    case 'sp-exlist': ui.sportView = 'ex'; render(); window.scrollTo(0, 0); break;
+    case 'sp-back': ui.sportView = 'main'; render(); window.scrollTo(0, 0); break;
+    case 'sp-group': ui.exFilter = el.dataset.v; render(); filterExSearch(); break;
+    case 'sp-settings': openSheet(sportSettingsHtml()); break;
+    case 'sp-journal': openSheet(journalHtml()); break;
+    case 'sp-scroll-progs': { const t = $('#sp-progs'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); break; }
     case 'sp-choose': {
       const pid = el.dataset.p, slot = S.sport[findProg(pid).sec];
       if (slot.prog !== pid) { slot.prog = pid; slot.done = 0; slot.started = todayKey(); }
-      ui.spPicking = false; closeSheet(); save(); render(); window.scrollTo(0, 0);
+      ui.spPicking = false; ui.sportView = 'main'; closeSheet(); save(); render(); window.scrollTo(0, 0);
       toast('Программа выбрана'); break;
     }
     case 'sp-ex': openSheet(exSheetHtml(id)); mqShow('sheet', $('#mq-sheet'), id); break;
     case 'sp-rday': {
       const d = Number(el.dataset.d), r = S.settings.sport.rDays;
       S.settings.sport.rDays = r.includes(d) ? r.filter((x) => x !== d) : [...r, d].sort();
-      save(); render(); break;
+      save(); render(); if ($('#sheet-root.open')) updateSheet(sportSettingsHtml()); break;
     }
     case 'wk-next': wkNext(); break;
     case 'wk-prev': wkPrev(); break;
@@ -2285,13 +2376,15 @@ document.addEventListener('click', (ev) => {
   }
 });
 
+document.addEventListener('input', (ev) => { if (ev.target.id === 'ex-search') { ui.exQuery = ev.target.value; filterExSearch(); } });
+
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 's-name') { S.settings.name = ev.target.value.trim().slice(0, 20); save(); }
   if (ev.target.id === 'import-file' && ev.target.files[0]) { importData(ev.target.files[0]); ev.target.value = ''; }
   const pp = S.settings.push;
   if (ev.target.id === 'p-summary') { pp.summary = ev.target.value || ''; save(); }
   if (ev.target.id === 'w-goal') setWeightGoal(ev.target.value || '');
-  if (ev.target.id === 'sp-rtime') { S.settings.sport.rTime = ev.target.value || ''; save(); render(); }
+  if (ev.target.id === 'sp-rtime') { S.settings.sport.rTime = ev.target.value || ''; save(); render(); if ($('#sheet-root.open')) updateSheet(sportSettingsHtml()); }
   if (ev.target.id === 'w-rtime') { S.settings.weight.rTime = ev.target.value || ''; save(); render(); }
   if (ev.target.id === 'bp-remind') { S.settings.bp.remind = ev.target.value || ''; save(); render(); }
   if (ev.target.id === 'p-qfrom' && ev.target.value) { pp.quiet.from = ev.target.value; save(); }
