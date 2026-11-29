@@ -2100,7 +2100,7 @@ function checkNewDay() {
   if (ui.timer) timerTick();
   if (ui.wk) wkTick();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewDay(); pushSync(); if (ui.wk) keepAwake(true); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewDay(); pushSync(); checkUpdate(); if (ui.wk) keepAwake(true); } });
 window.addEventListener('online', () => pushSync());
 setInterval(checkNewDay, 60000);
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
@@ -2109,6 +2109,22 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', app
 load();
 render();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+/* ---------- Обновление приложения ----------
+   При каждом открытии проверяем, нет ли новой версии на GitHub.
+   Если есть — она ставится и страница перезагружается сама
+   (но не посреди тренировки или открытой панели — тогда в следующий раз). */
+let swReg = null;
+function checkUpdate() { if (swReg) swReg.update().catch(() => {}); }
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(() => pushSync()).catch(() => {}));
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    if (ui.wk || ui.timer || $('#sheet-root.open')) return;
+    reloading = true;
+    location.reload();
+  });
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+    .then((reg) => { swReg = reg; pushSync(); })
+    .catch(() => {}));
 }

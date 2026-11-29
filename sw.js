@@ -2,14 +2,18 @@
 // чтобы «Качалка» открывалась и без интернета, и показывает уведомления,
 // даже когда приложение закрыто.
 // Стратегия: сначала пробуем сеть (свежая версия), если её нет — берём из памяти.
-const CACHE = 'kachalka-v5';
+// Запрос в сеть идёт мимо кэша браузера (cache: 'no-cache'), чтобы новая версия
+// с GitHub приходила сразу, а не через 10 минут.
+const CACHE = 'kachalka-v6';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -23,8 +27,10 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  // Запрос открытия страницы нельзя копировать с настройками — для него берём просто адрес
+  const fresh = req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req, { cache: 'no-cache' });
   e.respondWith(
-    fetch(req)
+    fresh
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
