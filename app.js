@@ -624,11 +624,12 @@ function habitRow(h, k) {
   else if (done || h.type === 'check') ctrl = `<button class="check ${done ? 'on' : ''}" data-action="toggle" data-id="${h.id}" aria-label="Отметить">${ICON_CHECK}</button>`;
   else if (h.type === 'count') ctrl = `<button class="count-btn" data-action="inc" data-id="${h.id}" aria-label="Плюс один">${ring((e.v || 0) / h.target, 40, 4)}<span>+1</span></button>`;
   else ctrl = `<button class="play" data-action="timer" data-id="${h.id}" aria-label="Запустить таймер">${ICON_PLAY}</button>`;
-  return `<div class="row ${done ? 'done' : ''} ${skip ? 'skipped' : ''}" data-action="habit-menu" data-id="${h.id}">
+  return `<div class="sw" data-id="${h.id}"><button class="sw-del" data-action="menu-delete" data-id="${h.id}" aria-label="Удалить">${ico('trash')}<span>Удалить</span></button>
+    <div class="row ${done ? 'done' : ''} ${skip ? 'skipped' : ''}" data-action="habit-menu" data-id="${h.id}">
     <div class="row-emoji">${glyph(h.emoji)}</div>
     <div class="row-main"><div class="row-title"><span class="t">${esc(h.name)}</span>${s >= 2 ? `<span class="streak">${ico('flame', 'sm')}${s}</span>` : ''}</div>
       ${sub.length ? `<div class="row-sub">${sub.join(' · ')}</div>` : ''}</div>
-    <div class="row-pts">+${h.points}</div>${ctrl}</div>`;
+    <div class="row-pts">+${h.points}</div>${ctrl}</div></div>`;
 }
 
 /* ----- Прогресс: статистика ----- */
@@ -718,7 +719,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 21</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 22</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -1147,16 +1148,146 @@ function goalPace(g, pr) {
   const v = pr.weight ? fmtKg(Math.round(perW * 10) / 10) : (perW >= 10 ? Math.ceil(perW) : Math.round(perW * 10) / 10).toString().replace('.', ',');
   return `${tail} · нужно ${v} ${pr.unitW} в неделю`;
 }
-// Готовые шаблоны
+// Готовые шаблоны по разделам. habit — какое дело создать для цели-серии, если подходящего ещё нет
+const GOAL_CATS = ['Здоровье', 'Спорт', 'Учёба', 'Деньги', 'Дом и жизнь'];
 const GOAL_TPL = [
-  { name: 'Английский A1', emoji: 'book', kind: 'steps', steps: ['Алфавит и правила чтения', 'Выучить 100 самых частых слов', 'Глаголы to be и to have', 'Время Present Simple', 'Выучить 300 слов', 'Время Present Continuous', 'Время Past Simple', 'Посмотреть 5 серий мультфильма на английском с субтитрами', 'Прочитать адаптированную книгу уровня A1', 'Пройти онлайн-тест на уровень A1'] },
-  { name: 'Бросить курить', emoji: 'heartpulse', kind: 'steps', steps: ['Назначить дату отказа', 'Убрать сигареты, зажигалки и пепельницы', '1 день без сигарет', '1 неделя без сигарет', '1 месяц без сигарет', '3 месяца без сигарет', 'Полгода без сигарет', 'Год без сигарет'] },
-  { name: '100 тренировок', emoji: 'dumbbell', kind: 'count', target: 100, unit: 'тренировок', source: 'workouts' },
-  { name: 'Прочитать 12 книг', emoji: 'book', kind: 'count', target: 12, unit: 'книг' },
-  { name: 'Накопить сумму', emoji: 'star', kind: 'count', target: 100000, unit: '₽' },
-  { name: 'Целевой вес', emoji: 'scale', kind: 'weight' },
-  { name: '60 дней зарядки', emoji: 'sun', kind: 'streak', target: 60 },
+  { cat: 'Здоровье', name: 'Бросить курить', emoji: 'nosmoke', kind: 'steps', desc: '8 шагов: от даты отказа до года без сигарет',
+    steps: ['Назначить дату отказа', 'Убрать сигареты, зажигалки и пепельницы', '1 день без сигарет', '1 неделя без сигарет', '1 месяц без сигарет', '3 месяца без сигарет', 'Полгода без сигарет', 'Год без сигарет'] },
+  { cat: 'Здоровье', name: 'Целевой вес', emoji: 'scale', kind: 'weight', desc: 'Считается само по записям веса' },
+  { cat: 'Здоровье', name: 'Пить воду 30 дней', emoji: 'glass', kind: 'streak', target: 30, desc: 'Дни считаются по делу «Выпить воды»',
+    habit: { name: 'Выпить воды', emoji: 'glass', part: 'any', match: 'вод' } },
+  { cat: 'Здоровье', name: 'Ложиться до 23:00', emoji: 'moon', kind: 'streak', target: 21, desc: '21 день подряд ложиться вовремя',
+    habit: { name: 'Лечь спать до 23:00', emoji: 'moon', part: 'evening', match: 'спать' } },
+  { cat: 'Спорт', name: '100 тренировок', emoji: 'dumbbell', kind: 'count', target: 100, unit: 'тренировок', source: 'workouts', desc: 'Считается само по тренировкам из «Спорта»' },
+  { cat: 'Спорт', name: '60 дней зарядки', emoji: 'sun', kind: 'streak', target: 60, desc: 'Дни считаются по делу «Зарядка»',
+    habit: { name: 'Зарядка', emoji: 'run', part: 'morning', match: 'заряд' } },
+  { cat: 'Спорт', name: 'Отжаться 30 раз подряд', emoji: 'pushup', kind: 'steps', desc: 'От 5 до 30 отжиманий без остановки',
+    steps: ['5 раз подряд', '10 раз подряд', '15 раз подряд', '20 раз подряд', '25 раз подряд', '30 раз подряд'] },
+  { cat: 'Спорт', name: 'Пробежать 5 км', emoji: 'run', kind: 'steps', desc: 'От 1 до 5 км без остановки',
+    steps: ['1 км без остановки', '2 км без остановки', '3 км без остановки', '4 км без остановки', '5 км без остановки'] },
+  { cat: 'Учёба', name: 'Английский A1', emoji: 'book', kind: 'steps', desc: '10 шагов от алфавита до теста на уровень A1',
+    steps: ['Алфавит и правила чтения', 'Выучить 100 самых частых слов', 'Глаголы to be и to have', 'Время Present Simple', 'Выучить 300 слов', 'Время Present Continuous', 'Время Past Simple', 'Посмотреть 5 серий мультфильма на английском с субтитрами', 'Прочитать адаптированную книгу уровня A1', 'Пройти онлайн-тест на уровень A1'] },
+  { cat: 'Учёба', name: 'Прочитать 12 книг', emoji: 'book', kind: 'count', target: 12, unit: 'книг', desc: 'Книга в месяц — +1 после каждой' },
+  { cat: 'Учёба', name: 'Научиться готовить 10 блюд', emoji: 'forkknife', kind: 'count', target: 10, unit: 'блюд', desc: '+1 за каждое новое блюдо' },
+  { cat: 'Деньги', name: 'Накопить сумму', emoji: 'gem', kind: 'count', target: 100000, unit: '₽', desc: 'Прибавляйте, сколько отложили' },
+  { cat: 'Деньги', name: 'Закрыть долг', emoji: 'flag', kind: 'count', target: 50000, unit: '₽', desc: 'Прибавляйте каждый платёж' },
+  { cat: 'Деньги', name: 'Учёт расходов месяц', emoji: 'pencil', kind: 'streak', target: 30, desc: '30 дней записывать траты',
+    habit: { name: 'Записать расходы', emoji: 'pencil', part: 'evening', match: 'расход' } },
+  { cat: 'Дом и жизнь', name: 'Разобрать вещи', emoji: 'bag', kind: 'steps', desc: 'По комнатам, без спешки',
+    steps: ['Прихожая', 'Кухня', 'Ванная', 'Спальня', 'Гостиная', 'Балкон', 'Отдать или продать ненужное'] },
+  { cat: 'Дом и жизнь', name: 'Ремонт комнаты', emoji: 'sparkles', kind: 'steps', desc: 'От плана до уборки',
+    steps: ['Составить план и бюджет', 'Купить материалы', 'Подготовить стены', 'Пол', 'Стены или обои', 'Свет и розетки', 'Мебель', 'Финальная уборка'] },
+  { cat: 'Дом и жизнь', name: 'Путешествие', emoji: 'plane', kind: 'steps', desc: 'Подготовка к поездке по шагам',
+    steps: ['Выбрать место и даты', 'Отложить деньги', 'Купить билеты', 'Забронировать жильё', 'Документы и страховка', 'Собрать вещи', 'Поехать!'] },
 ];
+function goalGalleryHtml() {
+  return `<div class="sheet-head"><span style="width:70px"></span><div class="sheet-title">Шаблоны</div><button class="link" data-action="close-sheet" style="width:70px;text-align:right">Закрыть</button></div>
+    <div class="hint" style="margin-top:0">Выберите шаблон — шаги, число и срок можно поправить перед тем, как поставить цель.</div>
+    ${GOAL_CATS.map((c) => `<div class="group-title">${c}</div><div class="gal">${GOAL_TPL.map((t, i) => [t, i]).filter(([t]) => t.cat === c).map(([t, i]) =>
+      `<button class="gal-item" data-action="g-tpl" data-v="${i}"><span class="t-ic">${ico(t.emoji)}</span><span class="gal-t"><b>${t.name}</b><span>${t.desc}</span></span><span class="chev">›</span></button>`).join('')}</div>`).join('')}
+    <button class="btn plain" data-action="g-new" style="margin-top:18px">Своя цель с нуля</button>`;
+}
+const addMonths = (n) => { const x = new Date(); x.setMonth(x.getMonth() + n); return dkey(x); };
+// Конструктор новой цели: и для шаблона, и для своей цели
+function openGoalBuilder(t) {
+  const hs = activeHabits();
+  let habitId = '';
+  if (t && t.kind === 'streak') {
+    const m = t.habit && hs.find((h) => h.name.toLowerCase().includes(t.habit.match));
+    habitId = m ? m.id : t.habit ? '__new' : (hs[0] ? hs[0].id : '');
+  } else if (hs[0]) habitId = hs[0].id;
+  ui.gb = {
+    tpl: !!t, kind: t ? t.kind : 'steps', name: t ? t.name : '', emoji: t ? t.emoji : 'target', desc: t ? t.desc : '',
+    steps: (t && t.steps ? t.steps : ['', '', '']).map((n) => ({ name: n, on: true })),
+    target: t && t.target ? String(t.target) : '', unit: t ? t.unit || '' : '', source: t ? t.source || '' : '',
+    habitId, newHabit: t && t.habit ? t.habit : null, dl: 0, main: !S.goals.some((x) => x.main && !x.doneAt), pick: false,
+  };
+  if ($('#sheet-root.open')) updateSheet(goalBuilderHtml()); else openSheet(goalBuilderHtml());
+}
+function syncGB() {
+  const b = ui.gb; if (!b) return;
+  const v = (q) => { const e = $(q); return e ? e.value : null; };
+  if (v('#gb-name') != null) b.name = v('#gb-name');
+  document.querySelectorAll('.gb-in').forEach((inp) => { const st = b.steps[Number(inp.dataset.i)]; if (st) st.name = inp.value; });
+  if (v('#gb-target') != null) b.target = v('#gb-target');
+  if (v('#gb-unit') != null) b.unit = v('#gb-unit');
+  if (v('#gb-habit') != null) b.habitId = v('#gb-habit');
+}
+function goalBuilderHtml() {
+  const b = ui.gb, kind = b.kind, hs = activeHabits();
+  const kinds = Object.entries({ steps: 'Шаги', count: 'Число', streak: 'Серия', weight: 'Вес' })
+    .map(([v, l]) => `<button class="${kind === v ? 'on' : ''}" data-action="gb-kind" data-v="${v}">${l}</button>`).join('');
+  let body = '';
+  if (kind === 'steps') {
+    body = `<div class="group-title">Шаги</div>
+      <div class="gb-steps">${b.steps.map((st, i) => `<div class="gb-step ${st.on ? '' : 'off'}">
+        ${b.tpl ? `<button class="check ${st.on ? 'on' : ''}" data-action="gb-step-on" data-i="${i}" aria-label="Брать шаг">${ICON_CHECK}</button>` : `<span class="gb-num">${i + 1}</span>`}
+        <input class="gb-in" data-i="${i}" value="${esc(st.name)}" placeholder="Шаг ${i + 1}" maxlength="60">
+        <button class="x" data-action="gb-step-del" data-i="${i}" aria-label="Убрать шаг">✕</button></div>`).join('')}</div>
+      <button class="link gb-add" data-action="gb-step-add">+ Добавить шаг</button>
+      <div class="hint">${b.tpl ? 'Снимите галочку, чтобы не брать шаг. Нажмите на текст, чтобы изменить его.' : 'Разбейте цель на шаги. Пустые строки не сохранятся.'}</div>`;
+  } else if (kind === 'count') {
+    body = `<div class="group" style="margin-top:14px">
+        <label class="cell">Сколько нужно<input id="gb-target" inputmode="decimal" placeholder="12" value="${esc(b.target)}"></label>
+        <label class="cell">Чего<input id="gb-unit" placeholder="книг" maxlength="15" value="${esc(b.unit)}"></label></div>
+      <div class="seg" style="margin-top:10px"><button class="${b.source !== 'workouts' ? 'on' : ''}" data-action="gb-source" data-v="">Отмечаю сам</button>
+        <button class="${b.source === 'workouts' ? 'on' : ''}" data-action="gb-source" data-v="workouts">Тренировки</button></div>`;
+  } else if (kind === 'streak') {
+    const opts = hs.map((h) => `<option value="${h.id}" ${b.habitId === h.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')
+      + (b.newHabit ? `<option value="__new" ${b.habitId === '__new' ? 'selected' : ''}>+ Создать «${esc(b.newHabit.name)}»</option>` : '');
+    body = `<div class="group" style="margin-top:14px">
+        <label class="cell">Дело<select id="gb-habit">${opts}</select></label>
+        <label class="cell">Сколько дней<input id="gb-target" inputmode="numeric" placeholder="30" value="${esc(b.target)}"></label></div>
+      <div class="hint">${b.habitId === '__new' ? `Дело «${esc(b.newHabit.name)}» появится на экране «Сегодня».` : opts ? 'Каждый день, когда дело отмечено, засчитывается сам.' : 'Сначала добавьте дело на экране «Сегодня» (кнопка «+»).'}</div>`;
+  } else {
+    const w = wSorted()[0];
+    body = `<div class="group" style="margin-top:14px"><label class="cell">Целевой вес, кг<input id="gb-target" inputmode="decimal" placeholder="80" value="${esc(b.target)}"></label></div>
+      <div class="hint">${w ? `Сейчас ${fmtKg(w.kg)} кг (последняя запись).` : 'Записей веса пока нет — добавьте во вкладке «Здоровье».'}</div>`;
+  }
+  const dls = [[1, '1 месяц'], [3, '3 месяца'], [6, 'Полгода'], [12, 'Год'], [0, 'Без срока']]
+    .map(([v, l]) => `<button class="chip ${b.dl === v ? 'on' : ''}" data-action="gb-dl" data-v="${v}">${l}</button>`).join('');
+  return `<div class="sheet-head">${b.tpl ? '<button class="link" data-action="g-gallery">‹ Шаблоны</button>' : '<button class="link" data-action="close-sheet">Отмена</button>'}
+      <div class="sheet-title">${b.tpl ? 'Шаблон' : 'Новая цель'}</div><span style="width:70px"></span></div>
+    <button class="emoji-big gb-emo" data-action="gb-pick" aria-label="Сменить значок">${glyph(b.emoji)}</button>
+    ${b.pick ? `<div class="emoji-grid">${EMOJIS.map((e) => `<button class="em ${e === b.emoji ? 'sel' : ''}" data-action="gb-emoji" data-e="${e}">${glyph(e)}</button>`).join('')}</div>` : ''}
+    ${b.tpl ? `<div class="hint" style="text-align:center;margin-top:0">${esc(b.desc)}</div>` : `<div class="seg" style="margin-bottom:6px">${kinds}</div>`}
+    <div class="group"><input id="gb-name" class="field" placeholder="Например: Прочитать 12 книг" value="${esc(b.name)}" maxlength="50"></div>
+    ${body}
+    <div class="group-title">Срок</div>
+    <div class="chips">${dls}</div>
+    <div class="hint">${b.dl ? 'До ' + fmtDeadline(addMonths(b.dl)) + '. Приложение подскажет, сколько нужно делать в неделю.' : 'Без срока — тоже можно.'}</div>
+    <div class="group" style="margin-top:12px"><button class="set-row" data-action="gb-main"><span class="ic">${ico('star')}</span><span class="lbl">Цель года</span><span class="switch ${b.main ? 'on' : ''}"></span></button></div>
+    <button class="btn primary" data-action="gb-save" style="margin-top:18px">Поставить цель</button>`;
+}
+function saveGoalBuilder() {
+  syncGB();
+  const b = ui.gb, name = b.name.trim(), kind = b.kind, num = parseKg(String(b.target || ''));
+  if (!name) { toast('Напишите, какая цель'); return; }
+  const g = { id: uid(), name: name.slice(0, 50), emoji: b.emoji, deadline: b.dl ? addMonths(b.dl) : '', steps: [], created: todayKey(), doneAt: null, kind, value: 0, main: !!b.main };
+  if (kind === 'steps') {
+    g.steps = b.steps.filter((x) => x.on && x.name.trim()).slice(0, 30).map((x) => ({ id: uid(), name: x.name.trim().slice(0, 60), done: false }));
+  } else if (kind === 'count') {
+    if (!(num > 0)) { toast('Укажите, сколько нужно набрать'); return; }
+    Object.assign(g, { target: num, unit: (b.unit || '').trim().slice(0, 15), source: b.source || '' });
+  } else if (kind === 'streak') {
+    if (!(num >= 1)) { toast('Укажите, сколько дней'); return; }
+    let hid = b.habitId;
+    if (hid === '__new' && b.newHabit) {
+      const nh = b.newHabit;
+      hid = uid();
+      S.habits.push({ id: hid, name: nh.name, emoji: nh.emoji, type: 'check', target: 1, unit: '', days: [1, 2, 3, 4, 5, 6, 7], part: nh.part || 'any', points: 5, remind: '', created: todayKey(), archived: false });
+    }
+    if (!findHabit(hid)) { toast('Выберите дело'); return; }
+    Object.assign(g, { target: Math.round(num), habitId: hid });
+  } else {
+    if (!(num >= 30 && num <= 300)) { toast('Целевой вес: от 30 до 300 кг'); return; }
+    const w = wSorted()[0];
+    if (!w) { toast('Сначала запишите вес во вкладке «Здоровье»'); return; }
+    Object.assign(g, { target: Math.round(num * 10) / 10, start: w.kg });
+  }
+  if (g.main) S.goals.forEach((x) => { x.main = false; });
+  S.goals.push(g); ui.gb = null; closeSheet(); commit(); toast('🎯 Цель поставлена');
+}
 // Проверка целей, которые считаются сами: дошли до конца — поздравить и дать бонус
 function checkGoals() {
   for (const g of S.goals) {
@@ -1193,18 +1324,18 @@ function goalCardHtml(g, big) {
   const pr = goalProg(g), pace = goalPace(g, pr), kind = g.kind || 'steps';
   const plus = kind === 'count' && g.source !== 'workouts' && !g.doneAt
     ? `<button class="g-plus" data-action="g-inc" data-id="${g.id}" aria-label="Прибавить один">+1</button>` : '';
-  return `<div class="gl-card ${big ? 'main' : ''} ${g.doneAt ? 'done' : ''}" data-action="g-open" data-id="${g.id}">
+  return `<div class="sw" data-id="${g.id}"><button class="sw-del" data-action="g-del-id" data-id="${g.id}" aria-label="Удалить">${ico('trash')}<span>Удалить</span></button>
+    <div class="gl-card ${big ? 'main' : ''} ${g.doneAt ? 'done' : ''}" data-action="g-open" data-id="${g.id}">
       ${big ? '<div class="gl-eyebrow">Цель года</div>' : ''}
       <div class="gl-top"><span class="t-ic">${glyph(g.emoji)}</span><span class="gl-name">${esc(g.name)}</span>
         ${big ? '' : `<span class="gl-tag">${GOAL_KINDS[kind]}</span>`}${plus}</div>
       ${g.doneAt ? `<div class="gl-sub">Достигнута ${fmtStamp(g.doneAt).split(',')[0]}</div>`
         : `<div class="bar"><i style="width:${Math.round(pr.pct * 100)}%"></i></div>
-      <div class="gl-sub">${pr.text}${pace ? ' · ' + pace : g.deadline ? ' · до ' + fmtDeadline(g.deadline) : ''}</div>`}</div>`;
+      <div class="gl-sub">${pr.text}${pace ? ' · ' + pace : g.deadline ? ' · до ' + fmtDeadline(g.deadline) : ''}</div>`}</div></div>`;
 }
 function renderGoals() {
   const active = S.goals.filter((g) => !g.doneAt), done = S.goals.filter((g) => g.doneAt).sort((a, b) => b.doneAt - a.doneAt);
   const main = active.find((g) => g.main), rest = active.filter((g) => g !== main);
-  const tpl = GOAL_TPL.map((t, i) => `<button class="chip" data-action="g-tpl" data-v="${i}">${ico(t.emoji)}${t.name}</button>`).join('');
   return `<header class="lg-header"><div><div class="eyebrow">${new Date().getFullYear()} год</div><h1>Глобальные цели</h1></div>
       <div class="hdr-actions"><button class="icon-btn" data-action="g-new" aria-label="Новая цель">${ICON_PLUS}</button></div></header>
     ${main ? goalCardHtml(main, true) : active.length ? `<button class="gl-card main gl-empty" data-action="g-pick-main">
@@ -1214,8 +1345,7 @@ function renderGoals() {
     ${rest.length ? `<div class="section-title">Мои цели <span class="sec-count">${rest.length}</span></div><div class="gl-list">${rest.map((g) => goalCardHtml(g)).join('')}</div>`
       : !main ? `<div class="card empty"><div class="e">${ico('target')}</div>Поставьте большую цель: выучить язык, прочитать 12 книг, сбросить вес.<br>За выполненную цель +${GOAL_BONUS} ★.
         <button class="btn primary" data-action="g-new">Новая цель</button></div>` : ''}
-    <div class="section-title">Начать с шаблона</div>
-    <div class="chips">${tpl}</div>
+    <button class="gal-open" data-action="g-gallery"><span class="t-ic">${ico('list')}</span><span class="gal-t"><b>Выбрать из шаблонов</b><span>${GOAL_TPL.length} готовых целей: здоровье, спорт, учёба, деньги, дом</span></span><span class="chev">›</span></button>
     ${done.length ? `<button class="done-toggle" data-action="g-done-toggle">${ico('trophy', 'sm')} Достигнуто · ${done.length}<span class="chev">${ui.showDoneGoals ? '⌃' : '⌄'}</span></button>
       ${ui.showDoneGoals ? `<div class="gl-list">${done.map((g) => goalCardHtml(g)).join('')}</div>` : ''}` : ''}`;
 }
@@ -2441,6 +2571,52 @@ function importData(file) {
 /* =========================================================
    НАЖАТИЯ
    ========================================================= */
+/* Свайп влево по делу или цели: справа выезжает красная кнопка «Удалить».
+   Протянуть до конца — сразу спросить об удалении. Отпустить на полпути — строка вернётся. */
+(function swipeToDelete() {
+  const OPEN = 96;
+  let st = null, opened = null, block = 0;
+  const setX = (w, x) => {
+    const r = w.lastElementChild;
+    r.style.transform = x ? `translateX(${x}px)` : '';
+    w.style.setProperty('--sw', Math.max(0, -x - 8) + 'px');
+  };
+  const close = (w) => { if (!w) return; w.classList.remove('open'); setX(w, 0); if (opened === w) opened = null; };
+  document.addEventListener('touchstart', (e) => {
+    const w = e.target.closest('.sw');
+    if (opened && opened !== w) { close(opened); block = Date.now(); }
+    if (!w || e.target.closest('.sw-del')) { st = null; return; }
+    const t = e.touches[0];
+    st = { w, x0: t.clientX, y0: t.clientY, base: w.classList.contains('open') ? -OPEN : 0, dx: 0, mode: null };
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!st) return;
+    const t = e.touches[0], dx = t.clientX - st.x0, dy = t.clientY - st.y0;
+    if (!st.mode) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      st.mode = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v';
+      if (st.mode === 'h') st.w.classList.add('drag');
+    }
+    if (st.mode !== 'h') return;
+    e.preventDefault();
+    st.dx = Math.min(0, st.base + dx);
+    setX(st.w, st.dx);
+  }, { passive: false });
+  document.addEventListener('touchend', () => {
+    if (!st || st.mode !== 'h') { st = null; return; }
+    const w = st.w, x = st.dx;
+    w.classList.remove('drag'); block = Date.now();
+    if (-x > w.offsetWidth * 0.6) { close(w); w.querySelector('.sw-del').click(); }
+    else if (-x > 50) { w.classList.add('open'); setX(w, -OPEN); opened = w; }
+    else close(w);
+    st = null;
+  });
+  // сразу после свайпа нажатие на строку не открывает её
+  document.addEventListener('click', (e) => {
+    if (Date.now() - block < 350 && !e.target.closest('.sw-del')) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+})();
+
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-action]');
   if (!el || el.disabled) return;
@@ -2620,17 +2796,25 @@ document.addEventListener('click', (ev) => {
       break;
     }
     case 'w-rday': S.settings.weight.rDay = Number(el.dataset.d); save(); render(); break;
-    case 'g-new': openGoalEditor(null); break;
+    case 'g-new': openGoalBuilder(null); break;
     case 'g-kind': syncGoalFields(); ui.gEdit.kind = el.dataset.v; if (el.dataset.v === 'streak' && !ui.gEdit.habitId && activeHabits()[0]) ui.gEdit.habitId = activeHabits()[0].id; updateSheet(goalEditorHtml()); break;
     case 'g-source': syncGoalFields(); ui.gEdit.source = el.dataset.v; updateSheet(goalEditorHtml()); break;
-    case 'g-tpl': {
-      const t = GOAL_TPL[Number(el.dataset.v)];
-      openGoalEditor(null);
-      Object.assign(ui.gEdit, { name: t.name === 'Целевой вес' ? 'Похудеть до … кг' : t.name, emoji: t.emoji, kind: t.kind, target: t.target || '', unit: t.unit || '', source: t.source || '', stepsText: (t.steps || []).join('\n') });
-      if (t.kind === 'streak') { const hs = activeHabits(); const z = hs.find((h) => /заряд/i.test(h.name)) || hs[0]; ui.gEdit.habitId = z ? z.id : ''; }
-      if (t.kind === 'weight') ui.gEdit.name = 'Целевой вес';
-      updateSheet(goalEditorHtml()); break;
+    case 'g-gallery': if ($('#sheet-root.open')) updateSheet(goalGalleryHtml()); else openSheet(goalGalleryHtml()); break;
+    case 'g-tpl': openGoalBuilder(GOAL_TPL[Number(el.dataset.v)]); break;
+    case 'gb-kind': syncGB(); ui.gb.kind = el.dataset.v; updateSheet(goalBuilderHtml()); break;
+    case 'gb-source': syncGB(); ui.gb.source = el.dataset.v; updateSheet(goalBuilderHtml()); break;
+    case 'gb-step-on': { syncGB(); const st = ui.gb.steps[Number(el.dataset.i)]; st.on = !st.on; updateSheet(goalBuilderHtml()); break; }
+    case 'gb-step-del': syncGB(); ui.gb.steps.splice(Number(el.dataset.i), 1); updateSheet(goalBuilderHtml()); break;
+    case 'gb-step-add': {
+      syncGB(); ui.gb.steps.push({ name: '', on: true }); updateSheet(goalBuilderHtml());
+      const ins = document.querySelectorAll('.gb-in'); if (ins.length) ins[ins.length - 1].focus();
+      break;
     }
+    case 'gb-dl': syncGB(); ui.gb.dl = Number(el.dataset.v); updateSheet(goalBuilderHtml()); break;
+    case 'gb-main': syncGB(); ui.gb.main = !ui.gb.main; updateSheet(goalBuilderHtml()); break;
+    case 'gb-pick': syncGB(); ui.gb.pick = !ui.gb.pick; updateSheet(goalBuilderHtml()); break;
+    case 'gb-emoji': syncGB(); ui.gb.emoji = el.dataset.e; ui.gb.pick = false; updateSheet(goalBuilderHtml()); break;
+    case 'gb-save': saveGoalBuilder(); break;
     case 'g-inc': case 'g-inc-n': {
       const g = findGoal(id); if (!g) break;
       const n = a === 'g-inc' ? Number(el.dataset.n || 1) : parseKg(($('#g-addn') || {}).value || '');
@@ -2656,6 +2840,13 @@ document.addEventListener('click', (ev) => {
     case 'g-edit': openGoalEditor(id); break;
     case 'g-emoji': syncGoalFields(); ui.gEdit.emoji = el.dataset.e; updateSheet(goalEditorHtml()); break;
     case 'g-save': saveGoal(); break;
+    case 'g-del-id': {
+      const g = findGoal(id); if (!g) break;
+      confirmSheet({ emoji: 'trash', title: `Удалить «${esc(g.name)}»?`, text: 'Цель и её шаги пропадут. Заработанные очки останутся.', ok: 'Удалить', danger: true }, () => {
+        S.goals = S.goals.filter((x) => x.id !== g.id); commit(); toast('Цель удалена');
+      });
+      break;
+    }
     case 'g-delete': {
       const gid = ui.gEdit && ui.gEdit.id; if (!gid) break;
       const g = findGoal(gid);
