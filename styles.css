@@ -582,3 +582,14 @@ html,body{touch-action:manipulation}
 .add-row .ic svg{width:16px;height:16px}
 .rings-legend div{display:block}
 .rings-legend b{display:block}
+
+/* Сворачивание частей дня и история веса (версия 12) */
+.sec-toggle{width:100%;text-align:left;cursor:pointer}
+.sec-count{font-size:13px;font-weight:600;color:var(--text2);background:var(--card);border-radius:10px;padding:1px 8px;margin-left:2px}
+.sec-chev{margin-left:auto;color:var(--text3);display:grid;transition:transform .2s}
+.sec-chev svg{width:18px;height:18px}
+.sec-chev.shut{transform:rotate(-90deg)}
+.w-row{min-height:56px}
+.w-diff{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.w-diff.down{color:var(--green)}
+.w-diff.up{color:var(--lv-warn)}

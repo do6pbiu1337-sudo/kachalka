@@ -39,6 +39,7 @@ const PUSH_SENT_KEY = 'kachalka.pushSent';
 
 const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4 4 9-9.5"/></svg>';
 const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4.5v15a1 1 0 001.5.86l12.5-7.5a1 1 0 000-1.72L7.5 3.64A1 1 0 006 4.5z"/></svg>';
+const ICON_CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
 
 /* ---------- Значки в стиле Apple: тонкие одноцветные линии ----------
@@ -259,6 +260,7 @@ function normalize(data) {
   data.settings.bp = { remind: '', ...(data.settings.bp || {}) };
   data.settings.weight = { ...defaultWeight(), ...(data.settings.weight || {}) };
   data.settings.sport = { rTime: '', rDays: [1, 3, 5], section: 'morning', ...(data.settings.sport || {}) };
+  data.settings.collapsed = data.settings.collapsed || {};
   return data;
 }
 
@@ -515,7 +517,11 @@ function renderToday() {
   PARTS.forEach((p) => {
     const list = activeHabits().filter((h) => h.part === p.id && isScheduled(h, k) && (!isToday || !isClosed(h)));
     list.sort((a, b) => (a.remind || '99').localeCompare(b.remind || '99'));
-    if (list.length) sections += `<div class="section-title">${ico(p.icon, 'st')} ${p.name}</div><div class="list">${list.map((h) => habitRow(h, k)).join('')}</div>`;
+    if (!list.length) return;
+    const shut = !!(S.settings.collapsed || {})[p.id];
+    sections += `<button class="section-title sec-toggle" data-action="part-toggle" data-v="${p.id}" aria-expanded="${!shut}">${ico(p.icon, 'st')} ${p.name}
+      <span class="sec-count">${list.length}</span><span class="sec-chev ${shut ? 'shut' : ''}">${ICON_CHEV}</span></button>
+      ${shut ? '' : `<div class="list">${list.map((h) => habitRow(h, k)).join('')}</div>`}`;
   });
   if (isToday) {
     const closed = activeHabits().filter((h) => isScheduled(h, k) && isClosed(h))
@@ -708,7 +714,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 11</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 12</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -1232,6 +1238,22 @@ function wChart(list) {
     <text x="${L}" y="${H - 5}" class="ax">${d0.getDate()} ${MONTHS[d0.getMonth()]}</text><text x="${W - R}" y="${H - 5}" class="ax" text-anchor="end">сегодня</text>${hits}</svg>`;
 }
 
+// Все записи веса: дата, вес, изменение к прошлой записи. Нажатие — изменить или удалить.
+function weightHistoryHtml() {
+  const all = wSorted();
+  if (!all.length) return '';
+  return `<div class="section-title">История · ${all.length}</div>
+    <div class="list">${all.map((e, i) => {
+      const prev = all[i + 1], d = prev ? Math.round((e.kg - prev.kg) * 10) / 10 : 0;
+      const dt = new Date(e.ts);
+      return `<div class="row w-row" data-action="w-edit" data-id="${e.id}">
+        <div class="row-main"><div class="row-title"><span class="t">${fmtKg(e.kg)} кг</span></div>
+          <div class="row-sub">${WEEKDAYS[(dt.getDay() + 6) % 7]}, ${dt.getDate()} ${MONTHS[dt.getMonth()]} ${dt.getFullYear()} · ${pad(dt.getHours())}:${pad(dt.getMinutes())}</div></div>
+        ${prev && d ? `<span class="w-diff ${d < 0 ? 'down' : 'up'}">${d > 0 ? '+' : '−'}${fmtKg(Math.abs(d))}</span>` : ''}
+        <span class="chev">›</span></div>`;
+    }).join('')}</div>
+    <div class="hint">Нажмите на запись, чтобы исправить вес или дату, или удалить её.</div>`;
+}
 function weightSettingsHtml() {
   const ws = S.settings.weight;
   const days = DAY_NAMES.map((n, i) => `<button class="day ${ws.rDay === i + 1 ? 'on' : ''}" data-action="w-rday" data-d="${i + 1}">${n}</button>`).join('');
@@ -1303,7 +1325,7 @@ function goalsHtml(part = 'all') {
         ${g.doneAt ? '' : `<div class="bar"><i style="width:${Math.round(pct * 100)}%"></i></div>`}</div>
       <span class="chev">›</span></div>`;
   };
-  if (part === 'weight') return `${weightCardHtml()}${weightSettingsHtml()}`;
+  if (part === 'weight') return `${weightCardHtml()}${weightSettingsHtml()}${weightHistoryHtml()}`;
   return `
     ${part === 'all' ? `<div class="section-title">Вес</div>${weightCardHtml()}${weightSettingsHtml()}` : ''}
     <div class="section-title">${part === 'goals' ? 'Активные' : 'Цели'} <span class="more"><button class="link" data-action="g-new">+ Новая</button></span></div>
@@ -2305,6 +2327,7 @@ document.addEventListener('click', (ev) => {
       });
     } break;
     case 'today-done-toggle': ui.showDone = !ui.showDone; render(); break;
+    case 'part-toggle': { const c = S.settings.collapsed || (S.settings.collapsed = {}); c[el.dataset.v] = !c[el.dataset.v]; save(); render(); break; }
     case 'menu-undo': if (h) { markDone(h, k, false); commit(lv); updateSheet(habitMenuHtml(h)); } break;
     case 'menu-count': if (h) { changeCount(h, k, Number(el.dataset.d)); commit(lv); updateSheet(habitMenuHtml(h)); } break;
     case 'menu-skip': if (h) updateSheet(skipHtml(h)); break;
