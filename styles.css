@@ -423,3 +423,35 @@ textarea.field{resize:none;font-family:inherit;line-height:1.4}
 .tip-card .eyebrow{margin-bottom:4px}
 .warn-card{margin-bottom:12px}
 .quick-row{background:var(--card);border-radius:var(--radius);margin-top:12px}
+
+/* Значки в стиле Apple (версия 6): одноцветные линии цвета акцента */
+.ico{width:1em;height:1em;display:inline-block;vertical-align:-.14em;flex:none}
+.ico.sm{width:14px;height:14px;vertical-align:-2px}
+.ico.st{width:22px;height:22px;color:var(--accent);vertical-align:-4px}
+.row-emoji{color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
+.row-emoji .ico{width:22px;height:22px}
+.set-row .ic,.soon .ic{color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
+.set-row .ic .ico,.soon .ic .ico{width:19px;height:19px}
+.soon .ic{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none}
+.emoji-big{color:var(--accent)}
+.emoji-big .ico{width:44px;height:44px}
+.em{color:var(--text2);display:grid;place-items:center}
+.em .ico{width:24px;height:24px}
+.em.sel{color:var(--accent)}
+.menu-emoji,.alert-emoji{color:var(--accent);line-height:1}
+.menu-emoji .ico,.alert-emoji .ico{width:46px;height:46px}
+.cel-emoji{color:#fff;width:96px;height:96px;margin:0 auto 6px;border-radius:50%;background:var(--accent);display:grid;place-items:center}
+.cel-emoji .ico{width:54px;height:54px}
+.timer-emoji{color:var(--accent);line-height:1}
+.timer-emoji .ico{width:52px;height:52px}
+.empty .e{color:var(--text3);line-height:1}
+.empty .e .ico{width:44px;height:44px}
+.b-ico{color:var(--accent)}
+.b-ico .ico{width:28px;height:28px}
+.warn-card .b-ico{color:var(--red)}
+.ach .e{color:var(--accent);width:46px;height:46px;margin:0 auto 4px;border-radius:50%;background:color-mix(in srgb,var(--accent) 13%,transparent);display:grid;place-items:center}
+.ach .e .ico{width:24px;height:24px}
+.ach.locked .e{filter:none;opacity:1;color:var(--text3);background:var(--fill)}
+.streak{display:inline-flex;align-items:center;gap:2px;color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
+.bp-pulse .ico{color:var(--red)}
+.tip-card .eyebrow .ico{color:var(--accent)}

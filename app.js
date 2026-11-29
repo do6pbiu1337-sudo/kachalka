@@ -9,10 +9,10 @@ const DAY_NAMES = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const WEEKDAYS = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'];
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const PARTS = [
-  { id: 'morning', name: 'Утро', short: 'Утро', icon: '🌅' },
-  { id: 'day', name: 'День', short: 'День', icon: '☀️' },
-  { id: 'evening', name: 'Вечер', short: 'Вечер', icon: '🌙' },
-  { id: 'any', name: 'В течение дня', short: 'Любое', icon: '🕒' },
+  { id: 'morning', name: 'Утро', short: 'Утро', icon: 'sunrise' },
+  { id: 'day', name: 'День', short: 'День', icon: 'sun' },
+  { id: 'evening', name: 'Вечер', short: 'Вечер', icon: 'sunset' },
+  { id: 'any', name: 'В течение дня', short: 'Любое', icon: 'clock' },
 ];
 const ACCENTS = {
   orange: '#FF9500', pink: '#FF2D55', red: '#FF3B30', green: '#34C759',
@@ -25,11 +25,11 @@ const LEVELS = [
 ];
 const STREAK_STEP = 7;     // каждые 7 дней серии…
 const STREAK_BONUS = 50;   // …дают бонус
-const EMOJIS = ['🪥', '💊', '💧', '🍎', '🍌', '🥦', '🥗', '🥛', '🍵', '🐟', '🤸', '🏃', '🚶', '💪', '🏋️', '🧘',
-  '🚴', '🏊', '👟', '🛌', '😴', '📖', '🧠', '📝', '🩺', '🫀', '🧴', '🚿', '☀️', '🌙', '🎯', '⭐️',
-  '🙏', '🚭', '🍬', '📵', '🌿', '🧹', '🐕', '❤️'];
-const REWARD_EMOJIS = ['🍕', '🍔', '🍣', '🍰', '🍦', '☕️', '🎮', '🎬', '🎧', '📱', '📚', '👟', '🛍️', '🎁', '💆',
-  '🎣', '🚗', '✈️', '🏖️', '🎟️', '🧸', '⌚️', '🍷', '🎳'];
+const EMOJIS = ['toothbrush', 'pill', 'drop', 'apple', 'leaf', 'bowl', 'glass', 'mug', 'fish', 'forkknife', 'run', 'walk', 'bike', 'swim',
+  'dumbbell', 'yoga', 'stretch', 'bed', 'moon', 'sun', 'book', 'bulb', 'pencil', 'stethoscope', 'heart', 'heartpulse', 'shower', 'sparkles',
+  'target', 'star', 'nosmoke', 'phoneoff', 'paw', 'music', 'scale', 'timer', 'bolt', 'calendar', 'checkcircle', 'flame'];
+const REWARD_EMOJIS = ['pizza', 'forkknife', 'cake', 'icecream', 'mug', 'wine', 'gamepad', 'film', 'headphones', 'music', 'phone', 'book',
+  'bag', 'shoe', 'gift', 'sparkles', 'car', 'plane', 'umbrella', 'ticket', 'watch', 'trophy', 'fish', 'gem'];
 const SKIP_REASONS = ['Болею', 'Нет возможности', 'Выходной', 'В дороге'];
 
 // Сервер уведомлений (Cloudflare Worker) и его открытый ключ
@@ -40,6 +40,117 @@ const PUSH_SENT_KEY = 'kachalka.pushSent';
 const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4 4 9-9.5"/></svg>';
 const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4.5v15a1 1 0 001.5.86l12.5-7.5a1 1 0 000-1.72L7.5 3.64A1 1 0 006 4.5z"/></svg>';
 const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+
+/* ---------- Значки в стиле Apple: тонкие одноцветные линии ----------
+   Рисуются цветом текста (currentColor), поэтому сами подстраиваются под тему и акцент. */
+const IC = {
+  // быт и здоровье
+  toothbrush: '<path d="M4.5 19.5l8-8"/><path d="M11.8 9.2l4.4-4.4a2 2 0 012.8 0l.2.2a2 2 0 010 2.8l-4.4 4.4z"/><path d="M14 7l3 3"/>',
+  pill: '<rect x="2.8" y="8.5" width="18.4" height="7" rx="3.5" transform="rotate(-45 12 12)"/><path d="M9.5 9.5l5 5"/>',
+  drop: '<path d="M12 3.5c3.2 4 6 7.3 6 10.5a6 6 0 01-12 0c0-3.2 2.8-6.5 6-10.5z"/>',
+  apple: '<path d="M12 8c-1.6-1.1-5.6-1.2-6.5 2.6-.8 3.5 1 8.3 3.6 9.3 1.1.4 1.9-.4 2.9-.4s1.8.8 2.9.4c2.6-1 4.4-5.8 3.6-9.3C17.6 6.8 13.6 6.9 12 8z"/><path d="M12 8c0-2 .7-3.4 2.4-4.3"/>',
+  leaf: '<path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z"/><path d="M5 19l8-8"/>',
+  bowl: '<path d="M3.5 11.5h17a8.5 8.5 0 01-17 0z"/><path d="M8 11.5c0-2.5 1.5-4.5 4-5.3M13 11.5c.4-2 2-3.6 4-3.8"/>',
+  glass: '<path d="M6.5 4h11l-1.4 15.6a1 1 0 01-1 .9H8.9a1 1 0 01-1-.9z"/><path d="M7.2 10h9.6"/>',
+  mug: '<path d="M4.5 9h11.5v5a5 5 0 01-5 5h-1.5a5 5 0 01-5-5z"/><path d="M16 10.5h1.5a2.5 2.5 0 010 5H16"/><path d="M8.5 3.5c-.6.9-.6 1.8 0 2.7M12 3.5c-.6.9-.6 1.8 0 2.7"/>',
+  fish: '<path d="M3 12c3-4.5 8-6 12.5-3.5L20 5v14l-4.5-3.5C11 18 6 16.5 3 12z"/><circle cx="8" cy="11" r=".9" fill="currentColor" stroke="none"/>',
+  forkknife: '<path d="M7 3v18M4.5 3v5a2.5 2.5 0 005 0V3M17 21V3c-2.2.8-3.5 3.8-3.5 7.5H17"/>',
+  stethoscope: '<path d="M6 3.5v5a4 4 0 008 0v-5"/><path d="M10 12.5V15a4.5 4.5 0 009 0v-1.2"/><circle cx="19" cy="11.8" r="2"/>',
+  heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.2a4.3 4.3 0 017.5 2.6C19.5 15.4 12 20 12 20z"/>',
+  heartpulse: '<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.6a4.3 4.3 0 017.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/><path d="M6.5 12.5h3l1.5-2.5 2 4.5 1.5-2h3"/>',
+  bed: '<path d="M3 18.5V6.5M3 13.5h18v5M21 18.5v-3.8A2.7 2.7 0 0018.3 12H11v1.5"/><circle cx="7" cy="10.3" r="1.7"/>',
+  moon: '<path d="M19.5 14.5A8 8 0 019.5 4.5a8 8 0 1010 10z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  sunrise: '<path d="M7.5 16.5a4.5 4.5 0 019 0M3 16.5h18M6 20h12M12 3.5v5M9.5 6L12 3.5 14.5 6M4.8 12l1.3.8M19.2 12l-1.3.8"/>',
+  sunset: '<path d="M7.5 16.5a4.5 4.5 0 019 0M3 16.5h18M6 20h12M12 3.5v5M9.5 6L12 8.5 14.5 6M4.8 12l1.3.8M19.2 12l-1.3.8"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 2.5h5M18.3 6.7l1.2-1.2"/>',
+  book: '<path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13"/>',
+  bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0012 3z"/>',
+  pencil: '<path d="M4 20l1-4.2L15.8 5a2.1 2.1 0 013 3L8 18.8z"/><path d="M14 7l3 3"/>',
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
+  star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/>',
+  nosmoke: '<rect x="3" y="12.5" width="13" height="4" rx="1"/><path d="M19 12.5v4M21.5 12.5v4M3.5 3.5l17 17"/>',
+  phoneoff: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M3.5 3.5l17 17"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  sparkles: '<path d="M11 3l1.8 4.7 4.7 1.8-4.7 1.8L11 16l-1.8-4.7L4.5 9.5l4.7-1.8z"/><path d="M18 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/>',
+  paw: '<circle cx="6.5" cy="10.5" r="1.7"/><circle cx="10" cy="6.5" r="1.7"/><circle cx="14" cy="6.5" r="1.7"/><circle cx="17.5" cy="10.5" r="1.7"/><path d="M12 12.5c-2.5 0-5 3.4-5 5.4 0 1.5 1.2 2.2 2.6 1.8a8 8 0 014.8 0c1.4.4 2.6-.3 2.6-1.8 0-2-2.5-5.4-5-5.4z"/>',
+  shower: '<path d="M4.5 20.5v-12a4 4 0 018 0"/><path d="M9 8.5h7"/><path d="M10.5 12v.6M12.5 12.6v.6M14.5 12v.6M11.5 15.5v.6M13.5 15.5v.6M12.5 19v.6"/>',
+  scale: '<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M8 10a5 5 0 018 0M12 10l1.6-2.2"/>',
+  bolt: '<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/>',
+  music: '<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  // спорт
+  dumbbell: '<path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/>',
+  walk: '<circle cx="13" cy="4.3" r="1.8"/><path d="M10.5 21l2.2-6-2.5-2.7 1-4.3 3 3 2.8 1M10.7 8.3L8 10l-1 3.5M12.7 15l2.3 6"/>',
+  run: '<circle cx="15.5" cy="4.3" r="1.8"/><path d="M5 19.5l4.2-.8 1.8-3.7M11 15l3.3 1.7.7 4.8M7.5 9.5l3.2-2 3.6 1 1.6 3.3 3.1.9M14.3 8.5L11 15"/>',
+  bike: '<circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l3.5-7h5.5l3 7M9.5 9l3.5 7H6M13.5 6h2.5"/>',
+  swim: '<path d="M2.5 18.5c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0 3-1 4.5 0"/><circle cx="17" cy="8" r="1.8"/><path d="M5 14.5l5-5 3 2.5 3.5 2.5"/>',
+  yoga: '<circle cx="12" cy="4.5" r="1.8"/><path d="M12 7.5v6M5 10.5l7-1.2 7 1.2M7 19c1.5-2.4 3-3.4 5-3.4s3.5 1 5 3.4M4.5 19h15"/>',
+  squat: '<circle cx="10" cy="4.3" r="1.8"/><path d="M10.5 7.2L8 13h6v6.5h3M10.2 8.8l7 .9"/>',
+  pushup: '<circle cx="5.5" cy="9.5" r="1.8"/><path d="M7.5 11l12.5 3.5M9.5 11.5V18M20 14.5V18M3 18.5h18"/>',
+  plank: '<circle cx="5" cy="11" r="1.8"/><path d="M7 12.5l13 2.5M6.5 13.5L8 18h3M20 15v3.5M3 18.5h18"/>',
+  stretch: '<circle cx="8" cy="5" r="1.8"/><path d="M8 8v6l-3 6.5M8 14l4.5 6.5M8 9.5l9-3"/>',
+  back: '<circle cx="18.5" cy="12.5" r="1.8"/><path d="M16.5 13.5L5 13M5 13l-1.5-3M16 13.5l2.5 4.5M3 18.5h18"/>',
+  wind: '<path d="M3 9h11a3 3 0 10-3-3M3 15h15a3 3 0 11-3 3M3 12h8"/>',
+  shoe: '<path d="M3 17.5V11l4-1 2 2.6 3.2-1 8.8 3.4v2.5a1 1 0 01-1 1H4a1 1 0 01-1-1z"/><path d="M3 15h18"/>',
+  // награды и достижения
+  flame: '<path d="M12 21.5c-3.9 0-6.5-2.7-6.5-6.3 0-3.6 2.8-5.4 3.8-9.2 2.4 1.3 3.2 3.4 3.2 5 1-.6 1.7-1.8 1.8-3 1.9 1.6 4.2 4.1 4.2 7.2 0 3.6-2.6 6.3-6.5 6.3z"/>',
+  trophy: '<path d="M7.5 4h9v5a4.5 4.5 0 01-9 0z"/><path d="M7.5 5.5H4.5V7a3 3 0 003 3M16.5 5.5h3V7a3 3 0 01-3 3M12 13.5v3.5M8.5 20.5h7M9.5 17h5v3.5h-5z"/>',
+  medal: '<circle cx="12" cy="15.5" r="5"/><path d="M8.7 11.8L5.5 3.5h4L12 9.6l2.5-6.1h4l-3.2 8.3"/><path d="M12 13.5v4"/>',
+  crown: '<path d="M4 18.5h16M4.5 15.5L3 7.5l5 3.5L12 5.5l4 5.5 5-3.5-1.5 8z"/>',
+  gem: '<path d="M6.5 4h11l3.5 5-9 11L3 9z"/><path d="M3 9h18M9.5 4L8 9l4 11 4-11-1.5-5"/>',
+  gift: '<rect x="3.5" y="8" width="17" height="4.5" rx="1.2"/><path d="M5.5 12.5V20h13v-7.5M12 8v12M12 8C10.5 4 6.5 4 6.5 6.3 6.5 8 10 8 12 8zm0 0c1.5-4 5.5-4 5.5-1.7C17.5 8 14 8 12 8z"/>',
+  rocket: '<path d="M14.5 4.5C17.5 3 20 3 20 3s0 2.5-1.5 5.5L13 14l-3-3z"/><path d="M10 11l-4 .5-2.5 2.5 4 1M13 14l-.5 4-2.5 2.5-1-4M7 17l-2.5 2.5"/><circle cx="15.5" cy="8.5" r="1.3"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  calcheck: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/>',
+  pizza: '<path d="M12 21L3.5 6.5a14 14 0 0117 0z"/><path d="M5.2 9.3a12 12 0 0113.6 0"/><circle cx="11" cy="12.5" r=".9" fill="currentColor" stroke="none"/><circle cx="13.5" cy="16" r=".9" fill="currentColor" stroke="none"/>',
+  cake: '<path d="M4 20.5h16M5 20.5v-7A1.5 1.5 0 016.5 12h11a1.5 1.5 0 011.5 1.5v7M5 16c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0M12 12V8.5M12 6.5c-.8-.7-.8-1.8 0-3 .8 1.2.8 2.3 0 3z"/>',
+  icecream: '<path d="M8 11.5l4 9.5 4-9.5"/><path d="M7.5 11.5a4.5 4.5 0 119 0z"/>',
+  gamepad: '<path d="M7.5 7.5h9a4.5 4.5 0 014.3 5.8l-1.2 4a2.4 2.4 0 01-4.1.9L14 16.5h-4l-1.5 1.7a2.4 2.4 0 01-4.1-.9l-1.2-4A4.5 4.5 0 017.5 7.5z"/><path d="M8 10.5v3M6.5 12h3"/><circle cx="16" cy="11" r=".9" fill="currentColor" stroke="none"/><circle cx="17.7" cy="13" r=".9" fill="currentColor" stroke="none"/>',
+  film: '<rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="M8 4v16M16 4v16M3.5 9h4.5M3.5 15h4.5M16 9h4.5M16 15h4.5"/>',
+  headphones: '<path d="M4 15v-3a8 8 0 0116 0v3"/><rect x="3.5" y="14" width="4" height="6.5" rx="1.5"/><rect x="16.5" y="14" width="4" height="6.5" rx="1.5"/>',
+  bag: '<path d="M5 8h14l-1 12.5H6z"/><path d="M9 8V6.5a3 3 0 016 0V8"/>',
+  car: '<path d="M3 15.5v-3l2.5-1 2.5-4h7.5l3.5 4 2 1v3h-2M8.5 15.5h6M3 15.5h1.5"/><circle cx="6.8" cy="16" r="1.9"/><circle cx="16.3" cy="16" r="1.9"/>',
+  plane: '<path d="M12 2.8c.9 0 1.5.8 1.5 2v4.7l7 4.3v2l-7-2.2v4.1l2 1.6v1.5L12 20l-3.5.8v-1.5l2-1.6v-4.1l-7 2.2v-2l7-4.3V4.8c0-1.2.6-2 1.5-2z"/>',
+  umbrella: '<path d="M3 12a9 9 0 0118 0z"/><path d="M12 12v6.5a2 2 0 01-4 0M12 3v.5"/>',
+  ticket: '<path d="M3.5 7.5a1 1 0 011-1h15a1 1 0 011 1V10a2 2 0 000 4v2.5a1 1 0 01-1 1h-15a1 1 0 01-1-1V14a2 2 0 000-4z"/><path d="M14 7.5v1.5M14 11.2v1.6M14 15v1.5"/>',
+  watch: '<rect x="6.5" y="6" width="11" height="12" rx="3"/><path d="M9 6l.5-3h5l.5 3M9 18l.5 3h5l.5-3M12 9.5V12l1.5 1"/>',
+  wine: '<path d="M8 3h8l-.5 5a3.5 3.5 0 01-7 0zM12 11.5V20M8.5 20.5h7"/>',
+  // интерфейс
+  bell: '<path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0"/>',
+  bellslash: '<path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 004 0M3.5 3.5l17 17"/>',
+  send: '<path d="M21 3L3 10.5l7 3 3 7z"/><path d="M10 13.5L21 3"/>',
+  doc: '<path d="M6 3h8l4.5 4.5V21H6z"/><path d="M14 3v4.5h4.5M9 12h6M9 15.5h6"/>',
+  table: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 9.5h17M3.5 15h17M9.5 9.5v11"/>',
+  share: '<path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11v9.5h12V11"/>',
+  download: '<path d="M12 3v11M8 10l4 4 4-4"/><path d="M4 15v5.5h16V15"/>',
+  camera: '<path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/>',
+  plussquare: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>',
+  cloudsun: '<path d="M8 19.5h9a3.5 3.5 0 000-7 5 5 0 00-9.6-1A4 4 0 008 19.5z"/><path d="M15.5 4.5v1M20 6.5l-.7.7M21.5 11h-1"/>',
+  list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.5" cy="6.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="17.5" r="1.1" fill="currentColor" stroke="none"/>',
+  flag: '<path d="M5 21V4M5 4.5c4-2 7 2 14 0v9c-7 2-10-2-14 0"/>',
+  trash: '<path d="M4.5 6.5h15M9.5 6.5V4h5v2.5M6.5 6.5l1 14h9l1-14"/>',
+  checkcircle: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l2.7 2.7L16.2 9.5"/>',
+  warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".9" fill="currentColor" stroke="none"/>',
+  circle: '<circle cx="12" cy="12" r="8.5"/>',
+};
+
+// Старые эмодзи (из уже сохранённых данных) → новые значки
+const EMO2IC = {
+  '🪥': 'toothbrush', '💊': 'pill', '💧': 'drop', '🍎': 'apple', '🍌': 'leaf', '🥦': 'leaf', '🥗': 'bowl', '🥛': 'glass', '🍵': 'mug',
+  '🐟': 'fish', '🤸': 'stretch', '🏃': 'run', '🚶': 'walk', '💪': 'dumbbell', '🏋️': 'dumbbell', '🧘': 'yoga', '🚴': 'bike', '🏊': 'swim',
+  '👟': 'shoe', '🛌': 'bed', '😴': 'moon', '📖': 'book', '🧠': 'bulb', '📝': 'pencil', '🩺': 'stethoscope', '🫀': 'heart', '🧴': 'drop',
+  '🚿': 'shower', '☀️': 'sun', '🌙': 'moon', '🎯': 'target', '⭐️': 'star', '🙏': 'heart', '🚭': 'nosmoke', '🍬': 'nosmoke', '📵': 'phoneoff',
+  '🌿': 'leaf', '🧹': 'sparkles', '🐕': 'paw', '❤️': 'heart',
+  '🍕': 'pizza', '🍔': 'forkknife', '🍣': 'forkknife', '🍰': 'cake', '🍦': 'icecream', '☕️': 'mug', '🎮': 'gamepad', '🎬': 'film',
+  '🎧': 'headphones', '📱': 'phone', '📚': 'book', '🛍️': 'bag', '🎁': 'gift', '💆': 'sparkles', '🎣': 'fish', '🚗': 'car', '✈️': 'plane',
+  '🏖️': 'umbrella', '🎟️': 'ticket', '🧸': 'gift', '⌚️': 'watch', '🍷': 'wine', '🎳': 'trophy',
+};
+const ico = (name, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[name] || IC.circle}</svg>`;
+const toIc = (v) => (IC[v] ? v : EMO2IC[v] || 'star');
+const glyph = (v, cls = '') => ico(toIc(v), cls);
+// Убрать эмодзи из старых подписей (например, в истории очков)
+const noEmoji = (s) => String(s || '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, '').trim();
 
 /* ---------- Маленькие помощники ---------- */
 const $ = (s) => document.querySelector(s);
@@ -94,13 +205,13 @@ function defaultState() {
   return {
     v: 1,
     habits: [
-      h('Почистить зубы', '🪥', 'morning', { remind: '08:00' }),
-      h('Утренние таблетки', '💊', 'morning', { points: 10, remind: '08:30' }),
-      h('Зарядка', '🤸', 'morning', { type: 'timer', target: 600, points: 15 }),
-      h('Выпить воды', '💧', 'any', { type: 'count', target: 8, unit: 'стаканов', points: 10 }),
-      h('Съесть фрукты', '🍎', 'day', { type: 'count', target: 2, unit: 'шт.', points: 5 }),
-      h('Вечерние таблетки', '💊', 'evening', { points: 10, remind: '21:00' }),
-      h('Почистить зубы', '🪥', 'evening', { remind: '22:30' }),
+      h('Почистить зубы', 'toothbrush', 'morning', { remind: '08:00' }),
+      h('Утренние таблетки', 'pill', 'morning', { points: 10, remind: '08:30' }),
+      h('Зарядка', 'stretch', 'morning', { type: 'timer', target: 600, points: 15 }),
+      h('Выпить воды', 'drop', 'any', { type: 'count', target: 8, unit: 'стаканов', points: 10 }),
+      h('Съесть фрукты', 'apple', 'day', { type: 'count', target: 2, unit: 'шт.', points: 5 }),
+      h('Вечерние таблетки', 'pill', 'evening', { points: 10, remind: '21:00' }),
+      h('Почистить зубы', 'toothbrush', 'evening', { remind: '22:30' }),
     ],
     log: {},
     ledger: [],
@@ -110,9 +221,9 @@ function defaultState() {
     workouts: [],
     sport: { prog: '', done: 0, finished: 0 },
     rewards: [
-      { id: uid(), name: 'Пицца', emoji: '🍕', price: 300 },
-      { id: uid(), name: 'Поход в кино', emoji: '🎬', price: 600 },
-      { id: uid(), name: 'Новая игра', emoji: '🎮', price: 1500 },
+      { id: uid(), name: 'Пицца', emoji: 'pizza', price: 300 },
+      { id: uid(), name: 'Поход в кино', emoji: 'film', price: 600 },
+      { id: uid(), name: 'Новая игра', emoji: 'gamepad', price: 1500 },
     ],
     ach: [],
     settings: { theme: 'auto', accent: 'orange', name: 'Босс', hideInstall: false, push: defaultPush(), bp: { remind: '' }, weight: defaultWeight(), sport: { rTime: '', rDays: [1, 3, 5] } },
@@ -136,6 +247,7 @@ function normalize(data) {
   data.workouts = Array.isArray(data.workouts) ? data.workouts : [];
   data.sport = { prog: '', done: 0, finished: 0, ...(data.sport || {}) };
   data.settings = { ...d.settings, ...(data.settings || {}) };
+  [data.habits, data.rewards, data.goals || []].forEach((list) => list.forEach((x) => { if (x && x.emoji) x.emoji = toIc(x.emoji); }));
   const p = data.settings.push || {};
   data.settings.push = { ...defaultPush(), ...p, quiet: { ...defaultPush().quiet, ...(p.quiet || {}) } };
   data.settings.bp = { remind: '', ...(data.settings.bp || {}) };
@@ -239,7 +351,7 @@ function markDone(h, k, done) {
     e.done = true; delete e.skip;
     if (h.type === 'count') e.v = Math.max(e.v || 0, h.target);
     setEntry(k, h.id, e);
-    addLedger({ kind: 'habit', ref: h.id + '|' + k, date: k, amount: h.points, note: h.emoji + ' ' + h.name });
+    addLedger({ kind: 'habit', ref: h.id + '|' + k, date: k, amount: h.points, note: h.name });
     const st = streak(h, k);
     if (st > 0 && st % STREAK_STEP === 0) {
       addLedger({ kind: 'bonus', ref: 'bonus|' + h.id + '|' + k, date: k, amount: STREAK_BONUS, note: `🔥 Серия ${st} ${plural(st, 'день', 'дня', 'дней')}: ${h.name}` });
@@ -288,21 +400,21 @@ function achievements() {
   const wsA = S.settings.weight, lastKg = wl.length ? wl[wl.length - 1].kg : 0;
   const wGoalOk = !!(wsA.goal && wsA.goalStart && lastKg && (wsA.goalStart >= wsA.goal ? lastKg <= wsA.goal : lastKg >= wsA.goal));
   return [
-    { id: 'first', e: '👣', n: 'Первый шаг', d: 'Первое дело', ok: anyDone },
-    { id: 'perfect1', e: '⭐️', n: 'Идеальный день', d: 'Все дела за день', ok: perfect >= 1 },
-    { id: 'streak7', e: '🔥', n: 'Неделя огня', d: 'Серия 7 дней', ok: best >= 7 },
-    { id: 'gift', e: '🎁', n: 'Заслужил', d: 'Первая награда', ok: spent },
-    { id: 'pts1000', e: '💎', n: 'Тысячник', d: '1000 очков', ok: earned >= 1000 },
-    { id: 'perfect10', e: '🗓️', n: 'Железный', d: '10 идеальных дней', ok: perfect >= 10 },
-    { id: 'streak30', e: '🏅', n: 'Месяц силы', d: 'Серия 30 дней', ok: best >= 30 },
-    { id: 'legend', e: '👑', n: 'Легенда', d: 'Уровень «Легенда»', ok: earned >= 6000 },
-    { id: 'wk1', e: '👟', n: 'Разминулся', d: 'Первая тренировка', ok: wkN >= 1 },
-    { id: 'wk20', e: '🏃', n: 'Спортсмен', d: '20 тренировок', ok: wkN >= 20 },
-    { id: 'prog1', e: '🏅', n: 'От и до', d: 'Пройти программу', ok: (S.sport.finished || 0) >= 1 },
-    { id: 'goal1', e: '🎯', n: 'В яблочко', d: 'Первая цель', ok: goalsDone >= 1 },
-    { id: 'goal5', e: '🚀', n: 'Целеустремлённый', d: '5 целей', ok: goalsDone >= 5 },
-    { id: 'minus5', e: '⚖️', n: 'Минус 5', d: 'Сбросить 5 кг', ok: lost >= 5 },
-    { id: 'wgoal', e: '🥇', n: 'Вес взят', d: 'Целевой вес', ok: wGoalOk },
+    { id: 'first', e: 'checkcircle', n: 'Первый шаг', d: 'Первое дело', ok: anyDone },
+    { id: 'perfect1', e: 'star', n: 'Идеальный день', d: 'Все дела за день', ok: perfect >= 1 },
+    { id: 'streak7', e: 'flame', n: 'Неделя огня', d: 'Серия 7 дней', ok: best >= 7 },
+    { id: 'gift', e: 'gift', n: 'Заслужил', d: 'Первая награда', ok: spent },
+    { id: 'pts1000', e: 'gem', n: 'Тысячник', d: '1000 очков', ok: earned >= 1000 },
+    { id: 'perfect10', e: 'calcheck', n: 'Железный', d: '10 идеальных дней', ok: perfect >= 10 },
+    { id: 'streak30', e: 'bolt', n: 'Месяц силы', d: 'Серия 30 дней', ok: best >= 30 },
+    { id: 'legend', e: 'crown', n: 'Легенда', d: 'Уровень «Легенда»', ok: earned >= 6000 },
+    { id: 'wk1', e: 'shoe', n: 'Разминулся', d: 'Первая тренировка', ok: wkN >= 1 },
+    { id: 'wk20', e: 'run', n: 'Спортсмен', d: '20 тренировок', ok: wkN >= 20 },
+    { id: 'prog1', e: 'medal', n: 'От и до', d: 'Пройти программу', ok: (S.sport.finished || 0) >= 1 },
+    { id: 'goal1', e: 'target', n: 'В яблочко', d: 'Первая цель', ok: goalsDone >= 1 },
+    { id: 'goal5', e: 'rocket', n: 'Целеустремлённый', d: '5 целей', ok: goalsDone >= 5 },
+    { id: 'minus5', e: 'scale', n: 'Минус 5', d: 'Сбросить 5 кг', ok: lost >= 5 },
+    { id: 'wgoal', e: 'trophy', n: 'Вес взят', d: 'Целевой вес', ok: wGoalOk },
   ];
 }
 function checkAchievements() {
@@ -320,7 +432,7 @@ function commit(lvBefore) {
   save();
   const L = levelInfo();
   if (lvBefore != null && L.i > lvBefore) {
-    setTimeout(() => celebrate('🏆', `Новый уровень: ${L.cur.name}!`, `Уровень ${L.i + 1}. Так держать${S.settings.name ? ', ' + S.settings.name : ''}!`), 500);
+    setTimeout(() => celebrate('trophy', `Новый уровень: ${L.cur.name}!`, `Уровень ${L.i + 1}. Так держать${S.settings.name ? ', ' + S.settings.name : ''}!`), 500);
   }
   render();
 }
@@ -364,22 +476,22 @@ function renderToday() {
       <span class="wd-ring">${ring(fut ? 0 : ds.pct, 34, 4)}<span class="wd-num">${parseKey(d).getDate()}</span></span></button>`;
   }
   const install = !isStandalone() && !S.settings.hideInstall ? `
-    <div class="card banner"><div class="b-ico">📲</div><div style="flex:1"><b>Установите на экран «Домой»</b>
+    <div class="card banner"><div class="b-ico">${ico('plussquare')}</div><div style="flex:1"><b>Установите на экран «Домой»</b>
       <div class="row-sub">В Safari нажмите «Поделиться» (квадрат со стрелкой), затем «На экран "Домой"». Качалка откроется как обычное приложение.</div></div>
       <button class="x" data-action="install-hide" aria-label="Скрыть">✕</button></div>` : '';
 
   const pctTxt = Math.round(st.pct * 100) + '%';
-  const sumTitle = st.all === 0 ? 'Дел нет' : st.total > 0 && st.done === st.total ? 'Всё сделано! 🎉' : `Сделано ${st.done} из ${st.total}`;
+  const sumTitle = st.all === 0 ? 'Дел нет' : st.total > 0 && st.done === st.total ? 'Всё сделано!' : `Сделано ${st.done} из ${st.total}`;
   const sumSub = `Заработано <b>+${fmtNum(dayPts)}</b> ★` + (st.skip ? ` · пропущено ${st.skip}` : '');
 
   let sections = '';
   PARTS.forEach((p) => {
     const list = activeHabits().filter((h) => h.part === p.id && isScheduled(h, k));
     list.sort((a, b) => (a.remind || '99').localeCompare(b.remind || '99'));
-    if (list.length) sections += `<div class="section-title">${p.icon} ${p.name}</div><div class="list">${list.map((h) => habitRow(h, k)).join('')}</div>`;
+    if (list.length) sections += `<div class="section-title">${ico(p.icon, 'st')} ${p.name}</div><div class="list">${list.map((h) => habitRow(h, k)).join('')}</div>`;
   });
   if (!sections) {
-    sections = `<div class="card empty" style="margin-top:20px"><div class="e">🌤️</div>${activeHabits().length ? 'На этот день дел нет' : 'Пока нет ни одного дела'}
+    sections = `<div class="card empty" style="margin-top:20px"><div class="e">${ico('cloudsun')}</div>${activeHabits().length ? 'На этот день дел нет' : 'Пока нет ни одного дела'}
       <button class="btn primary" data-action="new-habit">Добавить дело</button></div>`;
   }
 
@@ -409,8 +521,8 @@ function habitRow(h, k) {
   const e = entry(k, h.id) || {}, done = !!e.done, skip = !!e.skip, s = streak(h, k);
   let sub = [];
   if (h.type === 'count') sub.push(`${e.v || 0} из ${h.target}${h.unit ? ' ' + esc(h.unit) : ''}`);
-  if (h.type === 'timer') sub.push('⏱ ' + fmtDur(h.target));
-  if (h.remind) sub.push('⏰ ' + h.remind);
+  if (h.type === 'timer') sub.push(ico('timer', 'sm') + ' ' + fmtDur(h.target));
+  if (h.remind) sub.push(ico('bell', 'sm') + ' ' + h.remind);
   if (skip) sub = ['Пропущено · ' + esc(e.skip)];
   let ctrl;
   if (skip) ctrl = `<button class="ghost" data-action="unskip" data-id="${h.id}">Вернуть</button>`;
@@ -418,8 +530,8 @@ function habitRow(h, k) {
   else if (h.type === 'count') ctrl = `<button class="count-btn" data-action="inc" data-id="${h.id}" aria-label="Плюс один">${ring((e.v || 0) / h.target, 40, 4)}<span>+1</span></button>`;
   else ctrl = `<button class="play" data-action="timer" data-id="${h.id}" aria-label="Запустить таймер">${ICON_PLAY}</button>`;
   return `<div class="row ${done ? 'done' : ''} ${skip ? 'skipped' : ''}" data-action="habit-menu" data-id="${h.id}">
-    <div class="row-emoji">${esc(h.emoji)}</div>
-    <div class="row-main"><div class="row-title"><span class="t">${esc(h.name)}</span>${s >= 2 ? `<span class="streak">🔥 ${s}</span>` : ''}</div>
+    <div class="row-emoji">${glyph(h.emoji)}</div>
+    <div class="row-main"><div class="row-title"><span class="t">${esc(h.name)}</span>${s >= 2 ? `<span class="streak">${ico('flame', 'sm')}${s}</span>` : ''}</div>
       ${sub.length ? `<div class="row-sub">${sub.join(' · ')}</div>` : ''}</div>
     <div class="row-pts">+${h.points}</div>${ctrl}</div>`;
 }
@@ -457,12 +569,12 @@ function statsHtml() {
     <div class="section-title">Серии</div>
     <div class="list">${habits.length ? habits.map(({ h, s, b, r }) => `
       <div class="row" data-action="habit-menu" data-id="${h.id}">
-        <div class="row-emoji">${esc(h.emoji)}</div>
+        <div class="row-emoji">${glyph(h.emoji)}</div>
         <div class="row-main"><div class="row-title"><span class="t">${esc(h.name)}</span></div>
-          <div class="row-sub">🔥 ${s} сейчас · рекорд ${b} · выполнено ${r}%</div></div></div>`).join('') : '<div class="empty">Дел пока нет</div>'}
+          <div class="row-sub">серия ${s} · рекорд ${b} · выполнено ${r}%</div></div></div>`).join('') : '<div class="empty">Дел пока нет</div>'}
     </div>
     <div class="section-title">Достижения <span class="more" style="color:var(--text2)">${ach.filter((a) => a.ok).length} из ${ach.length}</span></div>
-    <div class="ach-grid">${ach.map((a) => `<div class="ach ${a.ok ? '' : 'locked'}"><div class="e">${a.e}</div><div class="n">${a.n}</div><div class="d">${a.d}</div></div>`).join('')}</div>`;
+    <div class="ach-grid">${ach.map((a) => `<div class="ach ${a.ok ? '' : 'locked'}"><div class="e">${ico(a.e)}</div><div class="n">${a.n}</div><div class="d">${a.d}</div></div>`).join('')}</div>`;
 }
 
 /* ----- Награды ----- */
@@ -482,18 +594,18 @@ function renderRewards(embedded) {
     <div class="list">${rewards.length ? rewards.map((r) => {
       const can = bal >= r.price;
       return `<div class="reward" data-action="reward-edit" data-id="${r.id}">
-        <div class="re">${esc(r.emoji)}</div>
+        <div class="re">${glyph(r.emoji)}</div>
         <div class="rm"><div class="rn">${esc(r.name)}</div><div class="rp">★ ${fmtNum(r.price)}</div>
           <div class="bar"><i style="width:${Math.min(100, Math.round(bal / r.price * 100))}%"></i></div></div>
         ${can ? `<button class="get" data-action="reward-get" data-id="${r.id}">Получить</button>`
               : `<button class="get wait" data-action="reward-edit" data-id="${r.id}">ещё ${fmtNum(r.price - bal)}</button>`}
       </div>`;
-    }).join('') : '<div class="empty"><div class="e">🎁</div>Придумайте себе награду — и копите на неё очки</div>'}
+    }).join('') : `<div class="empty"><div class="e">${ico('gift')}</div>Придумайте себе награду — и копите на неё очки</div>`}
     </div>
     <button class="btn plain" data-action="reward-new">Добавить награду</button>
     <div class="section-title">История</div>
     <div class="list">${hist.length ? hist.map((l) => `
-      <div class="hist"><div class="hm"><div class="hn">${esc(l.note)}</div><div class="hd">${l.kind === 'spend' ? fmtStamp(l.ts) : fmtDayTitle(l.date)}</div></div>
+      <div class="hist"><div class="hm"><div class="hn">${esc(noEmoji(l.note))}</div><div class="hd">${l.kind === 'spend' ? fmtStamp(l.ts) : fmtDayTitle(l.date)}</div></div>
         <div class="ha ${l.amount >= 0 ? 'plus' : 'minus'}">${l.amount >= 0 ? '+' : '−'}${fmtNum(Math.abs(l.amount))}</div></div>`).join('')
       : '<div class="empty">Здесь появятся заработанные и потраченные очки</div>'}
     </div>`;
@@ -519,24 +631,24 @@ function renderSettings() {
 
     <div class="group-title">Мои дела · ${habits.length}</div>
     <div class="group">${habits.map((h) => `
-      <button class="set-row" data-action="edit-habit" data-id="${h.id}"><span class="ic">${esc(h.emoji)}</span>
+      <button class="set-row" data-action="edit-habit" data-id="${h.id}"><span class="ic">${glyph(h.emoji)}</span>
         <span class="lbl">${esc(h.name)}</span><span class="val">${PARTS.find((p) => p.id === h.part).short}</span><span class="chev">›</span></button>`).join('')}
       <button class="set-row accent" data-action="new-habit"><span class="ic">＋</span><span class="lbl">Новое дело</span></button>
     </div>
 
     <div class="group-title">Данные</div>
     <div class="group">
-      <button class="set-row" data-action="export"><span class="ic">📤</span><span class="lbl">Сохранить копию данных</span><span class="chev">›</span></button>
-      <button class="set-row" data-action="import"><span class="ic">📥</span><span class="lbl">Загрузить копию</span><span class="chev">›</span></button>
+      <button class="set-row" data-action="export"><span class="ic">${ico('share')}</span><span class="lbl">Сохранить копию данных</span><span class="chev">›</span></button>
+      <button class="set-row" data-action="import"><span class="ic">${ico('download')}</span><span class="lbl">Загрузить копию</span><span class="chev">›</span></button>
     </div>
     <div class="hint">Все данные хранятся только в этом телефоне. Время от времени сохраняйте копию — например, в «Файлы» или себе в Telegram.</div>
 
     <div class="group-title">Скоро в Качалке</div>
     <div class="group">
-      ${[['📷', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
-        .map(([i, n, d]) => `<div class="soon"><span class="ic">${i}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
+      ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
+        .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 5</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 6</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -545,17 +657,17 @@ function pushSettingsHtml() {
   const head = '<div class="group-title">Напоминания</div>';
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   if (!isStandalone() || !supported) {
-    return head + `<div class="group"><div class="set-row"><span class="ic">🔔</span><span class="lbl">Уведомления</span><span class="val">недоступны</span></div></div>
+    return head + `<div class="group"><div class="set-row"><span class="ic">${ico('bell')}</span><span class="lbl">Уведомления</span><span class="val">недоступны</span></div></div>
       <div class="hint">${!isStandalone()
         ? 'Уведомления на айфоне работают, только когда Качалка открыта с иконки на экране «Домой».'
         : 'Этот телефон не поддерживает уведомления от веб-приложений. Нужна iOS 16.4 или новее.'}</div>`;
   }
   if (Notification.permission === 'denied') {
-    return head + `<div class="group"><div class="set-row"><span class="ic">🔕</span><span class="lbl">Уведомления</span><span class="val">запрещены</span></div></div>
+    return head + `<div class="group"><div class="set-row"><span class="ic">${ico('bellslash')}</span><span class="lbl">Уведомления</span><span class="val">запрещены</span></div></div>
       <div class="hint">Разрешите их в «Настройки» айфона → «Уведомления» → «Качалка», затем вернитесь сюда.</div>`;
   }
   if (!p.on) {
-    return head + `<div class="group"><button class="set-row accent" data-action="push-on"><span class="ic">🔔</span><span class="lbl">Включить уведомления</span></button></div>
+    return head + `<div class="group"><button class="set-row accent" data-action="push-on"><span class="ic">${ico('bell')}</span><span class="lbl">Включить уведомления</span></button></div>
       <div class="hint">Качалка напомнит о делах в то время, которое указано у дела, и пришлёт вечернюю сводку. Уже отмеченные дела не напоминаются.</div>`;
   }
   const st = ui.pushMsg || { cls: '', text: 'Соединяюсь с сервером…' };
@@ -563,14 +675,14 @@ function pushSettingsHtml() {
     .map(([v, l]) => `<button class="${p.repeat === v ? 'on' : ''}" data-action="push-repeat" data-v="${v}">${l}</button>`).join('');
   const withTime = activeHabits().filter((h) => h.remind).length;
   return head + `<div class="group">
-      <button class="set-row" data-action="push-off"><span class="ic">🔔</span><span class="lbl">Уведомления</span><span class="switch on" aria-label="Включены"></span></button>
+      <button class="set-row" data-action="push-off"><span class="ic">${ico('bell')}</span><span class="lbl">Уведомления</span><span class="switch on" aria-label="Включены"></span></button>
       <label class="cell">Вечерняя сводка<input id="p-summary" type="time" value="${p.summary}"></label>
-      <button class="set-row" data-action="push-quiet"><span class="ic">🌙</span><span class="lbl">Тихие часы</span><span class="switch ${p.quiet.on ? 'on' : ''}"></span></button>
+      <button class="set-row" data-action="push-quiet"><span class="ic">${ico('moon')}</span><span class="lbl">Тихие часы</span><span class="switch ${p.quiet.on ? 'on' : ''}"></span></button>
       ${p.quiet.on ? `<label class="cell">С<input id="p-qfrom" type="time" value="${p.quiet.from}"></label>
         <label class="cell">До<input id="p-qto" type="time" value="${p.quiet.to}"></label>` : ''}
       <div class="cell" style="min-height:40px;padding-top:8px">Повторить, если не отмечено</div>
       <div class="seg inset">${repeat}</div>
-      <button class="set-row accent" data-action="push-test"><span class="ic">📨</span><span class="lbl">Проверить уведомление</span></button>
+      <button class="set-row accent" data-action="push-test"><span class="ic">${ico('send')}</span><span class="lbl">Проверить уведомление</span></button>
     </div>
     <div class="hint push-status"><span class="dot ${st.cls}"></span><span>${esc(st.text)}</span></div>
     <div class="hint">Напоминания приходят для дел, у которых указано время (сейчас таких ${withTime}). Время меняется в «Мои дела» → дело → «Напоминание». Чтобы сводку не присылать — сотрите её время.</div>`;
@@ -604,19 +716,19 @@ async function pushSubscription() {
 function pushPayload(sub) {
   const p = S.settings.push, t = todayKey();
   const closed = activeHabits().filter((h) => { const e = entry(t, h.id) || {}; return e.done || e.skip; }).map((h) => h.id);
-  const habits = activeHabits().map((h) => ({ id: h.id, name: h.name, emoji: h.emoji, days: h.days, remind: h.remind || '', points: h.points }));
+  const habits = activeHabits().map((h) => ({ id: h.id, name: h.name, emoji: '', days: h.days, remind: h.remind || '', points: h.points }));
   if (S.settings.bp.remind) {
-    habits.push({ id: 'bp', name: 'Измерить давление', emoji: '🩺', days: [1, 2, 3, 4, 5, 6, 7], remind: S.settings.bp.remind, points: BP_POINTS });
+    habits.push({ id: 'bp', name: 'Измерить давление', emoji: '', days: [1, 2, 3, 4, 5, 6, 7], remind: S.settings.bp.remind, points: BP_POINTS });
     if (bpMeasuredToday()) closed.push('bp');
   }
   const ws = S.settings.weight;
   if (ws.rTime) {
-    habits.push({ id: 'w', name: 'Взвеситься', emoji: '⚖️', days: [ws.rDay], remind: ws.rTime, points: W_POINTS });
+    habits.push({ id: 'w', name: 'Взвеситься', emoji: '', days: [ws.rDay], remind: ws.rTime, points: W_POINTS });
     if (weighedToday()) closed.push('w');
   }
   const sr = S.settings.sport;
   if (sr.rTime && sr.rDays.length) {
-    habits.push({ id: 'sp', name: 'Тренировка', emoji: '🏋️', days: sr.rDays, remind: sr.rTime, points: WORKOUT_POINTS });
+    habits.push({ id: 'sp', name: 'Тренировка', emoji: '', days: sr.rDays, remind: sr.rTime, points: WORKOUT_POINTS });
     if (S.workouts.some((w) => dkey(new Date(w.ts)) === t)) closed.push('sp');
   }
   return {
@@ -742,7 +854,7 @@ function renderBp() {
     <div class="hint">${S.settings.bp.remind ? 'Если в этот день давление уже записано — напоминание не придёт. Чтобы выключить, сотрите время.' : 'Сейчас выключено. Выберите время, если хотите напоминание каждый день.'}
       ${S.settings.push.on ? '' : ' Нужны включённые уведомления: «Настройки» → «Напоминания».'}</div>`;
   if (!last) {
-    return head + `<div class="card empty"><div class="e">🩺</div>Здесь будет дневник давления.<br>Измерьте давление и запишите три числа с экрана тонометра.
+    return head + `<div class="card empty"><div class="e">${ico('stethoscope')}</div>Здесь будет дневник давления.<br>Измерьте давление и запишите три числа с экрана тонометра.
       <button class="btn primary" data-action="bp-new">Записать давление</button></div>` + remind;
   }
   const lv = bpLevel(last.sys, last.dia);
@@ -778,8 +890,8 @@ function renderBp() {
 
     <div class="section-title">Для врача</div>
     <div class="group">
-      <button class="set-row" data-action="bp-pdf"><span class="ic">📄</span><span class="lbl">Отчёт PDF</span><span class="chev">›</span></button>
-      <button class="set-row" data-action="bp-csv"><span class="ic">📊</span><span class="lbl">Таблица для Excel</span><span class="chev">›</span></button>
+      <button class="set-row" data-action="bp-pdf"><span class="ic">${ico('doc')}</span><span class="lbl">Отчёт PDF</span><span class="chev">›</span></button>
+      <button class="set-row" data-action="bp-csv"><span class="ic">${ico('table')}</span><span class="lbl">Таблица для Excel</span><span class="chev">›</span></button>
     </div>
     <div class="hint">В отчёт попадает выбранный период (${ui.bpRange} дней). Для PDF откроется окно печати: нажмите «Поделиться» → «Сохранить в Файлы» или отправьте врачу.</div>
 
@@ -789,7 +901,7 @@ function renderBp() {
     <div class="list">${(list.length ? list : all.slice(0, 10)).slice(0, 100).map((e) => {
       const l = bpLevel(e.sys, e.dia);
       return `<div class="row" data-action="bp-edit" data-id="${e.id}">
-        <div class="row-main"><div class="row-title"><span class="t bp-val">${e.sys}/${e.dia}</span>${e.pulse ? `<span class="bp-pulse">♥ ${e.pulse}</span>` : ''}</div>
+        <div class="row-main"><div class="row-title"><span class="t bp-val">${e.sys}/${e.dia}</span>${e.pulse ? `<span class="bp-pulse">${ico('heart', 'sm')} ${e.pulse}</span>` : ''}</div>
           <div class="row-sub">${fmtBpTime(e.ts)}</div></div>${bpBadge(l)}</div>`;
     }).join('')}</div>
     <div class="hint">Цвет — по общепринятым границам: норма до 130/85, повышенное до 140/90, высокое от 140/90, очень высокое от 160/100. Это подсказка, а не диагноз — решения принимает врач.</div>`;
@@ -937,7 +1049,7 @@ function renderProgress() {
 function weightCardHtml() {
   const all = wSorted(), cur = all[0], ws = S.settings.weight;
   if (!cur) {
-    return `<div class="card empty"><div class="e">⚖️</div>Записывайте вес — здесь появятся график и путь к цели.
+    return `<div class="card empty"><div class="e">${ico('scale')}</div>Записывайте вес — здесь появятся график и путь к цели.
       <button class="btn primary" data-action="w-new">Записать вес</button></div>`;
   }
   const from = Date.now() - ui.wRange * 86400000;
@@ -959,7 +1071,7 @@ function weightCardHtml() {
       const o = m[m.length - 1], weeks = (cur.ts - o.ts) / (7 * 86400000);
       if (weeks >= 1) { const p = (cur.kg - o.kg) / weeks; pace = ` · темп ${p > 0 ? '+' : p < 0 ? '−' : ''}${fmtKg(Math.abs(p))} кг в неделю`; }
     }
-    goal = `<div class="w-goal"><div class="row-sub">${Math.abs(left) < 0.05 || (total > 0 ? left <= 0 : left >= 0) ? '🎉 Цель по весу достигнута!' : `Цель ${fmtKg(ws.goal)} кг · осталось ${fmtKg(Math.abs(left))} кг${pace}`}</div>
+    goal = `<div class="w-goal"><div class="row-sub">${Math.abs(left) < 0.05 || (total > 0 ? left <= 0 : left >= 0) ? 'Цель по весу достигнута!' : `Цель ${fmtKg(ws.goal)} кг · осталось ${fmtKg(Math.abs(left))} кг${pace}`}</div>
       <div class="bar"><i style="width:${Math.round(pct * 100)}%"></i></div></div>`;
   }
   const ranges = [[30, 'Месяц'], [90, '3 месяца'], [365, 'Год']]
@@ -1061,20 +1173,20 @@ function goalsHtml() {
       dl = left < 0 ? ` · <span class="minus">срок прошёл</span>` : left === 0 ? ' · срок сегодня' : ` · осталось ${left} ${plural(left, 'день', 'дня', 'дней')}`;
     }
     return `<div class="row goal-row" data-action="g-open" data-id="${g.id}">
-      <div class="row-emoji">${esc(g.emoji)}</div>
+      <div class="row-emoji">${glyph(g.emoji)}</div>
       <div class="row-main"><div class="row-title"><span class="t">${esc(g.name)}</span></div>
-        <div class="row-sub">${g.doneAt ? '🏆 Достигнута ' + fmtStamp(g.doneAt).split(',')[0] : `${n} из ${g.steps.length} ${plural(g.steps.length, 'шага', 'шагов', 'шагов')}${dl}`}</div>
+        <div class="row-sub">${g.doneAt ? 'Достигнута ' + fmtStamp(g.doneAt).split(',')[0] : `${n} из ${g.steps.length} ${plural(g.steps.length, 'шага', 'шагов', 'шагов')}${dl}`}</div>
         ${g.doneAt ? '' : `<div class="bar"><i style="width:${Math.round(pct * 100)}%"></i></div>`}</div>
       <span class="chev">›</span></div>`;
   };
   return `
-    <div class="section-title">⚖️ Вес</div>
+    <div class="section-title">Вес</div>
     ${weightCardHtml()}
     ${weightSettingsHtml()}
-    <div class="section-title">🎯 Цели <span class="more"><button class="link" data-action="g-new">+ Новая</button></span></div>
-    <div class="list">${active.length ? active.map(card).join('') : `<div class="empty"><div class="e">🎯</div>Поставьте большую цель и разбейте её на шаги.<br>За каждый шаг +${STEP_POINTS} ★, за всю цель +${GOAL_BONUS} ★.</div>`}</div>
+    <div class="section-title">Цели <span class="more"><button class="link" data-action="g-new">+ Новая</button></span></div>
+    <div class="list">${active.length ? active.map(card).join('') : `<div class="empty"><div class="e">${ico('target')}</div>Поставьте большую цель и разбейте её на шаги.<br>За каждый шаг +${STEP_POINTS} ★, за всю цель +${GOAL_BONUS} ★.</div>`}</div>
     ${active.length ? '' : '<button class="btn plain" data-action="g-new">Новая цель</button>'}
-    ${done.length ? `<div class="section-title">🏆 Достигнуто · ${done.length}</div><div class="list">${done.map(card).join('')}</div>` : ''}`;
+    ${done.length ? `<div class="section-title">Достигнуто · ${done.length}</div><div class="list">${done.map(card).join('')}</div>` : ''}`;
 }
 
 function goalViewHtml() {
@@ -1084,7 +1196,7 @@ function goalViewHtml() {
   return `<div class="sheet-head"><button class="link" data-action="close-sheet">Закрыть</button>
       <div class="sheet-title">Цель</div>
       <button class="link" data-action="g-edit" data-id="${g.id}">Изменить</button></div>
-    <div class="emoji-big">${esc(g.emoji)}</div>
+    <div class="emoji-big">${glyph(g.emoji)}</div>
     <div class="sheet-title big" style="text-align:center">${esc(g.name)}</div>
     <div class="hint" style="text-align:center">${n} из ${g.steps.length} ${plural(g.steps.length, 'шага', 'шагов', 'шагов')}${g.deadline ? ' · до ' + fmtDeadline(g.deadline) : ''}</div>
     <div class="bar" style="margin:10px 16px 0"><i style="width:${Math.round(goalPct(g) * 100)}%"></i></div>
@@ -1107,10 +1219,10 @@ function goalEditorHtml() {
   return `<div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button>
       <div class="sheet-title">${g.id ? 'Изменить цель' : 'Новая цель'}</div>
       <button class="link strong" data-action="g-save">Готово</button></div>
-    <div class="emoji-big">${esc(g.emoji)}</div>
+    <div class="emoji-big">${glyph(g.emoji)}</div>
     <div class="group"><input id="g-name" class="field" placeholder="Например: Пробежать 5 км" value="${esc(g.name)}" maxlength="50"></div>
     <div class="group-title">Значок</div>
-    <div class="emoji-grid">${EMOJIS.map((e) => `<button class="em ${e === g.emoji ? 'sel' : ''}" data-action="g-emoji" data-e="${e}">${e}</button>`).join('')}</div>
+    <div class="emoji-grid">${EMOJIS.map((e) => `<button class="em ${e === g.emoji ? 'sel' : ''}" data-action="g-emoji" data-e="${e}">${glyph(e)}</button>`).join('')}</div>
     <div class="group" style="margin-top:18px"><label class="cell">Срок<input id="g-deadline" type="date" value="${g.deadline || ''}"></label></div>
     <div class="hint">Срок можно не ставить.</div>
     ${g.id ? '' : `<div class="group-title">Шаги — каждый с новой строки</div>
@@ -1127,7 +1239,7 @@ function syncGoalFields() {
 }
 function openGoalEditor(id) {
   const g = id ? findGoal(id) : null;
-  ui.gEdit = g ? { id: g.id, name: g.name, emoji: g.emoji, deadline: g.deadline } : { id: '', name: '', emoji: '🎯', deadline: '', stepsText: '' };
+  ui.gEdit = g ? { id: g.id, name: g.name, emoji: g.emoji, deadline: g.deadline } : { id: '', name: '', emoji: 'target', deadline: '', stepsText: '' };
   if (g) updateSheet(goalEditorHtml()); else openSheet(goalEditorHtml());
 }
 function saveGoal() {
@@ -1146,14 +1258,14 @@ function saveGoal() {
 function toggleStep(g, sid, lvBefore) {
   const s = g.steps.find((x) => x.id === sid); if (!s) return;
   s.done = !s.done;
-  if (s.done) addLedger({ kind: 'goal', ref: 'gstep|' + g.id + '|' + s.id, date: todayKey(), amount: STEP_POINTS, note: `${g.emoji} ${s.name}` });
+  if (s.done) addLedger({ kind: 'goal', ref: 'gstep|' + g.id + '|' + s.id, date: todayKey(), amount: STEP_POINTS, note: s.name });
   else removeLedger('gstep|' + g.id + '|' + s.id);
   const all = g.steps.length && g.steps.every((x) => x.done);
   if (all && !g.doneAt) {
     g.doneAt = Date.now();
     addLedger({ kind: 'goal', ref: 'goal|' + g.id, date: todayKey(), amount: GOAL_BONUS, note: `🏆 Цель: ${g.name}` });
     commit(lvBefore); closeSheet();
-    celebrate('🏆', 'Цель достигнута!', `«${g.name}» — сделано! +${GOAL_BONUS} ★ бонус`);
+    celebrate('trophy', 'Цель достигнута!', `«${g.name}» — сделано! +${GOAL_BONUS} ★ бонус`);
     return;
   }
   if (!all && g.doneAt) { g.doneAt = null; removeLedger('goal|' + g.id); }
@@ -1172,48 +1284,52 @@ const EQUIP = { none: 'Без инвентаря', db: 'Гантели', band: '
 
 // Библиотека упражнений. t: 'reps' — на повторения, 'time' — на время. side: делать на каждую сторону
 const EX = {
-  march: { n: 'Ходьба на месте', e: '🚶', eq: 'none', m: 'Разминка', t: 'time', d: 'Шагайте на месте, высоко поднимая колени и работая руками. Дышите спокойно.' },
-  armcircle: { n: 'Круги руками', e: '🔄', eq: 'none', m: 'Разминка', t: 'time', d: 'Руки в стороны, делайте круги: половину времени вперёд, половину назад.' },
-  hiphinge: { n: 'Наклоны с прямой спиной', e: '🙇', eq: 'none', m: 'Разминка', t: 'time', d: 'Руки на поясе, ноги на ширине плеч. Отводите таз назад и наклоняйтесь, спина прямая. Без рывков.' },
-  squat: { n: 'Приседания', e: '🏋️', eq: 'none', m: 'Ноги', t: 'reps', d: 'Ноги на ширине плеч, носки чуть врозь. Отводите таз назад, будто садитесь на стул. Колени смотрят туда же, куда носки, пятки не отрываются.' },
-  lunge: { n: 'Выпады назад', e: '🦵', eq: 'none', m: 'Ноги', t: 'reps', side: true, d: 'Шагните одной ногой назад и опуститесь, пока оба колена не согнутся примерно под прямым углом. Вернитесь. Если тяжело — держитесь за стул.' },
-  bridge: { n: 'Ягодичный мостик', e: '🌉', eq: 'mat', m: 'Ягодицы', t: 'reps', d: 'Лёжа на спине, колени согнуты, стопы на полу. Поднимайте таз вверх, сжимая ягодицы, на секунду задержитесь и опуститесь.' },
-  calf: { n: 'Подъёмы на носки', e: '🦶', eq: 'none', m: 'Икры', t: 'reps', d: 'Встаньте ровно, можно держаться за стену. Медленно поднимитесь на носки и так же медленно опуститесь.' },
-  wallsit: { n: 'Стульчик у стены', e: '🧱', eq: 'none', m: 'Ноги', t: 'time', d: 'Спиной к стене опуститесь, будто сидите на невидимом стуле. Колени не дальше носков. Дышите, не задерживайте дыхание.' },
-  wallpush: { n: 'Отжимания от стены', e: '🧍', eq: 'none', m: 'Грудь, руки', t: 'reps', d: 'Руки на стене на уровне груди. Тело прямое. Сгибайте руки, приближая грудь к стене, и выпрямляйте.' },
-  kneepush: { n: 'Отжимания с колен', e: '💪', eq: 'mat', m: 'Грудь, руки', t: 'reps', d: 'Упор на ладони и колени, тело от колен до головы — прямая линия. Опускайтесь грудью к полу и выжимайте себя вверх.' },
-  plank: { n: 'Планка', e: '🪵', eq: 'mat', m: 'Пресс', t: 'time', d: 'Упор на предплечья и носки (новичкам можно на колени). Тело прямое, живот подтянут. Дышите ровно.' },
-  sideplank: { n: 'Боковая планка с колен', e: '📐', eq: 'mat', m: 'Пресс', t: 'time', side: true, d: 'Лёжа на боку, упор на предплечье и колено. Поднимите таз, чтобы тело стало прямым. Половину времени на одну сторону, половину — на другую.' },
-  climber: { n: 'Скалолаз медленно', e: '🧗', eq: 'mat', m: 'Всё тело', t: 'time', d: 'Упор лёжа на прямых руках. По очереди подтягивайте колени к груди. Медленно и под контролем, без прыжков.' },
-  highknee: { n: 'Высокие колени', e: '🏃', eq: 'none', m: 'Кардио', t: 'time', d: 'Шаг на месте, поднимая колени как можно выше. Можно быстрее, если комфортно. Без прыжков — бережём суставы.' },
-  sidestep: { n: 'Шаги в сторону с руками', e: '⭐️', eq: 'none', m: 'Кардио', t: 'time', d: 'Шаг вправо — руки вверх, приставили ногу — руки вниз. Затем влево. Лёгкая замена прыжкам «звёздочка».' },
-  stepburpee: { n: 'Шаговое берпи', e: '🔥', eq: 'mat', m: 'Всё тело', t: 'time', d: 'Присядьте, руки на пол, по очереди отшагните ногами в упор лёжа, вернитесь шагами и встаньте. Без прыжков.' },
-  crunch: { n: 'Скручивания', e: '🌀', eq: 'mat', m: 'Пресс', t: 'reps', d: 'Лёжа на спине, колени согнуты. Руки у висков, не тяните голову. Поднимайте плечи от пола за счёт пресса.' },
-  superman: { n: 'Супермен', e: '🦸', eq: 'mat', m: 'Спина', t: 'reps', d: 'Лёжа на животе, руки вперёд. Одновременно приподнимите руки и ноги на пару сантиметров, задержитесь на секунду.' },
-  birddog: { n: 'Птица-собака', e: '🐕', eq: 'mat', m: 'Спина', t: 'reps', side: true, d: 'На четвереньках вытяните вперёд правую руку и назад левую ногу. Задержитесь на 2 секунды, смените сторону. Спина ровная.' },
-  goblet: { n: 'Гоблет-присед с гантелью', e: '🏋️', eq: 'db', m: 'Ноги', t: 'reps', d: 'Держите одну гантель вертикально у груди. Приседайте, как в обычном приседе, локти между коленями. Спина прямая.' },
-  dbfloor: { n: 'Жим гантелей лёжа на полу', e: '🛏️', eq: 'db', m: 'Грудь', t: 'reps', d: 'Лёжа на спине, колени согнуты, гантели над грудью. Опускайте локти до пола и выжимайте гантели вверх. Выдох на усилии.' },
-  dbrow: { n: 'Тяга гантели в наклоне', e: '🚣', eq: 'db', m: 'Спина', t: 'reps', side: true, d: 'Упритесь рукой и коленом в стул или диван. Свободной рукой тяните гантель к поясу, локоть вдоль тела. Спина ровная.' },
-  dbpress: { n: 'Жим гантелей стоя', e: '🙌', eq: 'db', m: 'Плечи', t: 'reps', d: 'Гантели у плеч. Выжимайте их вверх, не прогибая поясницу, и медленно опускайте. Живот подтянут.' },
-  rdl: { n: 'Румынская тяга с гантелями', e: '🧎', eq: 'db', m: 'Задняя поверхность бедра', t: 'reps', d: 'Гантели перед бёдрами. Колени чуть согнуты. Отводите таз назад, скользя гантелями вдоль ног до середины голени. Спина всё время прямая.' },
-  curl: { n: 'Сгибания на бицепс', e: '💪', eq: 'db', m: 'Руки', t: 'reps', d: 'Стоя, гантели в опущенных руках. Сгибайте руки в локтях, не раскачиваясь корпусом, и медленно опускайте.' },
-  lateral: { n: 'Разведения гантелей в стороны', e: '🕊️', eq: 'db', m: 'Плечи', t: 'reps', d: 'Лёгкие гантели. Поднимайте прямые руки в стороны до уровня плеч, локти чуть согнуты. Опускайте медленно.' },
-  bandrow: { n: 'Тяга резинки к поясу', e: '🎗️', eq: 'band', m: 'Спина', t: 'reps', d: 'Закрепите резинку на уровне пояса (или зацепите за стопы сидя). Тяните к поясу, сводя лопатки.' },
-  bandpull: { n: 'Разведение резинки перед грудью', e: '↔️', eq: 'band', m: 'Плечи, осанка', t: 'reps', d: 'Резинка в прямых руках перед грудью. Разводите руки в стороны, сводя лопатки, и медленно возвращайте.' },
-  bandwalk: { n: 'Шаги в сторону с резинкой', e: '🦀', eq: 'band', m: 'Ягодицы', t: 'time', d: 'Резинка над коленями. Полуприсед, шагайте в сторону, не сводя колени. Половину времени вправо, половину влево.' },
-  catcow: { n: 'Кошка-корова', e: '🐈', eq: 'mat', m: 'Растяжка', t: 'time', d: 'На четвереньках. На вдохе прогните спину, на выдохе округлите. Медленно, в ритме дыхания.' },
-  child: { n: 'Поза ребёнка', e: '🧒', eq: 'mat', m: 'Растяжка', t: 'time', d: 'Сядьте на пятки, наклонитесь вперёд и вытяните руки по полу. Расслабьтесь и дышите.' },
-  hamstr: { n: 'Растяжка задней поверхности бедра', e: '🦵', eq: 'mat', m: 'Растяжка', t: 'time', side: true, d: 'Сидя, одна нога вытянута. Тянитесь грудью к колену с прямой спиной до лёгкого натяжения. Половину времени на каждую ногу.' },
-  chest: { n: 'Растяжка груди у стены', e: '🚪', eq: 'none', m: 'Растяжка', t: 'time', side: true, d: 'Ладонь и предплечье на стене, разворачивайте корпус от стены до лёгкого натяжения в груди. Смените сторону на середине.' },
-  quad: { n: 'Растяжка передней поверхности бедра', e: '🦩', eq: 'none', m: 'Растяжка', t: 'time', side: true, d: 'Стоя, держась за стену, возьмите стопу рукой и подтяните пятку к ягодице. Колени рядом. Смените ногу на середине.' },
-  twist: { n: 'Скручивание лёжа', e: '🌪️', eq: 'mat', m: 'Растяжка', t: 'time', side: true, d: 'Лёжа на спине, согнутые колени опустите вбок, плечи на полу. Смените сторону на середине.' },
+  march: { n: 'Ходьба на месте', eq: 'none', m: 'Разминка', t: 'time', d: 'Шагайте на месте, высоко поднимая колени и работая руками. Дышите спокойно.' },
+  armcircle: { n: 'Круги руками', eq: 'none', m: 'Разминка', t: 'time', d: 'Руки в стороны, делайте круги: половину времени вперёд, половину назад.' },
+  hiphinge: { n: 'Наклоны с прямой спиной', eq: 'none', m: 'Разминка', t: 'time', d: 'Руки на поясе, ноги на ширине плеч. Отводите таз назад и наклоняйтесь, спина прямая. Без рывков.' },
+  squat: { n: 'Приседания', eq: 'none', m: 'Ноги', t: 'reps', d: 'Ноги на ширине плеч, носки чуть врозь. Отводите таз назад, будто садитесь на стул. Колени смотрят туда же, куда носки, пятки не отрываются.' },
+  lunge: { n: 'Выпады назад', eq: 'none', m: 'Ноги', t: 'reps', side: true, d: 'Шагните одной ногой назад и опуститесь, пока оба колена не согнутся примерно под прямым углом. Вернитесь. Если тяжело — держитесь за стул.' },
+  bridge: { n: 'Ягодичный мостик', eq: 'mat', m: 'Ягодицы', t: 'reps', d: 'Лёжа на спине, колени согнуты, стопы на полу. Поднимайте таз вверх, сжимая ягодицы, на секунду задержитесь и опуститесь.' },
+  calf: { n: 'Подъёмы на носки', eq: 'none', m: 'Икры', t: 'reps', d: 'Встаньте ровно, можно держаться за стену. Медленно поднимитесь на носки и так же медленно опуститесь.' },
+  wallsit: { n: 'Стульчик у стены', eq: 'none', m: 'Ноги', t: 'time', d: 'Спиной к стене опуститесь, будто сидите на невидимом стуле. Колени не дальше носков. Дышите, не задерживайте дыхание.' },
+  wallpush: { n: 'Отжимания от стены', eq: 'none', m: 'Грудь, руки', t: 'reps', d: 'Руки на стене на уровне груди. Тело прямое. Сгибайте руки, приближая грудь к стене, и выпрямляйте.' },
+  kneepush: { n: 'Отжимания с колен', eq: 'mat', m: 'Грудь, руки', t: 'reps', d: 'Упор на ладони и колени, тело от колен до головы — прямая линия. Опускайтесь грудью к полу и выжимайте себя вверх.' },
+  plank: { n: 'Планка', eq: 'mat', m: 'Пресс', t: 'time', d: 'Упор на предплечья и носки (новичкам можно на колени). Тело прямое, живот подтянут. Дышите ровно.' },
+  sideplank: { n: 'Боковая планка с колен', eq: 'mat', m: 'Пресс', t: 'time', side: true, d: 'Лёжа на боку, упор на предплечье и колено. Поднимите таз, чтобы тело стало прямым. Половину времени на одну сторону, половину — на другую.' },
+  climber: { n: 'Скалолаз медленно', eq: 'mat', m: 'Всё тело', t: 'time', d: 'Упор лёжа на прямых руках. По очереди подтягивайте колени к груди. Медленно и под контролем, без прыжков.' },
+  highknee: { n: 'Высокие колени', eq: 'none', m: 'Кардио', t: 'time', d: 'Шаг на месте, поднимая колени как можно выше. Можно быстрее, если комфортно. Без прыжков — бережём суставы.' },
+  sidestep: { n: 'Шаги в сторону с руками', eq: 'none', m: 'Кардио', t: 'time', d: 'Шаг вправо — руки вверх, приставили ногу — руки вниз. Затем влево. Лёгкая замена прыжкам «звёздочка».' },
+  stepburpee: { n: 'Шаговое берпи', eq: 'mat', m: 'Всё тело', t: 'time', d: 'Присядьте, руки на пол, по очереди отшагните ногами в упор лёжа, вернитесь шагами и встаньте. Без прыжков.' },
+  crunch: { n: 'Скручивания', eq: 'mat', m: 'Пресс', t: 'reps', d: 'Лёжа на спине, колени согнуты. Руки у висков, не тяните голову. Поднимайте плечи от пола за счёт пресса.' },
+  superman: { n: 'Супермен', eq: 'mat', m: 'Спина', t: 'reps', d: 'Лёжа на животе, руки вперёд. Одновременно приподнимите руки и ноги на пару сантиметров, задержитесь на секунду.' },
+  birddog: { n: 'Птица-собака', eq: 'mat', m: 'Спина', t: 'reps', side: true, d: 'На четвереньках вытяните вперёд правую руку и назад левую ногу. Задержитесь на 2 секунды, смените сторону. Спина ровная.' },
+  pushup: { n: 'Отжимания от пола', eq: 'mat', m: 'Грудь, руки', t: 'reps', d: 'Упор лёжа, ладони чуть шире плеч, тело — прямая линия от пяток до головы. Опускайтесь грудью к полу, локти под углом 45° к телу. Если тяжело — вернитесь к отжиманиям с колен.' },
+  chairdip: { n: 'Обратные отжимания от стула', eq: 'none', m: 'Грудь, трицепс', t: 'reps', d: 'Сядьте на край устойчивого стула, ладони рядом с бёдрами. Сместите таз вперёд и сгибайте руки, опускаясь вниз, затем выпрямите. Колени согнуты — так легче.' },
+  splitsquat: { n: 'Сплит-присед', eq: 'none', m: 'Ноги', t: 'reps', side: true, d: 'Встаньте в широкий шаг: одна нога впереди, другая сзади на носке. Опускайтесь вертикально вниз, пока заднее колено почти не коснётся пола. Корпус прямой.' },
+  sumo: { n: 'Присед «сумо»', eq: 'none', m: 'Ягодицы', t: 'reps', d: 'Ноги широко, носки развёрнуты наружу. Опускайтесь, разводя колени в стороны по линии носков. Спина прямая, пятки на полу.' },
+  goblet: { n: 'Гоблет-присед с гантелью', eq: 'db', m: 'Ноги', t: 'reps', d: 'Держите одну гантель вертикально у груди. Приседайте, как в обычном приседе, локти между коленями. Спина прямая.' },
+  dbfloor: { n: 'Жим гантелей лёжа на полу', eq: 'db', m: 'Грудь', t: 'reps', d: 'Лёжа на спине, колени согнуты, гантели над грудью. Опускайте локти до пола и выжимайте гантели вверх. Выдох на усилии.' },
+  dbrow: { n: 'Тяга гантели в наклоне', eq: 'db', m: 'Спина', t: 'reps', side: true, d: 'Упритесь рукой и коленом в стул или диван. Свободной рукой тяните гантель к поясу, локоть вдоль тела. Спина ровная.' },
+  dbpress: { n: 'Жим гантелей стоя', eq: 'db', m: 'Плечи', t: 'reps', d: 'Гантели у плеч. Выжимайте их вверх, не прогибая поясницу, и медленно опускайте. Живот подтянут.' },
+  rdl: { n: 'Румынская тяга с гантелями', eq: 'db', m: 'Задняя поверхность бедра', t: 'reps', d: 'Гантели перед бёдрами. Колени чуть согнуты. Отводите таз назад, скользя гантелями вдоль ног до середины голени. Спина всё время прямая.' },
+  curl: { n: 'Сгибания на бицепс', eq: 'db', m: 'Руки', t: 'reps', d: 'Стоя, гантели в опущенных руках. Сгибайте руки в локтях, не раскачиваясь корпусом, и медленно опускайте.' },
+  lateral: { n: 'Разведения гантелей в стороны', eq: 'db', m: 'Плечи', t: 'reps', d: 'Лёгкие гантели. Поднимайте прямые руки в стороны до уровня плеч, локти чуть согнуты. Опускайте медленно.' },
+  bandrow: { n: 'Тяга резинки к поясу', eq: 'band', m: 'Спина', t: 'reps', d: 'Закрепите резинку на уровне пояса (или зацепите за стопы сидя). Тяните к поясу, сводя лопатки.' },
+  bandpull: { n: 'Разведение резинки перед грудью', eq: 'band', m: 'Плечи, осанка', t: 'reps', d: 'Резинка в прямых руках перед грудью. Разводите руки в стороны, сводя лопатки, и медленно возвращайте.' },
+  bandwalk: { n: 'Шаги в сторону с резинкой', eq: 'band', m: 'Ягодицы', t: 'time', d: 'Резинка над коленями. Полуприсед, шагайте в сторону, не сводя колени. Половину времени вправо, половину влево.' },
+  catcow: { n: 'Кошка-корова', eq: 'mat', m: 'Растяжка', t: 'time', d: 'На четвереньках. На вдохе прогните спину, на выдохе округлите. Медленно, в ритме дыхания.' },
+  child: { n: 'Поза ребёнка', eq: 'mat', m: 'Растяжка', t: 'time', d: 'Сядьте на пятки, наклонитесь вперёд и вытяните руки по полу. Расслабьтесь и дышите.' },
+  hamstr: { n: 'Растяжка задней поверхности бедра', eq: 'mat', m: 'Растяжка', t: 'time', side: true, d: 'Сидя, одна нога вытянута. Тянитесь грудью к колену с прямой спиной до лёгкого натяжения. Половину времени на каждую ногу.' },
+  chest: { n: 'Растяжка груди у стены', eq: 'none', m: 'Растяжка', t: 'time', side: true, d: 'Ладонь и предплечье на стене, разворачивайте корпус от стены до лёгкого натяжения в груди. Смените сторону на середине.' },
+  quad: { n: 'Растяжка передней поверхности бедра', eq: 'none', m: 'Растяжка', t: 'time', side: true, d: 'Стоя, держась за стену, возьмите стопу рукой и подтяните пятку к ягодице. Колени рядом. Смените ногу на середине.' },
+  twist: { n: 'Скручивание лёжа', eq: 'mat', m: 'Растяжка', t: 'time', side: true, d: 'Лёжа на спине, согнутые колени опустите вбок, плечи на полу. Смените сторону на середине.' },
 };
 
 // Программы. Каждая тренировка: разминка (warm), основная часть (main), заминка (cool).
 // type 'circuit' — круги на время; 'sets' — подходы на повторения.
 const PROGRAMS = [
   {
-    id: 'fat', name: 'Похудение · старт', e: '🔥', per: 3, weeks: 4, eq: ['none', 'mat'],
+    id: 'fat', name: 'Похудение · старт', e: 'flame', per: 3, weeks: 4, eq: ['none', 'mat'],
     desc: 'Лёгкие круговые тренировки без прыжков: пульс повышается, суставы целы. 3 раза в неделю, около 20 минут.',
     type: 'circuit',
     days: [
@@ -1225,7 +1341,7 @@ const PROGRAMS = [
     reps: 12,
   },
   {
-    id: 'mass', name: 'Сила и масса · старт', e: '💪', per: 3, weeks: 4, eq: ['db', 'band', 'mat'],
+    id: 'mass', name: 'Сила и масса · старт', e: 'dumbbell', per: 3, weeks: 4, eq: ['db', 'band', 'mat'],
     desc: 'Гантели и резинка, подходы на повторения с отдыхом. Тренировки А и Б по очереди, около 30 минут.',
     type: 'sets',
     days: [
@@ -1235,7 +1351,17 @@ const PROGRAMS = [
     load: [{ sets: 2, plus: 0, rest: 60 }, { sets: 2, plus: 2, rest: 60 }, { sets: 3, plus: 0, rest: 75 }, { sets: 3, plus: 2, rest: 75 }],
   },
   {
-    id: 'back', name: 'Здоровая спина', e: '🧘', per: 3, weeks: 4, eq: ['mat', 'band'],
+    id: 'body', name: 'Своим весом · сила', e: 'pushup', per: 3, weeks: 4, eq: ['none', 'mat'],
+    desc: 'Сила и рельеф без гантелей — только вес тела. Подходы на повторения, тренировки А и Б по очереди, около 25 минут.',
+    type: 'sets',
+    days: [
+      [['squat', 12], ['kneepush', 8], ['bridge', 12], ['chairdip', 8], ['superman', 10], ['plank', 20]],
+      [['splitsquat', 8], ['wallpush', 12], ['sumo', 12], ['birddog', 8], ['crunch', 12], ['sideplank', 20]],
+    ],
+    load: [{ sets: 2, plus: 0, rest: 60 }, { sets: 2, plus: 2, rest: 60 }, { sets: 3, plus: 0, rest: 60 }, { sets: 3, plus: 3, rest: 60 }],
+  },
+  {
+    id: 'back', name: 'Здоровая спина', e: 'yoga', per: 3, weeks: 4, eq: ['mat', 'band'],
     desc: 'Укрепление спины и пресса, осанка и мягкая растяжка. Спокойный темп, около 15 минут.',
     type: 'circuit',
     days: [['catcow', 'birddog', 'bridge', 'superman', 'bandpull', 'child', 'twist']],
@@ -1243,7 +1369,7 @@ const PROGRAMS = [
     reps: 10,
   },
   {
-    id: 'morning', name: 'Зарядка 7 минут', e: '☀️', per: 7, weeks: 0, eq: ['none'],
+    id: 'morning', name: 'Зарядка 7 минут', e: 'sun', per: 7, weeks: 0, eq: ['none'],
     desc: 'Каждый день, без инвентаря. Разбудить тело и настроение.',
     type: 'circuit', noWarm: true,
     days: [['march', 'armcircle', 'squat', 'wallpush', 'hiphinge', 'calf', 'sidestep', 'quad', 'chest', 'march']],
@@ -1252,6 +1378,11 @@ const PROGRAMS = [
   },
 ];
 const findProg = (id) => PROGRAMS.find((p) => p.id === id);
+// Значок упражнения по группе мышц
+const EX_IC = { 'Разминка': 'walk', 'Ноги': 'squat', 'Ягодицы': 'squat', 'Икры': 'walk', 'Грудь, руки': 'pushup', 'Грудь': 'pushup', 'Руки': 'dumbbell',
+  'Пресс': 'plank', 'Всё тело': 'run', 'Кардио': 'run', 'Спина': 'back', 'Плечи': 'dumbbell', 'Плечи, осанка': 'stretch',
+  'Задняя поверхность бедра': 'stretch', 'Растяжка': 'yoga', 'Грудь, трицепс': 'pushup' };
+const exIc = (id) => EX_IC[EX[id].m] || 'dumbbell';
 const WARM = ['march', 'armcircle', 'hiphinge'];
 const COOL = ['quad', 'hamstr', 'chest'];
 
@@ -1319,7 +1450,7 @@ function renderSport() {
   const sp = S.sport, p = findProg(sp.prog);
   const lastBp = bpSorted()[0];
   const bpWarn = lastBp && dkey(new Date(lastBp.ts)) === todayKey() && bpLevel(lastBp.sys, lastBp.dia).id === 'vhigh'
-    ? `<div class="card banner warn-card"><div class="b-ico">🩺</div><div style="flex:1"><b>Давление сегодня ${lastBp.sys}/${lastBp.dia}</b>
+    ? `<div class="card banner warn-card"><div class="b-ico">${ico('stethoscope')}</div><div style="flex:1"><b>Давление сегодня ${lastBp.sys}/${lastBp.dia}</b>
        <div class="row-sub">При таком давлении нагрузку лучше отложить. Выберите отдых или спокойную растяжку и посоветуйтесь с врачом.</div></div></div>` : '';
   const weekAgo = Date.now() - 7 * 86400000;
   const wk = S.workouts.filter((w) => w.ts >= weekAgo);
@@ -1329,53 +1460,53 @@ function renderSport() {
     const total = progTotal(p), next = buildWorkout(p, sp.done);
     const uniq = [...new Set(next.steps.filter((s) => s.k === 'ex').map((s) => s.ex))];
     current = `<div class="card">
-        <div class="eyebrow">${p.e} Программа · ${p.weeks ? `тренировка ${Math.min(sp.done + 1, total)} из ${total}` : 'каждый день'}</div>
+        <div class="eyebrow">${ico(p.e, 'sm')} Программа · ${p.weeks ? `тренировка ${Math.min(sp.done + 1, total)} из ${total}` : 'каждый день'}</div>
         <div class="sp-title">${esc(next.title)}</div>
         <div class="row-sub">≈ ${Math.round(next.sec / 60)} мин · ${uniq.length} ${plural(uniq.length, 'упражнение', 'упражнения', 'упражнений')} · +${WORKOUT_POINTS} ★</div>
         ${p.weeks ? `<div class="bar"><i style="width:${Math.round(sp.done / total * 100)}%"></i></div>` : ''}
-        <div class="sp-chips">${uniq.map((ex) => `<span class="chip">${EX[ex].e} ${EX[ex].n}</span>`).join('')}</div>
+        <div class="sp-chips">${uniq.map((ex) => `<span class="chip">${EX[ex].n}</span>`).join('')}</div>
         <button class="btn primary" data-action="sp-start" data-p="${p.id}">Начать тренировку</button>
         <button class="btn plain" data-action="sp-change">Сменить программу</button>
       </div>`;
   }
   const progCard = (x) => `<div class="row" data-action="sp-prog" data-p="${x.id}">
-      <div class="row-emoji">${x.e}</div>
+      <div class="row-emoji">${ico(x.e)}</div>
       <div class="row-main"><div class="row-title"><span class="t">${esc(x.name)}</span></div>
         <div class="row-sub">${x.weeks ? `${x.per} раза в неделю · ${x.weeks} недели` : 'каждый день'} · ${x.eq.map((q) => EQUIP[q].toLowerCase()).join(', ')}</div></div>
       <span class="chev">›</span></div>`;
   const filter = [['all', 'Все'], ['none', 'Без инвентаря'], ['db', 'Гантели'], ['band', 'Резинка'], ['mat', 'Коврик']]
     .map(([v, l]) => `<button class="chip ${ui.exFilter === v ? 'on' : ''}" data-action="sp-filter" data-v="${v}">${l}</button>`).join('');
-  const exList = Object.entries(EX).filter(([, x]) => ui.exFilter === 'all' || x.eq === ui.exFilter);
+  const exList = Object.entries(EX).filter(([, x]) => ui.exFilter === 'all' || x.eq === ui.exFilter || (ui.exFilter === 'none' && x.eq === 'mat'));
   const sr = S.settings.sport;
   return `<header class="lg-header"><div><div class="eyebrow">Тренировки</div><h1>Спорт дома</h1></div></header>
     ${bpWarn}
-    <div class="card tip-card"><div class="eyebrow">💡 Совет дня</div><div>${esc(tipOfDay())}</div></div>
+    <div class="card tip-card"><div class="eyebrow">${ico('bulb', 'sm')} Совет дня</div><div>${esc(tipOfDay())}</div></div>
     ${p && !ui.spPicking ? current : `<div class="section-title">${p ? 'Сменить программу' : 'Выберите программу'}</div>
       <div class="list">${PROGRAMS.map(progCard).join('')}</div>
       ${p ? '<button class="btn plain" data-action="sp-change-cancel">Оставить текущую</button>' : '<div class="hint">Для новичка хорошо начать с «Похудение · старт» или «Зарядка 7 минут». Программу можно сменить в любой момент.</div>'}`}
-    ${!p || p.id !== 'morning' ? `<button class="set-row quick-row" data-action="sp-start" data-p="morning"><span class="ic">☀️</span><span class="lbl">Быстро: зарядка 7 минут</span><span class="chev">›</span></button>` : ''}
+    ${!p || p.id !== 'morning' ? `<button class="set-row quick-row" data-action="sp-start" data-p="morning"><span class="ic">${ico('sun')}</span><span class="lbl">Быстро: зарядка 7 минут</span><span class="chev">›</span></button>` : ''}
 
-    <div class="section-title">📓 Журнал</div>
+    <div class="section-title">Журнал</div>
     <div class="stats3">
       <div class="stat"><b>${wk.length}</b><span>${plural(wk.length, 'тренировка', 'тренировки', 'тренировок')} за 7 дней</span></div>
       <div class="stat"><b>${wkMin}</b><span>минут за 7 дней</span></div>
       <div class="stat"><b>${S.workouts.length}</b><span>всего</span></div>
     </div>
     <div class="list" style="margin-top:10px">${S.workouts.length ? S.workouts.slice().sort((a, b) => b.ts - a.ts).slice(0, 10).map((w) => `
-      <div class="row"><div class="row-emoji">${(findProg(w.prog) || {}).e || '🏋️'}</div>
+      <div class="row"><div class="row-emoji">${ico((findProg(w.prog) || {}).e || 'dumbbell')}</div>
         <div class="row-main"><div class="row-title"><span class="t">${esc(w.title)}</span></div>
           <div class="row-sub">${fmtStamp(w.ts)} · ${Math.max(1, Math.round(w.sec / 60))} мин</div></div></div>`).join('')
       : '<div class="empty">Здесь появятся ваши тренировки</div>'}</div>
 
-    <div class="section-title">⏰ Напоминание</div>
+    <div class="section-title">Напоминание</div>
     <div class="group"><label class="cell">Напомнить о тренировке<input id="sp-rtime" type="time" value="${sr.rTime}"></label></div>
     ${sr.rTime ? `<div class="days" style="margin-top:8px">${DAY_NAMES.map((n, i) => `<button class="day ${sr.rDays.includes(i + 1) ? 'on' : ''}" data-action="sp-rday" data-d="${i + 1}">${n}</button>`).join('')}</div>` : ''}
     <div class="hint">${sr.rTime ? 'Если в этот день тренировка уже сделана — напоминание не придёт. Чтобы выключить, сотрите время.' : 'Выключено. Укажите время и дни, чтобы Качалка напоминала о тренировке.'}</div>
 
-    <div class="section-title">📚 Упражнения</div>
+    <div class="section-title">Упражнения</div>
     <div class="presets" style="margin:0 0 10px">${filter}</div>
     <div class="list">${exList.map(([id, x]) => `<div class="row" data-action="sp-ex" data-id="${id}">
-      <div class="row-emoji">${x.e}</div><div class="row-main"><div class="row-title"><span class="t">${esc(x.n)}</span></div>
+      <div class="row-emoji">${ico(exIc(id))}</div><div class="row-main"><div class="row-title"><span class="t">${esc(x.n)}</span></div>
       <div class="row-sub">${esc(x.m)} · ${EQUIP[x.eq].toLowerCase()}</div></div><span class="chev">›</span></div>`).join('')}</div>
     <div class="hint">Если есть хронические болезни, давление или боли в суставах — согласуйте нагрузку с врачом.</div>`;
 }
@@ -1383,17 +1514,17 @@ function renderSport() {
 function exSheetHtml(id) {
   const x = EX[id];
   return `<div class="sheet-head"><span></span><div class="sheet-title">Упражнение</div><button class="link" data-action="close-sheet">Закрыть</button></div>
-    <div class="emoji-big">${x.e}</div><div class="sheet-title big" style="text-align:center">${esc(x.n)}</div>
+    <div class="emoji-big">${ico(exIc(id))}</div><div class="sheet-title big" style="text-align:center">${esc(x.n)}</div>
     <div class="hint" style="text-align:center">${esc(x.m)} · ${EQUIP[x.eq].toLowerCase()} · ${x.t === 'time' ? 'на время' : 'на повторения'}${x.side ? ' · на обе стороны' : ''}</div>
     <div class="card" style="margin-top:14px;line-height:1.45">${esc(x.d)}</div>`;
 }
 function progSheetHtml(id) {
   const p = findProg(id), w = buildWorkout(p, 0);
   const days = p.days.map((d, i) => `<div class="group-title">${p.days.length > 1 ? 'Тренировка ' + 'АБВГ'[i] : 'Упражнения'}</div>
-    <div class="list">${d.map((x) => { const ex = Array.isArray(x) ? x[0] : x; return `<div class="row" style="min-height:48px"><div class="row-emoji">${EX[ex].e}</div><div class="row-main"><div class="row-title"><span class="t">${EX[ex].n}</span></div></div></div>`; }).join('')}</div>`).join('');
+    <div class="list">${d.map((x) => { const ex = Array.isArray(x) ? x[0] : x; return `<div class="row" style="min-height:48px"><div class="row-emoji">${ico(exIc(ex))}</div><div class="row-main"><div class="row-title"><span class="t">${EX[ex].n}</span></div></div></div>`; }).join('')}</div>`).join('');
   const load = p.weeks ? `<div class="group-title">Как растёт нагрузка</div><div class="card" style="line-height:1.5">${p.load.map((L, i) => `Неделя ${i + 1}: ${p.type === 'circuit' ? `${L.rounds} ${plural(L.rounds, 'круг', 'круга', 'кругов')}, ${L.work} сек работа / ${L.rest} сек отдых` : `${L.sets} подхода${L.plus ? `, +${L.plus} повторения` : ''}, отдых ${L.rest} сек`}`).join('<br>')}</div>` : '';
   return `<div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button><div class="sheet-title">Программа</div><span></span></div>
-    <div class="emoji-big">${p.e}</div><div class="sheet-title big" style="text-align:center">${esc(p.name)}</div>
+    <div class="emoji-big">${ico(p.e)}</div><div class="sheet-title big" style="text-align:center">${esc(p.name)}</div>
     <div class="hint" style="text-align:center">${esc(p.desc)}</div>
     <div class="hint" style="text-align:center">Первая тренировка ≈ ${Math.round(w.sec / 60)} мин · нужно: ${p.eq.map((q) => EQUIP[q].toLowerCase()).join(', ')}</div>
     ${days}${load}
@@ -1428,16 +1559,16 @@ function wkRender() {
       <div class="wk-bar"><i style="width:${Math.round(exDone / exCount * 100)}%"></i></div>`;
   let body;
   if (st.k === 'rest') {
-    body = `<div class="timer-emoji">😌</div><div class="timer-name">${esc(st.label || 'Отдых')}</div>
+    body = `<div class="timer-emoji">${ico('wind')}</div><div class="timer-name">${esc(st.label || 'Отдых')}</div>
       <div class="timer-ring">${ring(1, 240, 14, 'big rest')}<div class="timer-time" id="wk-time"></div></div>
-      ${next ? `<div class="wk-next">Дальше: ${EX[next.ex].e} ${EX[next.ex].n}${next.mode === 'reps' ? ` — ${next.v}${EX[next.ex].side ? ' на каждую сторону' : ''}` : ''}</div>` : ''}
+      ${next ? `<div class="wk-next">Дальше: ${EX[next.ex].n}${next.mode === 'reps' ? ` — ${next.v}${EX[next.ex].side ? ' на каждую сторону' : ''}` : ''}</div>` : ''}
       <div class="timer-btns"><button class="round-lg gray" data-action="wk-plus">+15 сек</button>
         <button class="round-lg accent" data-action="wk-next">Пропуск</button></div>`;
   } else {
     const x = EX[st.ex];
     const center = st.mode === 'time' ? `<div class="timer-ring">${ring(1, 240, 14, 'big')}<div class="timer-time" id="wk-time"></div></div>`
       : `<div class="wk-reps"><b>${st.v}</b><span>${plural(st.v, 'повторение', 'повторения', 'повторений')}${x.side ? '<br>на каждую сторону' : ''}</span></div>`;
-    body = `<div class="timer-emoji">${x.e}</div><div class="timer-name">${esc(x.n)}</div>
+    body = `<div class="timer-emoji">${ico(exIc(st.ex))}</div><div class="timer-name">${esc(x.n)}</div>
       ${st.label ? `<div class="wk-label">${esc(st.label)}</div>` : ''}
       ${center}
       <div class="wk-desc">${esc(x.d)}</div>
@@ -1492,7 +1623,7 @@ function wkFinish() {
   S.workouts.push(rec);
   const day = todayKey();
   const paid = S.ledger.filter((l) => l.kind === 'workout' && l.date === day).length;
-  if (paid < 2) addLedger({ kind: 'workout', ref: 'wk|' + rec.id, date: day, amount: WORKOUT_POINTS, note: `${p.e} ${W.title}` });
+  if (paid < 2) addLedger({ kind: 'workout', ref: 'wk|' + rec.id, date: day, amount: WORKOUT_POINTS, note: W.title });
   let bonusText = '';
   if (W.isProg && p.weeks) {
     S.sport.done++;
@@ -1505,7 +1636,7 @@ function wkFinish() {
   }
   wkCloseUi();
   commit(lv);
-  celebrate(bonusText ? '🏆' : '💪', bonusText ? 'Программа пройдена!' : 'Тренировка сделана!',
+  celebrate(bonusText ? 'trophy' : 'dumbbell', bonusText ? 'Программа пройдена!' : 'Тренировка сделана!',
     `${Math.max(1, Math.round(sec / 60))} мин. ${paid < 2 ? `+${WORKOUT_POINTS} ★.` : ''}${bonusText}`);
 }
 
@@ -1549,7 +1680,7 @@ function closeSheet() {
 }
 function confirmSheet({ emoji = '', title, text = '', ok = 'OK', danger = false }, onOk) {
   ui.confirmCb = onOk;
-  openSheet(`<div class="alert">${emoji ? `<div class="alert-emoji">${emoji}</div>` : ''}<div class="alert-title">${title}</div>
+  openSheet(`<div class="alert">${emoji ? `<div class="alert-emoji">${glyph(emoji)}</div>` : ''}<div class="alert-title">${title}</div>
     ${text ? `<div class="alert-text">${text}</div>` : ''}
     <button class="btn ${danger ? 'danger' : 'primary'}" data-action="confirm-ok">${ok}</button>
     <button class="btn plain" data-action="close-sheet">Отмена</button></div>`);
@@ -1560,7 +1691,7 @@ function habitMenuHtml(h) {
   const k = ui.day, e = entry(k, h.id) || {}, done = !!e.done, skip = !!e.skip;
   const item = (a, label, cls = '') => `<button class="menu-item ${cls}" data-action="${a}" data-id="${h.id}">${label}</button>`;
   return `
-    <div class="menu-head"><div class="menu-emoji">${esc(h.emoji)}</div><div class="menu-title">${esc(h.name)}</div>
+    <div class="menu-head"><div class="menu-emoji">${glyph(h.emoji)}</div><div class="menu-title">${esc(h.name)}</div>
       <div class="menu-sub">${fmtDayFull(k)} · +${h.points} ★</div>
       <div class="menu-stats"><div><b>${streak(h, k)}</b><span>серия</span></div><div><b>${bestStreak(h)}</b><span>рекорд</span></div><div><b>${rate(h)}%</b><span>за 4 недели</span></div></div>
     </div>
@@ -1589,7 +1720,7 @@ function skipHtml(h) {
 function openHabitEditor(id) {
   const h = id ? findHabit(id) : null;
   ui.edit = h ? JSON.parse(JSON.stringify(h)) : {
-    id: null, name: '', emoji: '⭐️', type: 'check', target: 1, unit: '', days: [1, 2, 3, 4, 5, 6, 7],
+    id: null, name: '', emoji: 'star', type: 'check', target: 1, unit: '', days: [1, 2, 3, 4, 5, 6, 7],
     part: 'any', points: 5, remind: '',
   };
   openSheet(habitEditorHtml());
@@ -1603,11 +1734,11 @@ function habitEditorHtml() {
     <div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button>
       <div class="sheet-title">${h.id ? 'Изменить дело' : 'Новое дело'}</div>
       <button class="link strong" data-action="save-habit">Готово</button></div>
-    <div class="emoji-big">${esc(h.emoji)}</div>
+    <div class="emoji-big">${glyph(h.emoji)}</div>
     <div class="group"><input id="f-name" class="field" placeholder="Например: Выпить таблетки" value="${esc(h.name)}" maxlength="40"></div>
 
     <div class="group-title">Значок</div>
-    <div class="emoji-grid">${EMOJIS.map((e) => `<button class="em ${e === h.emoji ? 'sel' : ''}" data-action="pick-emoji" data-e="${e}">${e}</button>`).join('')}</div>
+    <div class="emoji-grid">${EMOJIS.map((e) => `<button class="em ${e === h.emoji ? 'sel' : ''}" data-action="pick-emoji" data-e="${e}">${glyph(e)}</button>`).join('')}</div>
 
     <div class="group-title">Как отмечать</div>
     ${seg('type', [['check', 'Галочка'], ['count', 'Счётчик'], ['timer', 'Таймер']], h.type)}
@@ -1667,7 +1798,7 @@ function saveHabit() {
 /* ----- Редактор награды ----- */
 function openRewardEditor(id) {
   const r = id ? S.rewards.find((x) => x.id === id) : null;
-  ui.redit = r ? { ...r } : { id: null, name: '', emoji: '🎁', price: 500 };
+  ui.redit = r ? { ...r } : { id: null, name: '', emoji: 'gift', price: 500 };
   openSheet(rewardEditorHtml());
 }
 function rewardEditorHtml() {
@@ -1676,10 +1807,10 @@ function rewardEditorHtml() {
     <div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button>
       <div class="sheet-title">${r.id ? 'Награда' : 'Новая награда'}</div>
       <button class="link strong" data-action="reward-save">Готово</button></div>
-    <div class="emoji-big">${esc(r.emoji)}</div>
+    <div class="emoji-big">${glyph(r.emoji)}</div>
     <div class="group"><input id="r-name" class="field" placeholder="Например: Новые наушники" value="${esc(r.name)}" maxlength="40"></div>
     <div class="group-title">Значок</div>
-    <div class="emoji-grid">${REWARD_EMOJIS.map((e) => `<button class="em ${e === r.emoji ? 'sel' : ''}" data-action="pick-remoji" data-e="${e}">${e}</button>`).join('')}</div>
+    <div class="emoji-grid">${REWARD_EMOJIS.map((e) => `<button class="em ${e === r.emoji ? 'sel' : ''}" data-action="pick-remoji" data-e="${e}">${glyph(e)}</button>`).join('')}</div>
     <div class="group-title">Цена</div>
     <div class="group"><label class="cell">Сколько очков<input id="r-price" type="number" inputmode="numeric" min="1" max="1000000" value="${r.price}"></label></div>
     <div class="hint">Подсказка: обычный день со всеми делами — это примерно ${fmtNum(activeHabits().reduce((s, h) => s + h.points, 0))} ★.</div>
@@ -1701,7 +1832,7 @@ function openTimer(h) {
   const o = $('#timer');
   o.innerHTML = `<div class="timer-box">
       <div class="timer-top"><button class="link" data-action="timer-close">Закрыть</button></div>
-      <div class="timer-emoji">${esc(h.emoji)}</div><div class="timer-name">${esc(h.name)}</div>
+      <div class="timer-emoji">${glyph(h.emoji)}</div><div class="timer-name">${esc(h.name)}</div>
       <div class="timer-ring">${ring(1, 270, 16, 'big')}<div class="timer-time" id="t-time"></div></div>
       <div class="timer-btns"><button class="round-lg gray" data-action="timer-reset">Сброс</button>
         <button class="round-lg accent" id="t-main" data-action="timer-toggle">Старт</button></div>
@@ -1778,14 +1909,14 @@ function beep() {
 let toastTimer;
 function toast(text) {
   const t = $('#toast');
-  t.textContent = text;
+  t.textContent = noEmoji(text);
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
 }
 function celebrate(emoji, title, text) {
   const c = $('#celebrate');
-  c.innerHTML = `<div class="cel-box"><div class="cel-emoji">${emoji}</div><div class="cel-title">${esc(title)}</div>
+  c.innerHTML = `<div class="cel-box"><div class="cel-emoji">${glyph(emoji)}</div><div class="cel-title">${esc(noEmoji(title))}</div>
     <div class="cel-text">${esc(text)}</div><button class="btn primary" data-action="celebrate-close">Отлично</button></div>`;
   c.classList.add('show');
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -1838,7 +1969,7 @@ function importData(file) {
     let data;
     try { data = JSON.parse(reader.result); } catch (e) { toast('Это не файл копии Качалки'); return; }
     if (!data || !Array.isArray(data.habits) || !data.log) { toast('Это не файл копии Качалки'); return; }
-    confirmSheet({ emoji: '📥', title: 'Загрузить копию?', text: 'Текущие данные в приложении заменятся данными из файла.', ok: 'Загрузить' }, () => {
+    confirmSheet({ emoji: 'download', title: 'Загрузить копию?', text: 'Текущие данные в приложении заменятся данными из файла.', ok: 'Загрузить' }, () => {
       S = normalize(data); save(); ui.day = todayKey(); render(); toast('Копия загружена');
     });
   };
@@ -1914,7 +2045,7 @@ document.addEventListener('click', (ev) => {
     case 'delete-habit': {
       const hid = ui.edit && ui.edit.id; if (!hid) break;
       const name = ui.edit.name;
-      confirmSheet({ emoji: '🗑️', title: `Удалить «${esc(name)}»?`, text: 'Дело пропадёт из списка. Заработанные очки и история останутся.', ok: 'Удалить', danger: true }, () => {
+      confirmSheet({ emoji: 'trash', title: `Удалить «${esc(name)}»?`, text: 'Дело пропадёт из списка. Заработанные очки и история останутся.', ok: 'Удалить', danger: true }, () => {
         findHabit(hid).archived = true; ui.edit = null; commit(); toast('Дело удалено');
       });
       break;
@@ -1934,7 +2065,7 @@ document.addEventListener('click', (ev) => {
     }
     case 'reward-delete': {
       const r = ui.redit; if (!r || !r.id) break;
-      confirmSheet({ emoji: '🗑️', title: `Удалить «${esc(r.name)}»?`, text: 'Награда пропадёт из магазина. Очки останутся на счету.', ok: 'Удалить', danger: true }, () => {
+      confirmSheet({ emoji: 'trash', title: `Удалить «${esc(r.name)}»?`, text: 'Награда пропадёт из магазина. Очки останутся на счету.', ok: 'Удалить', danger: true }, () => {
         S.rewards = S.rewards.filter((x) => x.id !== r.id); ui.redit = null; commit();
       });
       break;
@@ -1943,7 +2074,7 @@ document.addEventListener('click', (ev) => {
       const r = S.rewards.find((x) => x.id === id); if (!r) break;
       if (balance() < r.price) { toast('Пока не хватает очков'); break; }
       confirmSheet({ emoji: r.emoji, title: `Получить «${esc(r.name)}»?`, text: `С вашего счёта спишется ★ ${fmtNum(r.price)}. Останется ★ ${fmtNum(balance() - r.price)}.`, ok: `Получить за ★ ${fmtNum(r.price)}` }, () => {
-        addLedger({ kind: 'spend', ref: 'spend|' + uid(), date: todayKey(), amount: -r.price, note: r.emoji + ' ' + r.name });
+        addLedger({ kind: 'spend', ref: 'spend|' + uid(), date: todayKey(), amount: -r.price, note: r.name });
         commit();
         celebrate(r.emoji, `«${r.name}» — ваше!`, 'Вы это честно заработали. Наслаждайтесь!');
       });
@@ -1964,7 +2095,7 @@ document.addEventListener('click', (ev) => {
       const pid = el.dataset.p;
       if (S.sport.prog !== pid) { S.sport.prog = pid; S.sport.done = 0; S.sport.started = todayKey(); }
       ui.spPicking = false; closeSheet(); save(); render(); window.scrollTo(0, 0);
-      toast(`${findProg(pid).e} Программа выбрана`); break;
+      toast('Программа выбрана'); break;
     }
     case 'sp-filter': ui.exFilter = el.dataset.v; render(); break;
     case 'sp-ex': openSheet(exSheetHtml(id)); break;
@@ -1979,7 +2110,7 @@ document.addEventListener('click', (ev) => {
     case 'wk-plus': if (ui.wk) { ui.wk.total += 15000; if (ui.wk.running) ui.wk.endAt += 15000; else ui.wk.left += 15000; wkTick(); } break;
     case 'wk-close': {
       if (ui.wk) ui.wk.running && wkPause();
-      confirmSheet({ emoji: '🏁', title: 'Закончить тренировку?', text: 'Незаконченная тренировка не попадёт в журнал. Можно продолжить с того же места.', ok: 'Закончить', danger: true }, wkCloseUi);
+      confirmSheet({ emoji: 'flag', title: 'Закончить тренировку?', text: 'Незаконченная тренировка не попадёт в журнал. Можно продолжить с того же места.', ok: 'Закончить', danger: true }, wkCloseUi);
       break;
     }
     case 'w-new': openWeightEditor(null); break;
@@ -1987,7 +2118,7 @@ document.addEventListener('click', (ev) => {
     case 'w-save': saveWeight(lv); break;
     case 'w-delete': {
       const wid = ui.wEdit && ui.wEdit.id; if (!wid) break;
-      confirmSheet({ emoji: '🗑️', title: 'Удалить запись веса?', text: 'Запись пропадёт, очки за неё спишутся.', ok: 'Удалить', danger: true }, () => {
+      confirmSheet({ emoji: 'trash', title: 'Удалить запись веса?', text: 'Запись пропадёт, очки за неё спишутся.', ok: 'Удалить', danger: true }, () => {
         S.weight = S.weight.filter((x) => x.id !== wid); removeLedger('w|' + wid); ui.wEdit = null; commit(); toast('Запись удалена');
       });
       break;
@@ -2007,7 +2138,7 @@ document.addEventListener('click', (ev) => {
     case 'g-delete': {
       const gid = ui.gEdit && ui.gEdit.id; if (!gid) break;
       const g = findGoal(gid);
-      confirmSheet({ emoji: '🗑️', title: `Удалить «${esc(g.name)}»?`, text: 'Цель и её шаги пропадут. Заработанные очки останутся.', ok: 'Удалить', danger: true }, () => {
+      confirmSheet({ emoji: 'trash', title: `Удалить «${esc(g.name)}»?`, text: 'Цель и её шаги пропадут. Заработанные очки останутся.', ok: 'Удалить', danger: true }, () => {
         S.goals = S.goals.filter((x) => x.id !== gid); ui.gEdit = null; ui.gOpen = null; commit(); toast('Цель удалена');
       });
       break;
@@ -2031,7 +2162,7 @@ document.addEventListener('click', (ev) => {
     case 'bp-save': saveBp(lv); break;
     case 'bp-delete': {
       const bid = ui.bpEdit && ui.bpEdit.id; if (!bid) break;
-      confirmSheet({ emoji: '🗑️', title: 'Удалить измерение?', text: 'Запись пропадёт из дневника, очки за неё спишутся.', ok: 'Удалить', danger: true }, () => {
+      confirmSheet({ emoji: 'trash', title: 'Удалить измерение?', text: 'Запись пропадёт из дневника, очки за неё спишутся.', ok: 'Удалить', danger: true }, () => {
         S.bp = S.bp.filter((x) => x.id !== bid); removeLedger('bp|' + bid); ui.bpEdit = null; commit(); toast('Измерение удалено');
       });
       break;
@@ -2046,7 +2177,7 @@ document.addEventListener('click', (ev) => {
     case 'bp-csv': bpCsv(); break;
     case 'push-on': pushEnable(); break;
     case 'push-off':
-      confirmSheet({ emoji: '🔕', title: 'Выключить уведомления?', text: 'Напоминания и вечерняя сводка перестанут приходить. Включить снова можно в любой момент.', ok: 'Выключить', danger: true }, pushDisable);
+      confirmSheet({ emoji: 'bellslash', title: 'Выключить уведомления?', text: 'Напоминания и вечерняя сводка перестанут приходить. Включить снова можно в любой момент.', ok: 'Выключить', danger: true }, pushDisable);
       break;
     case 'push-test': pushTest(); break;
     case 'push-quiet': S.settings.push.quiet.on = !S.settings.push.quiet.on; save(); render(); break;
