@@ -708,7 +708,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 16</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 17</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
