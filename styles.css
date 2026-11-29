@@ -625,32 +625,35 @@ html,body{touch-action:manipulation}
   --green:#3DDC97; --red:#FF5A5F; --gold:#FFC83D; --ring3:#A89BFF;
   --tabbar:rgba(20,28,64,.72); --glass-b:rgba(255,255,255,.09);
   --radius:20px;
-}
-:root[data-theme="night"] html,html[data-theme="night"]{background:#0B1230}
-html[data-theme="night"] body{background:transparent}
-html[data-theme="night"] body::before{
-  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
-  background:
+  --sheet:#121B45; --pill:rgba(24,33,74,.97); --glass1:rgba(255,255,255,.07); --glass2:rgba(255,255,255,.11);
+  --hue2:#7F77DD; --hue2-text:#C9C3FF; --sel-bg:#EEF2FF; --sel-text:#0B1230; --sel-text2:#4A5580; --on-accent:#06202A;
+  --bg-grad:
     radial-gradient(120% 60% at 100% 0%,rgba(83,74,183,.55),transparent 60%),
     radial-gradient(90% 55% at 0% 45%,rgba(29,158,160,.38),transparent 65%),
     radial-gradient(100% 60% at 80% 100%,rgba(60,52,137,.5),transparent 60%),
     linear-gradient(180deg,#0B1230,#101A44 50%,#0B1230);
+}
+html[data-theme="night"]{background:var(--bg)}
+html[data-theme="night"] body{background:transparent}
+html[data-theme="night"] body::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:var(--bg-grad);
 }
 /* стекло: полупрозрачные карточки с тонкой светлой рамкой */
 html[data-theme="night"] :is(.card,.list,.group,.s-tile,.h-card,.t-tile,.sp-stats,.z-tile,.p-tile,.hero,.row-card,.set-row.shop-row,.pill,.now-card,.done-toggle,.add-row){
   border:1px solid var(--glass-b);
 }
 html[data-theme="night"] .list,html[data-theme="night"] .group{border-radius:20px;overflow:hidden}
-html[data-theme="night"] .sheet{background:#121B45;border-top:1px solid var(--glass-b)}
-html[data-theme="night"] .sheet-head{background:#121B45}
-html[data-theme="night"] .sheet :is(.list,.group,.card){background:rgba(255,255,255,.06)}
-html[data-theme="night"] .seg{background:rgba(255,255,255,.08)}
-html[data-theme="night"] .btn.primary{color:#06202A;font-weight:700}
-html[data-theme="night"] .icon-btn{color:#06202A}
+html[data-theme="night"] .sheet{background:var(--sheet);border-top:1px solid var(--glass-b)}
+html[data-theme="night"] .sheet-head{background:var(--sheet)}
+html[data-theme="night"] .sheet :is(.list,.group,.card){background:var(--glass1)}
+html[data-theme="night"] .seg{background:var(--glass1)}
+html[data-theme="night"] .btn.primary{color:var(--on-accent);font-weight:700}
+html[data-theme="night"] .icon-btn{color:var(--on-accent)}
 
 /* приветствие сверху */
 .hello{display:flex;align-items:center;gap:10px;margin:6px 0 2px}
-.hello .avatar{width:40px;height:40px;border-radius:20px;background:var(--accent);color:#06202A;font-size:17px}
+.hello .avatar{width:40px;height:40px;border-radius:20px;background:var(--accent);color:var(--on-accent);font-size:17px}
 .hello-t{flex:1;min-width:0;font-size:15px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html[data-theme="night"] .lg-header .eyebrow{text-transform:none;font-size:15px;font-weight:500;letter-spacing:0}
 
@@ -662,17 +665,17 @@ html[data-theme="night"] .lg-header .eyebrow{text-transform:none;font-size:15px;
 .wd .wd-name{font-size:11px;font-weight:500}
 .wd-bar{width:60%;height:3px;border-radius:2px;background:var(--fill);margin-top:4px;overflow:hidden}
 .wd-bar i{display:block;height:100%;background:var(--accent);border-radius:2px}
-.wd.sel{background:#EEF2FF;color:#0B1230}
-.wd.sel .wd-name{color:#4A5580}
-.wd.sel .wd-bar{background:rgba(11,18,48,.15)}
+.wd.sel{background:var(--sel-bg);color:var(--sel-text)}
+.wd.sel .wd-name{color:var(--sel-text2)}
+.wd.sel .wd-bar{background:color-mix(in srgb,var(--sel-text) 15%,transparent)}
 .wd.today:not(.sel) .wd-num{color:var(--accent)}
 
 /* плитки 2×2 */
 .t-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.t-tile{border-radius:22px;padding:12px 14px 13px;text-align:left;display:flex;flex-direction:column;gap:3px;min-height:118px;background:rgba(63,193,201,.13)}
-.t-tile.c2{background:rgba(127,119,221,.17)}
+.t-tile{border-radius:22px;padding:12px 14px 13px;text-align:left;display:flex;flex-direction:column;gap:3px;min-height:118px;background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.t-tile.c2{background:color-mix(in srgb,var(--hue2) 18%,transparent)}
 .t-top{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600}
-.t-ic{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.12);color:var(--text);flex:none}
+.t-ic{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:var(--glass2);color:var(--text);flex:none}
 .t-ic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .t-ic.red{background:rgba(255,90,95,.25)}.t-ic.blue{background:rgba(10,132,255,.28)}
 .t-val{font-size:26px;font-weight:700;margin-top:auto;font-variant-numeric:tabular-nums;line-height:1.15}
@@ -683,7 +686,7 @@ html[data-theme="night"] .lg-header .eyebrow{text-transform:none;font-size:15px;
 html[data-theme="night"] .list{background:transparent;border:0;overflow:visible;display:flex;flex-direction:column;gap:8px}
 html[data-theme="night"] .list>.row{background:var(--card);border:1px solid var(--glass-b);border-radius:22px}
 html[data-theme="night"] .list>*+*::before{display:none}
-html[data-theme="night"] .row-emoji{border-radius:50%;background:rgba(255,255,255,.1)}
+html[data-theme="night"] .row-emoji{border-radius:50%;background:var(--glass2)}
 .sec-count{background:var(--fill)}
 
 /* нижнее меню: плавающая капсула и круглая «+» */
@@ -694,31 +697,31 @@ html[data-theme="night"] .row-emoji{border-radius:50%;background:rgba(255,255,25
 .tab{width:52px;height:52px;max-width:none;flex:none;border-radius:26px;display:grid;place-items:center;color:var(--text2)}
 .tab svg{width:24px;height:24px}
 .tab .tab-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-.tab.active{background:var(--accent);color:#06202A}
-.tab-add{width:64px;height:64px;border-radius:32px;background:var(--accent);color:#06202A;display:grid;place-items:center;
-  box-shadow:0 6px 20px rgba(63,193,201,.35);border:1px solid rgba(255,255,255,.25)}
+.tab.active{background:var(--accent);color:var(--on-accent)}
+.tab-add{width:64px;height:64px;border-radius:32px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;
+  box-shadow:0 6px 20px color-mix(in srgb,var(--accent) 35%,transparent);border:1px solid rgba(255,255,255,.25)}
 .tab-add svg{width:26px;height:26px}
 #view{padding-bottom:calc(110px + var(--safe-b))}
 
 /* окно «Добавить» */
 .qa-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 6px}
-.qa{background:rgba(255,255,255,.07);border:1px solid var(--glass-b);border-radius:20px;padding:16px 12px;display:flex;flex-direction:column;align-items:flex-start;gap:10px;font-weight:600;font-size:16px;text-align:left}
+.qa{background:var(--glass1);border:1px solid var(--glass-b);border-radius:20px;padding:16px 12px;display:flex;flex-direction:column;align-items:flex-start;gap:10px;font-weight:600;font-size:16px;text-align:left}
 
 /* ---------- версия 17: меню не смешивается со списком ---------- */
 /* плавное затемнение под меню: список «уходит в темноту» перед капсулой */
 html[data-theme="night"] body::after{
   content:"";position:fixed;left:0;right:0;bottom:0;z-index:9;pointer-events:none;
   height:calc(130px + var(--safe-b));
-  background:linear-gradient(to bottom,rgba(11,18,48,0) 0%,rgba(11,18,48,.82) 45%,#0B1230 78%);
+  background:linear-gradient(to bottom,transparent 0%,color-mix(in srgb,var(--bg) 82%,transparent) 45%,var(--bg) 78%);
 }
 /* капсула почти непрозрачная — сквозь неё ничего не читается */
-html[data-theme="night"] .tab-pill{background:rgba(24,33,74,.97);box-shadow:0 8px 24px rgba(0,0,0,.45)}
-.tab-add{box-shadow:0 8px 24px rgba(0,0,0,.45),0 0 18px rgba(63,193,201,.3)}
+html[data-theme="night"] .tab-pill{background:var(--pill);box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.tab-add{box-shadow:0 8px 24px rgba(0,0,0,.45),0 0 18px color-mix(in srgb,var(--accent) 30%,transparent)}
 /* запас внизу, чтобы последнее дело можно было докрутить выше меню */
 #view{padding-bottom:calc(150px + var(--safe-b))}
 
 /* ---------- версия 18: «Интересный факт» ---------- */
-.fact-card{display:block;margin-top:12px;padding:14px 16px 12px;border-radius:22px;background:rgba(127,119,221,.16);border:1px solid var(--glass-b,transparent);color:var(--text);text-decoration:none}
+.fact-card{display:block;margin-top:12px;padding:14px 16px 12px;border-radius:22px;background:color-mix(in srgb,var(--hue2) 17%,transparent);border:1px solid var(--glass-b,transparent);color:var(--text);text-decoration:none}
 .fact-top{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.03em}
 .fact-top .t-ic{width:26px;height:26px;border-radius:9px;color:#FFC83D}
 .fact-top .t-ic svg{width:16px;height:16px}
@@ -731,23 +734,23 @@ html[data-theme="night"] .tab-pill{background:rgba(24,33,74,.97);box-shadow:0 8p
 .tab-add{width:60px;height:60px;border-radius:30px}
 .gl-list{display:flex;flex-direction:column;gap:10px}
 .gl-card{background:var(--card);border:1px solid var(--glass-b,transparent);border-radius:22px;padding:13px 15px;cursor:pointer}
-.gl-card.main{background:rgba(63,193,201,.16);margin-top:4px;padding:15px 16px}
+.gl-card.main{background:color-mix(in srgb,var(--accent) 16%,transparent);margin-top:4px;padding:15px 16px}
 .gl-card.main .gl-name{font-size:19px}
 .gl-card.done{opacity:.7}
 .gl-eyebrow{font-size:13px;font-weight:600;color:var(--accent);margin-bottom:6px}
 .gl-top{display:flex;align-items:center;gap:10px}
 .gl-top .t-ic{width:32px;height:32px}
 .gl-name{flex:1;min-width:0;font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
-.gl-tag{font-size:12px;padding:3px 8px;border-radius:9px;background:rgba(127,119,221,.25);color:#C9C3FF;flex:none}
+.gl-tag{font-size:12px;padding:3px 8px;border-radius:9px;background:color-mix(in srgb,var(--hue2) 25%,transparent);color:var(--hue2-text);flex:none}
 .gl-sub{font-size:13px;color:var(--text2);margin-top:6px}
 .gl-card .bar{height:7px;margin-top:10px}
-.g-plus{flex:none;height:32px;min-width:44px;padding:0 10px;border-radius:16px;background:var(--accent);color:#06202A;font-weight:700;font-size:15px}
+.g-plus{flex:none;height:32px;min-width:44px;padding:0 10px;border-radius:16px;background:var(--accent);color:var(--on-accent);font-weight:700;font-size:15px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:16px;background:var(--card);border:1px solid var(--glass-b,transparent);font-size:14px;font-weight:500}
 .chip svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--accent)}
 .g-count{display:flex;align-items:center;justify-content:center;gap:18px;margin:16px 0 4px}
 .g-btn{width:56px;height:56px;border-radius:28px;background:var(--fill);font-size:20px;font-weight:700}
-.g-btn.on{background:var(--accent);color:#06202A}
+.g-btn.on{background:var(--accent);color:var(--on-accent)}
 .g-big{display:flex;flex-direction:column;align-items:center;font-size:40px;font-weight:700;line-height:1.1;min-width:110px;font-variant-numeric:tabular-nums}
 .g-big span{font-size:14px;font-weight:500;color:var(--text2)}
 .g-mainrow{margin-top:14px;background:var(--card);border-radius:16px}
@@ -777,7 +780,7 @@ html[data-theme="night"] .tab-pill{background:rgba(24,33,74,.97);box-shadow:0 8p
 html[data-theme="night"] .list>.sw>.row{background:var(--card);border:1px solid var(--glass-b);border-radius:22px}
 .gal-open{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin-top:18px;padding:14px 15px;border-radius:22px;background:var(--card);border:1px solid var(--glass-b,transparent)}
 .gal{display:flex;flex-direction:column;gap:8px}
-.gal-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.06);border:1px solid var(--glass-b,transparent)}
+.gal-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-radius:18px;background:var(--glass1);border:1px solid var(--glass-b,transparent)}
 .gal-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .gal-t b{font-size:16px;font-weight:600}
 .gal-t span{font-size:13px;color:var(--text2)}
@@ -785,11 +788,72 @@ html[data-theme="night"] .list>.sw>.row{background:var(--card);border:1px solid 
 .gal-open .t-ic,.gal-item .t-ic{width:34px;height:34px;color:var(--accent)}
 .gb-emo{display:grid;place-items:center;margin-left:auto;margin-right:auto}
 .gb-steps{display:flex;flex-direction:column;gap:6px}
-.gb-step{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 10px;border-radius:14px;background:rgba(255,255,255,.06)}
+.gb-step{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 10px;border-radius:14px;background:var(--glass1)}
 .gb-step.off input{color:var(--text3);text-decoration:line-through}
 .gb-step input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font-size:16px;outline:none;padding:8px 0}
 .gb-step .check{width:26px;height:26px;flex:none}
 .gb-step .x{color:var(--text3);font-size:15px;width:28px;height:28px;flex:none}
 .gb-num{width:24px;height:24px;border-radius:12px;background:var(--fill);display:grid;place-items:center;font-size:13px;color:var(--text2);flex:none}
 .gb-add{display:block;margin:10px 4px 0;font-size:16px}
-.chip.on{background:var(--accent);color:#06202A;border-color:transparent}
+.chip.on{background:var(--accent);color:var(--on-accent);border-color:transparent}
+
+/* =========================================================
+   версия 23: цветовые темы. Раскладка общая, меняются только цвета.
+   ========================================================= */
+html[data-theme="night"][data-skin="sunset"]{
+  --bg:#22101F; --sheet:#33182F; --pill:rgba(58,26,52,.97); --tabbar:rgba(58,26,52,.72);
+  --text:#FFF1EE; --text2:rgba(255,225,220,.64); --text3:rgba(255,225,220,.32);
+  --hue2:#FF6B8B; --hue2-text:#FFC2CF; --sel-bg:#FFF1EE; --sel-text:#22101F; --sel-text2:#7A4A5A;
+  --bg-grad:radial-gradient(120% 60% at 100% 0%,rgba(255,107,139,.42),transparent 60%),
+    radial-gradient(90% 55% at 0% 45%,rgba(255,138,91,.28),transparent 65%),
+    radial-gradient(100% 60% at 80% 100%,rgba(120,40,90,.55),transparent 60%),
+    linear-gradient(180deg,#22101F,#2E1430 50%,#22101F);
+}
+html[data-theme="night"][data-skin="forest"]{
+  --bg:#0A1F19; --sheet:#12302A; --pill:rgba(18,52,42,.97); --tabbar:rgba(18,52,42,.72);
+  --text:#ECF8F1; --text2:rgba(214,240,226,.62); --text3:rgba(214,240,226,.32);
+  --hue2:#3FBF9A; --hue2-text:#B6F0DA; --sel-bg:#ECF8F1; --sel-text:#0A1F19; --sel-text2:#41665A;
+  --bg-grad:radial-gradient(120% 60% at 100% 0%,rgba(63,191,154,.36),transparent 60%),
+    radial-gradient(90% 55% at 0% 45%,rgba(126,224,138,.2),transparent 65%),
+    radial-gradient(100% 60% at 80% 100%,rgba(20,80,60,.6),transparent 60%),
+    linear-gradient(180deg,#0A1F19,#0F2B23 50%,#0A1F19);
+}
+html[data-theme="night"][data-skin="ocean"]{
+  --bg:#051C2E; --sheet:#0B2D47; --pill:rgba(10,46,74,.97); --tabbar:rgba(10,46,74,.72);
+  --text:#E8F6FF; --text2:rgba(210,235,255,.64); --text3:rgba(210,235,255,.32);
+  --hue2:#4C8DFF; --hue2-text:#C2D8FF; --sel-bg:#E8F6FF; --sel-text:#051C2E; --sel-text2:#3D5E78;
+  --bg-grad:radial-gradient(120% 60% at 100% 0%,rgba(76,195,255,.34),transparent 60%),
+    radial-gradient(90% 55% at 0% 45%,rgba(76,141,255,.28),transparent 65%),
+    radial-gradient(100% 60% at 80% 100%,rgba(10,60,110,.6),transparent 60%),
+    linear-gradient(180deg,#051C2E,#08263E 50%,#051C2E);
+}
+html[data-theme="night"][data-skin="graphite"]{
+  --bg:#0E0E10; --sheet:#1C1C1F; --pill:rgba(32,32,36,.97); --tabbar:rgba(32,32,36,.72);
+  --text:#F2F2F7; --text2:rgba(235,235,245,.6); --text3:rgba(235,235,245,.3);
+  --hue2:#8E8E93; --hue2-text:#E5E5EA; --sel-bg:#F2F2F7; --sel-text:#0E0E10; --sel-text2:#555558;
+  --bg-grad:radial-gradient(110% 55% at 100% 0%,rgba(255,159,10,.10),transparent 60%),
+    radial-gradient(90% 55% at 0% 50%,rgba(255,255,255,.04),transparent 65%),
+    linear-gradient(180deg,#0E0E10,#161618 50%,#0E0E10);
+}
+html[data-theme="night"][data-skin="light"]{
+  color-scheme:light;
+  --bg:#EEF0FA; --sheet:#F7F8FD; --pill:rgba(255,255,255,.96); --tabbar:rgba(255,255,255,.8);
+  --card:rgba(255,255,255,.78); --card2:rgba(255,255,255,.92);
+  --text:#141A33; --text2:rgba(20,26,51,.6); --text3:rgba(20,26,51,.32);
+  --sep:rgba(20,26,51,.1); --fill:rgba(20,26,51,.06); --segon:#FFFFFF;
+  --glass-b:rgba(20,26,51,.07); --glass1:rgba(20,26,51,.04); --glass2:rgba(20,26,51,.06);
+  --green:#1FA971; --red:#E5484D; --gold:#E0A100; --ring3:#7F77DD;
+  --hue2:#7F77DD; --hue2-text:#4A3FBF; --sel-bg:#141A33; --sel-text:#FFFFFF; --sel-text2:rgba(255,255,255,.7);
+  --bg-grad:radial-gradient(120% 60% at 100% 0%,rgba(127,119,221,.20),transparent 60%),
+    radial-gradient(90% 55% at 0% 45%,rgba(29,158,166,.15),transparent 65%),
+    linear-gradient(180deg,#EEF0FA,#F4F5FC 50%,#EEF0FA);
+}
+html[data-skin="light"] .tab-pill,html[data-skin="light"] .tab-add{box-shadow:0 8px 24px rgba(20,26,51,.14)}
+html[data-skin="light"] .sw-del{color:#fff}
+
+/* выбор темы в настройках */
+.skins{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:4px}
+.skin{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border-radius:18px;background:var(--card);border:1px solid var(--glass-b);font-size:14px;font-weight:500}
+.skin.on{border:2px solid var(--accent);padding:9px 5px}
+.skin-dot{width:46px;height:46px;border-radius:23px;position:relative;border:1px solid rgba(127,127,127,.3)}
+.skin-dot i{position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;border-radius:9px;border:2px solid var(--card2)}

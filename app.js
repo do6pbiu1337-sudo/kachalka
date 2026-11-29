@@ -14,8 +14,17 @@ const PARTS = [
   { id: 'evening', name: 'Вечер', short: 'Вечер', icon: 'sunset' },
   { id: 'any', name: 'В течение дня', short: 'Любое', icon: 'clock' },
 ];
+// Цветовые темы: раскладка одна, меняются фон, карточки и цвет кнопок
+const THEMES = {
+  night: { name: 'Ночь', accent: 'aqua', bg: '#0B1230' },
+  sunset: { name: 'Закат', accent: 'coral', bg: '#22101F' },
+  forest: { name: 'Лес', accent: 'mint', bg: '#0A1F19' },
+  ocean: { name: 'Океан', accent: 'sky', bg: '#051C2E' },
+  graphite: { name: 'Графит', accent: 'orange', bg: '#0E0E10' },
+  light: { name: 'Светлая', accent: 'deepteal', bg: '#EEF0FA' },
+};
 const ACCENTS = {
-  aqua: '#3FC1C9', orange: '#FF9500', pink: '#FF2D55', red: '#FF3B30', green: '#34C759',
+  aqua: '#3FC1C9', coral: '#FF8A5B', mint: '#7EE08A', sky: '#4CC3FF', deepteal: '#1D9EA6', orange: '#FF9500', pink: '#FF2D55', red: '#FF3B30', green: '#34C759',
   teal: '#30B0C7', blue: '#007AFF', indigo: '#5856D6', purple: '#AF52DE',
 };
 const LEVELS = [
@@ -262,6 +271,7 @@ function normalize(data) {
   data.settings.weight = { ...defaultWeight(), ...(data.settings.weight || {}) };
   data.settings.sport = { rTime: '', rDays: [1, 3, 5], section: 'morning', ...(data.settings.sport || {}) };
   data.settings.collapsed = data.settings.collapsed || {};
+  data.settings.skin = data.settings.skin || 'night';
   // новый дизайн (версия 14): тёмная тема «Ночь», бирюзовый цвет — один раз
   if (data.settings.theme !== 'night') { data.settings.design = 2; data.settings.theme = 'night'; data.settings.accent = 'aqua'; }
   return data;
@@ -699,7 +709,10 @@ function renderSettings() {
     <div class="group-title">Профиль</div>
     <div class="group"><label class="cell">Обращение<input id="s-name" class="name-input" value="${esc(s.name)}" maxlength="20" placeholder="Имя"></label></div>
 
-    <div class="group-title">Цвет</div>
+    <div class="group-title">Тема</div>
+    <div class="skins">${Object.entries(THEMES).map(([k, t]) => `<button class="skin ${(s.skin || 'night') === k ? 'on' : ''}" data-action="skin" data-v="${k}">
+      <span class="skin-dot" style="background:${t.bg}"><i style="background:${ACCENTS[t.accent]}"></i></span>${t.name}</button>`).join('')}</div>
+    <div class="group-title">Цвет кнопок</div>
     <div class="group"><div class="swatches">${Object.entries(ACCENTS).map(([k, c]) =>
       `<button class="swatch ${s.accent === k ? 'on' : ''}" style="background:${c}" data-action="accent" data-v="${k}" aria-label="Цвет"></button>`).join('')}</div></div>
 
@@ -719,7 +732,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 22</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 23</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -2023,7 +2036,7 @@ const THUMB_CACHE = 'kachalka-thumbs-v2';
 const thumbUrl = {};
 const thumbQueue = [];
 let thumbBusy = false;
-const isDarkTheme = () => true; // приложение всегда тёмное (тема «Ночь»)
+const isDarkTheme = () => S.settings.skin !== 'light'; // все темы тёмные, кроме «Светлой»
 function fillThumbs() {
   const dark = isDarkTheme();
   document.querySelectorAll('img[data-thumb]').forEach((img) => {
@@ -2530,9 +2543,15 @@ function celebrate(emoji, title, text) {
    ========================================================= */
 function applyTheme() {
   const s = S.settings, root = document.documentElement;
+  const sk = THEMES[s.skin] ? s.skin : 'night';
   root.dataset.theme = 'night';
-  root.style.setProperty('--accent', ACCENTS[s.accent] || ACCENTS.aqua);
-  $('#meta-theme').setAttribute('content', '#0B1230');
+  root.dataset.skin = sk;
+  const ac = ACCENTS[s.accent] || ACCENTS.aqua;
+  root.style.setProperty('--accent', ac);
+  // текст на кнопке цвета акцента: тёмный на светлых цветах, белый на тёмных
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(ac.slice(i, i + 2), 16) / 255);
+  root.style.setProperty('--on-accent', 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? '#0B1020' : '#FFFFFF');
+  $('#meta-theme').setAttribute('content', THEMES[sk].bg);
 }
 
 /* =========================================================
@@ -2730,6 +2749,7 @@ document.addEventListener('click', (ev) => {
     /* настройки */
     case 'theme': S.settings.theme = el.dataset.v; save(); render(); break;
     case 'accent': S.settings.accent = el.dataset.v; save(); render(); break;
+    case 'skin': S.settings.skin = el.dataset.v; S.settings.accent = THEMES[el.dataset.v].accent; save(); render(); break;
     case 'export': exportData(); break;
     case 'import': $('#import-file').click(); break;
     case 'prog-view': ui.progView = el.dataset.v; render(); window.scrollTo(0, 0); break;
