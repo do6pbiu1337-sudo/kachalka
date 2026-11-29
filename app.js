@@ -82,7 +82,7 @@ function fmtStamp(ts) {
 
 /* ---------- Данные ---------- */
 let S;
-const ui = { tab: 'today', day: todayKey(), lastToday: todayKey(), edit: null, redit: null, timer: null, confirmCb: null, bpRange: 30, bpEdit: null };
+const ui = { tab: 'today', day: todayKey(), lastToday: todayKey(), edit: null, redit: null, timer: null, confirmCb: null, bpRange: 30, bpEdit: null, progView: 'goals', wRange: 90, wEdit: null, gOpen: null, gEdit: null };
 
 function defaultState() {
   const t = todayKey();
@@ -105,15 +105,18 @@ function defaultState() {
     log: {},
     ledger: [],
     bp: [],
+    weight: [],
+    goals: [],
     rewards: [
       { id: uid(), name: 'Пицца', emoji: '🍕', price: 300 },
       { id: uid(), name: 'Поход в кино', emoji: '🎬', price: 600 },
       { id: uid(), name: 'Новая игра', emoji: '🎮', price: 1500 },
     ],
     ach: [],
-    settings: { theme: 'auto', accent: 'orange', name: 'Босс', hideInstall: false, push: defaultPush(), bp: { remind: '' } },
+    settings: { theme: 'auto', accent: 'orange', name: 'Босс', hideInstall: false, push: defaultPush(), bp: { remind: '' }, weight: defaultWeight() },
   };
 }
+function defaultWeight() { return { goal: 0, goalStart: 0, rTime: '', rDay: 7 }; }
 function defaultPush() {
   return { on: false, id: '', token: '', summary: '21:30', repeat: 0, quiet: { on: false, from: '23:00', to: '07:00' } };
 }
@@ -126,10 +129,13 @@ function normalize(data) {
   data.rewards = Array.isArray(data.rewards) ? data.rewards : [];
   data.ach = Array.isArray(data.ach) ? data.ach : [];
   data.bp = Array.isArray(data.bp) ? data.bp : [];
+  data.weight = Array.isArray(data.weight) ? data.weight : [];
+  data.goals = Array.isArray(data.goals) ? data.goals : [];
   data.settings = { ...d.settings, ...(data.settings || {}) };
   const p = data.settings.push || {};
   data.settings.push = { ...defaultPush(), ...p, quiet: { ...defaultPush().quiet, ...(p.quiet || {}) } };
   data.settings.bp = { remind: '', ...(data.settings.bp || {}) };
+  data.settings.weight = { ...defaultWeight(), ...(data.settings.weight || {}) };
   return data;
 }
 
@@ -269,6 +275,12 @@ function achievements() {
   const perfect = perfectDays();
   const earned = earnedTotal();
   const spent = S.ledger.some((l) => l.kind === 'spend');
+  const goalsDone = S.goals.filter((g) => g.doneAt).length;
+  const wl = S.weight.slice().sort((a, b) => a.ts - b.ts);
+  let peak = 0, lost = 0;
+  wl.forEach((e) => { peak = Math.max(peak, e.kg); lost = Math.max(lost, peak - e.kg); });
+  const wsA = S.settings.weight, lastKg = wl.length ? wl[wl.length - 1].kg : 0;
+  const wGoalOk = !!(wsA.goal && wsA.goalStart && lastKg && (wsA.goalStart >= wsA.goal ? lastKg <= wsA.goal : lastKg >= wsA.goal));
   return [
     { id: 'first', e: '👣', n: 'Первый шаг', d: 'Первое дело', ok: anyDone },
     { id: 'perfect1', e: '⭐️', n: 'Идеальный день', d: 'Все дела за день', ok: perfect >= 1 },
@@ -278,6 +290,10 @@ function achievements() {
     { id: 'perfect10', e: '🗓️', n: 'Железный', d: '10 идеальных дней', ok: perfect >= 10 },
     { id: 'streak30', e: '🏅', n: 'Месяц силы', d: 'Серия 30 дней', ok: best >= 30 },
     { id: 'legend', e: '👑', n: 'Легенда', d: 'Уровень «Легенда»', ok: earned >= 6000 },
+    { id: 'goal1', e: '🎯', n: 'В яблочко', d: 'Первая цель', ok: goalsDone >= 1 },
+    { id: 'goal5', e: '🚀', n: 'Целеустремлённый', d: '5 целей', ok: goalsDone >= 5 },
+    { id: 'minus5', e: '⚖️', n: 'Минус 5', d: 'Сбросить 5 кг', ok: lost >= 5 },
+    { id: 'wgoal', e: '🥇', n: 'Вес взят', d: 'Целевой вес', ok: wGoalOk },
   ];
 }
 function checkAchievements() {
@@ -399,8 +415,8 @@ function habitRow(h, k) {
     <div class="row-pts">+${h.points}</div>${ctrl}</div>`;
 }
 
-/* ----- Прогресс ----- */
-function renderProgress() {
+/* ----- Прогресс: статистика ----- */
+function statsHtml() {
   const L = levelInfo(), t = todayKey();
   let cols = '', sum7 = 0, n7 = 0, sum28 = 0, n28 = 0;
   for (let i = 27; i >= 0; i--) {
@@ -413,8 +429,7 @@ function renderProgress() {
   const habits = activeHabits().map((h) => ({ h, s: streak(h, t), b: bestStreak(h), r: rate(h) }));
   const ach = achievements();
   return `
-    <header class="lg-header"><div><div class="eyebrow">Ваши успехи</div><h1>Прогресс</h1></div></header>
-    <div class="card level-card">
+    <div class="card level-card" style="margin-top:14px">
       <div class="lvl-badge">${L.i + 1}</div>
       <div class="lvl-info"><div class="eyebrow">Уровень ${L.i + 1}</div><div class="lvl-name">${L.cur.name}</div>
         <div class="bar"><i style="width:${Math.round(L.pct * 100)}%"></i></div>
@@ -510,10 +525,10 @@ function renderSettings() {
     <div class="group-title">Скоро в Качалке</div>
     <div class="group">
       ${[['📷', 'Фото тонометра', 'цифры заполнятся сами по фото экрана'],
-         ['🎯', 'Цели и вес', 'большие цели по шагам'], ['🏋️', 'Спорт дома', 'программы, таймер, советы']]
+         ['🏋️', 'Спорт дома', 'программы, таймер, советы']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${i}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 3</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 4</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -585,6 +600,11 @@ function pushPayload(sub) {
   if (S.settings.bp.remind) {
     habits.push({ id: 'bp', name: 'Измерить давление', emoji: '🩺', days: [1, 2, 3, 4, 5, 6, 7], remind: S.settings.bp.remind, points: BP_POINTS });
     if (bpMeasuredToday()) closed.push('bp');
+  }
+  const ws = S.settings.weight;
+  if (ws.rTime) {
+    habits.push({ id: 'w', name: 'Взвеситься', emoji: '⚖️', days: [ws.rDay], remind: ws.rTime, points: W_POINTS });
+    if (weighedToday()) closed.push('w');
   }
   return {
     id: p.id, token: p.token, sub: sub.toJSON ? sub.toJSON() : sub,
@@ -874,6 +894,258 @@ function bpPdf() {
         return `<tr class="lv-${l.id}"><td>${fd(d)}</td><td>${pad(d.getHours())}:${pad(d.getMinutes())}</td><td>${e.sys}</td><td>${e.dia}</td><td>${e.pulse || ''}</td><td>${l.icon} ${l.name}</td></tr>`; }).join('')}</table>
     <p class="foot">Оценка — по общепринятым границам (норма до 130/85, высокое от 140/90). Составлено в приложении «Качалка».</p>`;
   setTimeout(() => { window.print(); }, 50);
+}
+
+/* =========================================================
+   ЦЕЛИ И ВЕС (часть 5)
+   S.weight = [{ id, ts, kg }]
+   S.goals  = [{ id, name, emoji, deadline, steps: [{ id, name, done }], created, doneAt }]
+   ========================================================= */
+const W_POINTS = 5;          // за взвешивание (не больше раза в день)
+const STEP_POINTS = 10;      // за шаг цели
+const GOAL_BONUS = 50;       // за всю цель
+const fmtKg = (n) => Number(n).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const parseKg = (s) => Number(String(s || '').replace(',', '.').trim());
+const wSorted = () => S.weight.slice().sort((a, b) => b.ts - a.ts);
+const weighedToday = () => S.weight.some((e) => dkey(new Date(e.ts)) === todayKey());
+const goalPct = (g) => (g.steps.length ? g.steps.filter((s) => s.done).length / g.steps.length : 0);
+const findGoal = (id) => S.goals.find((g) => g.id === id);
+const fmtDeadline = (k) => { const d = parseKey(k); return d.getDate() + ' ' + MONTHS[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); };
+
+function renderProgress() {
+  const tabs = [['goals', 'Цели и вес'], ['stats', 'Статистика']]
+    .map(([v, l]) => `<button class="${ui.progView === v ? 'on' : ''}" data-action="prog-view" data-v="${v}">${l}</button>`).join('');
+  return `<header class="lg-header"><div><div class="eyebrow">Ваши успехи</div><h1>Прогресс</h1></div></header>
+    <div class="seg" style="margin-bottom:6px">${tabs}</div>
+    ${ui.progView === 'goals' ? goalsHtml() : statsHtml()}`;
+}
+
+/* ----- Вес ----- */
+function weightCardHtml() {
+  const all = wSorted(), cur = all[0], ws = S.settings.weight;
+  if (!cur) {
+    return `<div class="card empty"><div class="e">⚖️</div>Записывайте вес — здесь появятся график и путь к цели.
+      <button class="btn primary" data-action="w-new">Записать вес</button></div>`;
+  }
+  const from = Date.now() - ui.wRange * 86400000;
+  const list = all.filter((e) => e.ts >= from);
+  const first = list.length ? list[list.length - 1] : cur;
+  const diff = cur.kg - first.kg;
+  const diffTxt = list.length > 1 ? `${diff > 0 ? '+' : diff < 0 ? '−' : ''}${fmtKg(Math.abs(diff))} кг за ${{ 30: 'месяц', 90: '3 месяца', 365: 'год' }[ui.wRange]}` : 'первая запись за период';
+  // путь к цели: от веса в момент постановки цели до целевого
+  let goal = '';
+  if (ws.goal) {
+    const start = ws.goalStart || cur.kg;
+    const total = start - ws.goal, done = start - cur.kg;
+    const pct = total === 0 ? 1 : Math.max(0, Math.min(1, done / total));
+    const left = cur.kg - ws.goal;
+    // темп за последние 4 недели
+    const m = all.filter((e) => e.ts >= Date.now() - 28 * 86400000);
+    let pace = '';
+    if (m.length >= 2) {
+      const o = m[m.length - 1], weeks = (cur.ts - o.ts) / (7 * 86400000);
+      if (weeks >= 1) { const p = (cur.kg - o.kg) / weeks; pace = ` · темп ${p > 0 ? '+' : p < 0 ? '−' : ''}${fmtKg(Math.abs(p))} кг в неделю`; }
+    }
+    goal = `<div class="w-goal"><div class="row-sub">${Math.abs(left) < 0.05 || (total > 0 ? left <= 0 : left >= 0) ? '🎉 Цель по весу достигнута!' : `Цель ${fmtKg(ws.goal)} кг · осталось ${fmtKg(Math.abs(left))} кг${pace}`}</div>
+      <div class="bar"><i style="width:${Math.round(pct * 100)}%"></i></div></div>`;
+  }
+  const ranges = [[30, 'Месяц'], [90, '3 месяца'], [365, 'Год']]
+    .map(([v, l]) => `<button class="${ui.wRange === v ? 'on' : ''}" data-action="w-range" data-v="${v}">${l}</button>`).join('');
+  return `<div class="card">
+      <div class="w-head" data-action="w-edit" data-id="${cur.id}">
+        <div><div class="eyebrow">Вес · ${fmtStamp(cur.ts)}</div><div class="bp-big"><b>${fmtKg(cur.kg)}</b><span>кг</span></div></div>
+        <div class="w-diff">${diffTxt}</div></div>
+      ${goal}
+    </div>
+    <button class="btn primary" data-action="w-new">Записать вес</button>
+    <div class="seg" style="margin-top:14px">${ranges}</div>
+    ${list.length ? `<div class="card bp-chart-card">${wChart(list)}<div class="bp-tip" id="w-tip">Нажмите на точку, чтобы увидеть запись</div></div>` : ''}`;
+}
+
+function wChart(list) {
+  const W = 340, H = 170, L = 34, R = 8, T = 10, B = 22;
+  const pts = list.slice().sort((a, b) => a.ts - b.ts), goal = S.settings.weight.goal;
+  const t1 = Date.now(), t0 = t1 - ui.wRange * 86400000;
+  const vals = pts.map((e) => e.kg).concat(goal ? [goal] : []);
+  let lo = Math.floor(Math.min(...vals) - 1), hi = Math.ceil(Math.max(...vals) + 1);
+  const step = hi - lo > 20 ? 5 : hi - lo > 8 ? 2 : 1;
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const x = (t) => L + (t - t0) / (t1 - t0) * (W - L - R);
+  const y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
+  let grid = '';
+  for (let v = lo; v <= hi; v += step) grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="g"/><text x="${L - 5}" y="${y(v) + 4}" class="ax" text-anchor="end">${v}</text>`;
+  const gl = goal ? `<line x1="${L}" x2="${W - R}" y1="${y(goal)}" y2="${y(goal)}" class="goal"/><text x="${W - R}" y="${y(goal) - 4}" class="ax" text-anchor="end">цель ${fmtKg(goal)}</text>` : '';
+  const line = pts.length > 1 ? `<polyline class="ln sys" points="${pts.map((e) => `${x(e.ts).toFixed(1)},${y(e.kg).toFixed(1)}`).join(' ')}"/>` : '';
+  const dots = pts.map((e) => `<circle class="dt sys" cx="${x(e.ts).toFixed(1)}" cy="${y(e.kg).toFixed(1)}" r="4"/>`).join('');
+  const hits = pts.map((e) => `<rect class="hit" data-action="w-point" data-id="${e.id}" x="${(x(e.ts) - 9).toFixed(1)}" y="${T}" width="18" height="${H - T - B}"/>`).join('');
+  const d0 = new Date(t0);
+  return `<svg class="bp-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="График веса">${grid}${gl}${line}${dots}
+    <text x="${L}" y="${H - 5}" class="ax">${d0.getDate()} ${MONTHS[d0.getMonth()]}</text><text x="${W - R}" y="${H - 5}" class="ax" text-anchor="end">сегодня</text>${hits}</svg>`;
+}
+
+function weightSettingsHtml() {
+  const ws = S.settings.weight;
+  const days = DAY_NAMES.map((n, i) => `<button class="day ${ws.rDay === i + 1 ? 'on' : ''}" data-action="w-rday" data-d="${i + 1}">${n}</button>`).join('');
+  return `<div class="group" style="margin-top:12px">
+      <label class="cell">Целевой вес, кг<input id="w-goal" type="text" inputmode="decimal" placeholder="не задан" value="${ws.goal ? fmtKg(ws.goal) : ''}"></label>
+      <label class="cell">Напомнить взвеситься<input id="w-rtime" type="time" value="${ws.rTime}"></label>
+    </div>
+    ${ws.rTime ? `<div class="days" style="margin-top:8px">${days}</div>` : ''}
+    <div class="hint">${ws.rTime ? `Напоминание придёт в ${ws.rTime} (${WEEKDAYS[ws.rDay - 1]}), если в этот день вес ещё не записан. Чтобы выключить — сотрите время.` : 'Напоминание взвеситься выключено. Укажите время, чтобы включить (раз в неделю).'}</div>`;
+}
+
+function weightEditorHtml() {
+  const e = ui.wEdit, d = new Date(e.ts);
+  return `<div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button>
+      <div class="sheet-title">${e.id ? 'Вес' : 'Новая запись'}</div>
+      <button class="link strong" data-action="w-save">Готово</button></div>
+    <div class="bp-inputs w-input"><label><span>Вес, кг</span><input id="w-kg" type="text" inputmode="decimal" placeholder="80,0" value="${e.kg ? fmtKg(e.kg) : ''}"></label></div>
+    <div class="group" style="margin-top:18px"><label class="cell">Когда<input id="w-when" type="datetime-local" value="${dkey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}"></label></div>
+    ${e.id ? '<button class="danger-btn" data-action="w-delete">Удалить запись</button>' : ''}`;
+}
+function openWeightEditor(id) {
+  const e = id ? S.weight.find((x) => x.id === id) : null;
+  ui.wEdit = e ? { ...e } : { id: '', ts: Date.now(), kg: '' };
+  openSheet(weightEditorHtml());
+  if (!e) setTimeout(() => { const f = $('#w-kg'); if (f) f.focus(); }, 350);
+}
+function readWhen(id, fallback) {
+  const v = ($(id) || {}).value;
+  if (!v) return fallback;
+  const [dd, tt] = v.split('T'); const p = parseKey(dd); const [hh, mm] = tt.split(':').map(Number); p.setHours(hh, mm, 0, 0);
+  return p.getTime();
+}
+function saveWeight(lvBefore) {
+  const kg = Math.round(parseKg(($('#w-kg') || {}).value) * 10) / 10;
+  if (!(kg >= 30 && kg <= 300)) { toast('Вес: от 30 до 300 кг'); return; }
+  const ts = readWhen('#w-when', ui.wEdit.ts);
+  if (ts > Date.now() + 5 * 60000) { toast('Это время ещё не наступило'); return; }
+  const rec = { id: ui.wEdit.id || uid(), ts, kg };
+  if (!ui.wEdit.id) {
+    S.weight.push(rec);
+    const day = dkey(new Date(ts));
+    if (!S.ledger.some((l) => l.kind === 'weight' && l.date === day)) addLedger({ kind: 'weight', ref: 'w|' + rec.id, date: day, amount: W_POINTS, note: '⚖️ Взвешивание' });
+    if (S.settings.weight.goal && !S.settings.weight.goalStart) S.settings.weight.goalStart = kg;
+  } else Object.assign(S.weight.find((x) => x.id === rec.id), rec);
+  ui.wEdit = null; closeSheet(); commit(lvBefore); toast(`⚖️ ${fmtKg(kg)} кг записано`);
+}
+function setWeightGoal(raw) {
+  const ws = S.settings.weight, g = Math.round(parseKg(raw) * 10) / 10;
+  if (!raw.trim()) { ws.goal = 0; ws.goalStart = 0; save(); render(); return; }
+  if (!(g >= 30 && g <= 300)) { toast('Целевой вес: от 30 до 300 кг'); render(); return; }
+  ws.goal = g; ws.goalStart = wSorted()[0] ? wSorted()[0].kg : 0;
+  save(); render(); toast(`🎯 Цель: ${fmtKg(g)} кг`);
+}
+
+/* ----- Цели ----- */
+function goalsHtml() {
+  const active = S.goals.filter((g) => !g.doneAt), done = S.goals.filter((g) => g.doneAt).sort((a, b) => b.doneAt - a.doneAt);
+  const card = (g) => {
+    const n = g.steps.filter((s) => s.done).length, pct = goalPct(g);
+    let dl = '';
+    if (g.deadline && !g.doneAt) {
+      const left = Math.round((parseKey(g.deadline) - parseKey(todayKey())) / 86400000);
+      dl = left < 0 ? ` · <span class="minus">срок прошёл</span>` : left === 0 ? ' · срок сегодня' : ` · осталось ${left} ${plural(left, 'день', 'дня', 'дней')}`;
+    }
+    return `<div class="row goal-row" data-action="g-open" data-id="${g.id}">
+      <div class="row-emoji">${esc(g.emoji)}</div>
+      <div class="row-main"><div class="row-title"><span class="t">${esc(g.name)}</span></div>
+        <div class="row-sub">${g.doneAt ? '🏆 Достигнута ' + fmtStamp(g.doneAt).split(',')[0] : `${n} из ${g.steps.length} ${plural(g.steps.length, 'шага', 'шагов', 'шагов')}${dl}`}</div>
+        ${g.doneAt ? '' : `<div class="bar"><i style="width:${Math.round(pct * 100)}%"></i></div>`}</div>
+      <span class="chev">›</span></div>`;
+  };
+  return `
+    <div class="section-title">⚖️ Вес</div>
+    ${weightCardHtml()}
+    ${weightSettingsHtml()}
+    <div class="section-title">🎯 Цели <span class="more"><button class="link" data-action="g-new">+ Новая</button></span></div>
+    <div class="list">${active.length ? active.map(card).join('') : `<div class="empty"><div class="e">🎯</div>Поставьте большую цель и разбейте её на шаги.<br>За каждый шаг +${STEP_POINTS} ★, за всю цель +${GOAL_BONUS} ★.</div>`}</div>
+    ${active.length ? '' : '<button class="btn plain" data-action="g-new">Новая цель</button>'}
+    ${done.length ? `<div class="section-title">🏆 Достигнуто · ${done.length}</div><div class="list">${done.map(card).join('')}</div>` : ''}`;
+}
+
+function goalViewHtml() {
+  const g = findGoal(ui.gOpen);
+  if (!g) return '';
+  const n = g.steps.filter((s) => s.done).length;
+  return `<div class="sheet-head"><button class="link" data-action="close-sheet">Закрыть</button>
+      <div class="sheet-title">Цель</div>
+      <button class="link" data-action="g-edit" data-id="${g.id}">Изменить</button></div>
+    <div class="emoji-big">${esc(g.emoji)}</div>
+    <div class="sheet-title big" style="text-align:center">${esc(g.name)}</div>
+    <div class="hint" style="text-align:center">${n} из ${g.steps.length} ${plural(g.steps.length, 'шага', 'шагов', 'шагов')}${g.deadline ? ' · до ' + fmtDeadline(g.deadline) : ''}</div>
+    <div class="bar" style="margin:10px 16px 0"><i style="width:${Math.round(goalPct(g) * 100)}%"></i></div>
+    <div class="group-title">Шаги</div>
+    <div class="list">${g.steps.map((s) => `<div class="row step-row">
+        <button class="check ${s.done ? 'on' : ''}" data-action="g-step" data-id="${g.id}" data-s="${s.id}" aria-label="Отметить шаг">${ICON_CHECK}</button>
+        <div class="row-main"><div class="row-title"><span class="t">${esc(s.name)}</span></div></div>
+        <div class="row-pts">+${STEP_POINTS}</div>
+        <button class="x step-del" data-action="g-step-del" data-id="${g.id}" data-s="${s.id}" aria-label="Удалить шаг">✕</button></div>`).join('')
+      || '<div class="empty">Шагов пока нет — добавьте первый</div>'}</div>
+    <div class="group" style="margin-top:10px;display:flex;align-items:center">
+      <input id="g-newstep" class="field" placeholder="Новый шаг" maxlength="60" style="flex:1">
+      <button class="link strong" data-action="g-step-add" data-id="${g.id}" style="padding:0 16px">Добавить</button></div>
+    <div class="hint">Нажмите на кружок, когда шаг сделан. Когда будут сделаны все шаги — цель достигнута, +${GOAL_BONUS} ★.</div>`;
+}
+function openGoal(id) { ui.gOpen = id; openSheet(goalViewHtml()); }
+
+function goalEditorHtml() {
+  const g = ui.gEdit;
+  return `<div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button>
+      <div class="sheet-title">${g.id ? 'Изменить цель' : 'Новая цель'}</div>
+      <button class="link strong" data-action="g-save">Готово</button></div>
+    <div class="emoji-big">${esc(g.emoji)}</div>
+    <div class="group"><input id="g-name" class="field" placeholder="Например: Пробежать 5 км" value="${esc(g.name)}" maxlength="50"></div>
+    <div class="group-title">Значок</div>
+    <div class="emoji-grid">${EMOJIS.map((e) => `<button class="em ${e === g.emoji ? 'sel' : ''}" data-action="g-emoji" data-e="${e}">${e}</button>`).join('')}</div>
+    <div class="group" style="margin-top:18px"><label class="cell">Срок<input id="g-deadline" type="date" value="${g.deadline || ''}"></label></div>
+    <div class="hint">Срок можно не ставить.</div>
+    ${g.id ? '' : `<div class="group-title">Шаги — каждый с новой строки</div>
+      <div class="group"><textarea id="g-steps" class="field" rows="5" placeholder="Пробежать 1 км&#10;Пробежать 2 км&#10;Пробежать 3 км">${esc(g.stepsText || '')}</textarea></div>
+      <div class="hint">Шаги можно добавить и потом.</div>`}
+    ${g.id ? '<button class="danger-btn" data-action="g-delete">Удалить цель</button>' : ''}`;
+}
+function syncGoalFields() {
+  const g = ui.gEdit; if (!g) return;
+  const v = (id) => ($(id) || {}).value;
+  if (v('#g-name') != null) g.name = v('#g-name');
+  if (v('#g-deadline') != null) g.deadline = v('#g-deadline');
+  if (v('#g-steps') != null) g.stepsText = v('#g-steps');
+}
+function openGoalEditor(id) {
+  const g = id ? findGoal(id) : null;
+  ui.gEdit = g ? { id: g.id, name: g.name, emoji: g.emoji, deadline: g.deadline } : { id: '', name: '', emoji: '🎯', deadline: '', stepsText: '' };
+  if (g) updateSheet(goalEditorHtml()); else openSheet(goalEditorHtml());
+}
+function saveGoal() {
+  syncGoalFields();
+  const e = ui.gEdit, name = e.name.trim();
+  if (!name) { toast('Напишите, какая цель'); return; }
+  if (e.id) {
+    Object.assign(findGoal(e.id), { name, emoji: e.emoji, deadline: e.deadline || '' });
+    ui.gEdit = null; commit(); ui.gOpen = e.id; updateSheet(goalViewHtml());
+  } else {
+    const steps = (e.stepsText || '').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 30).map((s) => ({ id: uid(), name: s.slice(0, 60), done: false }));
+    const g = { id: uid(), name, emoji: e.emoji, deadline: e.deadline || '', steps, created: todayKey(), doneAt: null };
+    S.goals.push(g); ui.gEdit = null; commit(); ui.gOpen = g.id; updateSheet(goalViewHtml()); toast('🎯 Цель поставлена');
+  }
+}
+function toggleStep(g, sid, lvBefore) {
+  const s = g.steps.find((x) => x.id === sid); if (!s) return;
+  s.done = !s.done;
+  if (s.done) addLedger({ kind: 'goal', ref: 'gstep|' + g.id + '|' + s.id, date: todayKey(), amount: STEP_POINTS, note: `${g.emoji} ${s.name}` });
+  else removeLedger('gstep|' + g.id + '|' + s.id);
+  const all = g.steps.length && g.steps.every((x) => x.done);
+  if (all && !g.doneAt) {
+    g.doneAt = Date.now();
+    addLedger({ kind: 'goal', ref: 'goal|' + g.id, date: todayKey(), amount: GOAL_BONUS, note: `🏆 Цель: ${g.name}` });
+    commit(lvBefore); closeSheet();
+    celebrate('🏆', 'Цель достигнута!', `«${g.name}» — сделано! +${GOAL_BONUS} ★ бонус`);
+    return;
+  }
+  if (!all && g.doneAt) { g.doneAt = null; removeLedger('goal|' + g.id); }
+  commit(lvBefore); updateSheet(goalViewHtml());
+  if (s.done) toast(`+${STEP_POINTS} ★  ${s.name}`);
 }
 
 /* =========================================================
@@ -1304,6 +1576,51 @@ document.addEventListener('click', (ev) => {
     case 'accent': S.settings.accent = el.dataset.v; save(); render(); break;
     case 'export': exportData(); break;
     case 'import': $('#import-file').click(); break;
+    case 'prog-view': ui.progView = el.dataset.v; render(); break;
+    case 'w-new': openWeightEditor(null); break;
+    case 'w-edit': openWeightEditor(id); break;
+    case 'w-save': saveWeight(lv); break;
+    case 'w-delete': {
+      const wid = ui.wEdit && ui.wEdit.id; if (!wid) break;
+      confirmSheet({ emoji: '🗑️', title: 'Удалить запись веса?', text: 'Запись пропадёт, очки за неё спишутся.', ok: 'Удалить', danger: true }, () => {
+        S.weight = S.weight.filter((x) => x.id !== wid); removeLedger('w|' + wid); ui.wEdit = null; commit(); toast('Запись удалена');
+      });
+      break;
+    }
+    case 'w-range': ui.wRange = Number(el.dataset.v); render(); break;
+    case 'w-point': {
+      const e = S.weight.find((x) => x.id === id); const tip = $('#w-tip');
+      if (e && tip) tip.innerHTML = `<b>${fmtKg(e.kg)} кг</b> · ${fmtBpTime(e.ts)}`;
+      break;
+    }
+    case 'w-rday': S.settings.weight.rDay = Number(el.dataset.d); save(); render(); break;
+    case 'g-new': openGoalEditor(null); break;
+    case 'g-open': openGoal(id); break;
+    case 'g-edit': openGoalEditor(id); break;
+    case 'g-emoji': syncGoalFields(); ui.gEdit.emoji = el.dataset.e; updateSheet(goalEditorHtml()); break;
+    case 'g-save': saveGoal(); break;
+    case 'g-delete': {
+      const gid = ui.gEdit && ui.gEdit.id; if (!gid) break;
+      const g = findGoal(gid);
+      confirmSheet({ emoji: '🗑️', title: `Удалить «${esc(g.name)}»?`, text: 'Цель и её шаги пропадут. Заработанные очки останутся.', ok: 'Удалить', danger: true }, () => {
+        S.goals = S.goals.filter((x) => x.id !== gid); ui.gEdit = null; ui.gOpen = null; commit(); toast('Цель удалена');
+      });
+      break;
+    }
+    case 'g-step': { const g = findGoal(id); if (g) toggleStep(g, el.dataset.s, lv); break; }
+    case 'g-step-add': {
+      const g = findGoal(id), inp = $('#g-newstep'), name = inp ? inp.value.trim() : '';
+      if (!g || !name) { toast('Напишите шаг'); break; }
+      g.steps.push({ id: uid(), name: name.slice(0, 60), done: false });
+      if (g.doneAt) { g.doneAt = null; removeLedger('goal|' + g.id); }
+      commit(); updateSheet(goalViewHtml()); setTimeout(() => { const f = $('#g-newstep'); if (f) f.focus(); }, 50);
+      break;
+    }
+    case 'g-step-del': {
+      const g = findGoal(id); if (!g) break;
+      g.steps = g.steps.filter((x) => x.id !== el.dataset.s);
+      commit(); updateSheet(goalViewHtml()); break;
+    }
     case 'bp-new': openBpEditor(null); break;
     case 'bp-edit': openBpEditor(id); break;
     case 'bp-save': saveBp(lv); break;
@@ -1348,6 +1665,8 @@ document.addEventListener('change', (ev) => {
   if (ev.target.id === 'import-file' && ev.target.files[0]) { importData(ev.target.files[0]); ev.target.value = ''; }
   const pp = S.settings.push;
   if (ev.target.id === 'p-summary') { pp.summary = ev.target.value || ''; save(); }
+  if (ev.target.id === 'w-goal') setWeightGoal(ev.target.value || '');
+  if (ev.target.id === 'w-rtime') { S.settings.weight.rTime = ev.target.value || ''; save(); render(); }
   if (ev.target.id === 'bp-remind') { S.settings.bp.remind = ev.target.value || ''; save(); render(); }
   if (ev.target.id === 'p-qfrom' && ev.target.value) { pp.quiet.from = ev.target.value; save(); }
   if (ev.target.id === 'p-qto' && ev.target.value) { pp.quiet.to = ev.target.value; save(); }
@@ -1357,6 +1676,10 @@ document.addEventListener('change', (ev) => {
 document.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Enter') return;
   if (ev.target.id === 'f-name') { ev.preventDefault(); saveHabit(); }
+  if (ev.target.id === 'g-newstep') { ev.preventDefault(); const b = $('[data-action="g-step-add"]'); if (b) b.click(); }
+  if (ev.target.id === 'g-name') { ev.preventDefault(); saveGoal(); }
+  if (ev.target.id === 'w-kg') { ev.preventDefault(); $('[data-action="w-save"]').click(); }
+  if (ev.target.id === 'w-goal') { ev.preventDefault(); ev.target.blur(); }
   if (ev.target.id === 'r-name' || ev.target.id === 'r-price') { ev.preventDefault(); $('[data-action="reward-save"]').click(); }
 });
 

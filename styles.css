@@ -384,3 +384,17 @@ h1{font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:3
   #print tr.lv-high td,#print tr.lv-vhigh td{font-weight:700}
   #print .foot{color:#777;font-size:10px;margin-top:10px}
 }
+
+/* Цели и вес (часть 5) */
+.w-head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;cursor:pointer}
+.w-head .bp-big{margin-bottom:0}
+.w-diff{color:var(--text2);font-size:14px;text-align:right;padding-bottom:8px}
+.w-goal{margin-top:12px}
+.w-input{grid-template-columns:1fr}
+.w-input label{max-width:60%;margin:0 auto;width:100%}
+.bp-chart .goal{stroke:var(--green);stroke-width:1.5;stroke-dasharray:5 4}
+.goal-row .row-main .bar{height:5px;margin-top:6px}
+.goal-row .chev{color:var(--text3);font-size:20px}
+.step-row{min-height:54px;cursor:default}
+.step-del{color:var(--text3);font-size:15px;width:30px;height:30px;flex:none}
+textarea.field{resize:none;font-family:inherit;line-height:1.4}
