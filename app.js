@@ -575,17 +575,6 @@ function renderToday() {
     sections = `<div class="card empty" style="margin-top:20px"><div class="e">${ico('cloudsun')}</div>${activeHabits().length ? 'На этот день дел нет' : 'Пока нет ни одного дела'}</div>`;
   }
 
-  // плитки: давление и вес
-  const bLast = bpSorted()[0], wAll = wSorted(), wLast = wAll[0];
-  const w90 = wAll.filter((e) => e.ts >= Date.now() - 90 * 86400000);
-  const wDiff = w90.length > 1 ? wLast.kg - w90[w90.length - 1].kg : 0;
-  const tile = (cls, icon, name, act, val, unit, sub) => `<button class="t-tile ${cls}" ${act}>
-      <span class="t-top"><span class="t-ic">${ico(icon)}</span>${name}</span>
-      <b class="t-val">${val}${unit ? ` <small>${unit}</small>` : ''}</b><span class="t-sub">${sub}</span></button>`;
-  const tiles = `<div class="t-grid">
-    ${tile('c2', 'heartpulse', 'Давление', bLast ? 'data-action="health-view" data-v="bp"' : 'data-action="bp-new"', bLast ? `${bLast.sys}/${bLast.dia}` : '—', '', bLast ? bpLevel(bLast.sys, bLast.dia).name.toLowerCase() : 'записать')}
-    ${tile('c1', 'scale', 'Вес', wLast ? 'data-action="health-view" data-v="weight"' : 'data-action="w-new"', wLast ? fmtKg(wLast.kg) : '—', wLast ? 'кг' : '', wLast ? (w90.length > 1 ? `${wDiff > 0 ? '+' : wDiff < 0 ? '−' : ''}${fmtKg(Math.abs(wDiff))} кг за 3 мес.` : fmtStamp(wLast.ts)) : 'записать')}
-  </div>`;
   return `
     <div class="hello">${avatarBtn()}<span class="hello-t">${esc(greeting())}</span>
       <button class="pill" data-action="tab" data-tab="rewards"><span class="star">★</span>${fmtNum(balance())}</button></div>
@@ -598,7 +587,6 @@ function renderToday() {
       <div class="week">${week}</div>
       <button class="arrow" data-action="week" data-dir="1" aria-label="Следующая неделя" ${addDays(monday, 7) > t ? 'disabled' : ''}>›</button>
     </div>
-    ${tiles}
     ${!isToday ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
     <div id="fact-slot">${factCardHtml()}</div>
     ${sections}`;
@@ -738,7 +726,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 19</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 20</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -1227,7 +1215,10 @@ function renderGoals() {
   const tpl = GOAL_TPL.map((t, i) => `<button class="chip" data-action="g-tpl" data-v="${i}">${ico(t.emoji)}${t.name}</button>`).join('');
   return `<header class="lg-header"><div><div class="eyebrow">${new Date().getFullYear()} год</div><h1>Глобальные цели</h1></div>
       <div class="hdr-actions"><button class="icon-btn" data-action="g-new" aria-label="Новая цель">${ICON_PLUS}</button></div></header>
-    ${main ? goalCardHtml(main, true) : ''}
+    ${main ? goalCardHtml(main, true) : active.length ? `<button class="gl-card main gl-empty" data-action="g-pick-main">
+        <div class="gl-eyebrow">Цель года</div>
+        <div class="gl-top"><span class="t-ic">${ico('star')}</span><span class="gl-name">Выберите цель года</span><span class="chev">›</span></div>
+        <div class="gl-sub">Главная цель будет крупно здесь, сверху.</div></button>` : ''}
     ${rest.length ? `<div class="section-title">Мои цели <span class="sec-count">${rest.length}</span></div><div class="gl-list">${rest.map((g) => goalCardHtml(g)).join('')}</div>`
       : !main ? `<div class="card empty"><div class="e">${ico('target')}</div>Поставьте большую цель: выучить язык, прочитать 12 книг, сбросить вес.<br>За выполненную цель +${GOAL_BONUS} ★.
         <button class="btn primary" data-action="g-new">Новая цель</button></div>` : ''}
@@ -1441,7 +1432,9 @@ function goalViewHtml() {
     <div class="hint" style="text-align:center">${g.doneAt ? 'Цель достигнута!' : pr.text}${g.deadline ? ' · до ' + fmtDeadline(g.deadline) : ''}</div>
     ${pace ? `<div class="hint" style="text-align:center;margin-top:0">${pace}</div>` : ''}
     <div class="bar" style="margin:10px 16px 0"><i style="width:${Math.round(pr.pct * 100)}%"></i></div>
-    ${g.doneAt ? '' : `<button class="set-row g-mainrow" data-action="g-main" data-id="${g.id}"><span class="ic">${ico('star')}</span><span class="lbl">Цель года</span><span class="switch ${g.main ? 'on' : ''}"></span></button>`}`;
+    ${g.doneAt ? '' : g.main
+      ? `<button class="g-mainbtn on" data-action="g-main" data-id="${g.id}">${ico('star')} Это цель года · снять</button>`
+      : `<button class="g-mainbtn" data-action="g-main" data-id="${g.id}">${ico('star')} Сделать целью года</button>`}`;
   if (kind === 'count') {
     return head + (g.source === 'workouts'
       ? `<div class="hint">Считается само: каждая тренировка в разделе «Спорт» после ${fmtDeadline(g.created)} прибавляет единицу.</div>`
@@ -1507,6 +1500,7 @@ function goalEditorHtml() {
     ${g.id ? '' : `<div class="seg" style="margin-bottom:6px">${kinds}</div><div class="hint" style="margin-top:4px">${kindHelp}</div>`}
     <div class="group"><input id="g-name" class="field" placeholder="Например: Прочитать 12 книг" value="${esc(g.name)}" maxlength="50"></div>
     ${fields}
+    <div class="group" style="margin-top:12px"><button class="set-row" data-action="g-edit-main"><span class="ic">${ico('star')}</span><span class="lbl">Цель года</span><span class="switch ${g.main ? 'on' : ''}"></span></button></div>
     <div class="group-title">Значок</div>
     <div class="emoji-grid">${EMOJIS.map((e) => `<button class="em ${e === g.emoji ? 'sel' : ''}" data-action="g-emoji" data-e="${e}">${glyph(e)}</button>`).join('')}</div>
     <div class="group" style="margin-top:18px"><label class="cell">Срок<input id="g-deadline" type="date" value="${g.deadline || ''}"></label></div>
@@ -1528,8 +1522,8 @@ function syncGoalFields() {
 }
 function openGoalEditor(id) {
   const g = id ? findGoal(id) : null;
-  ui.gEdit = g ? { id: g.id, name: g.name, emoji: g.emoji, deadline: g.deadline, kind: g.kind || 'steps', target: g.target || '', unit: g.unit || '', habitId: g.habitId || '', source: g.source || '' }
-    : { id: '', name: '', emoji: 'target', deadline: '', stepsText: '', kind: 'steps', target: '', unit: '', habitId: '', source: '' };
+  ui.gEdit = g ? { id: g.id, main: !!g.main, name: g.name, emoji: g.emoji, deadline: g.deadline, kind: g.kind || 'steps', target: g.target || '', unit: g.unit || '', habitId: g.habitId || '', source: g.source || '' }
+    : { id: '', main: !S.goals.some((x) => x.main && !x.doneAt), name: '', emoji: 'target', deadline: '', stepsText: '', kind: 'steps', target: '', unit: '', habitId: '', source: '' };
   if (g) updateSheet(goalEditorHtml()); else openSheet(goalEditorHtml());
 }
 function saveGoal() {
@@ -1552,12 +1546,14 @@ function saveGoal() {
     Object.assign(extra, { target: Math.round(num * 10) / 10 });
     if (!e.id) extra.start = w.kg;
   }
+  if (e.main) S.goals.forEach((x) => { if (x.id !== e.id) x.main = false; });
+  extra.main = !!e.main;
   if (e.id) {
     Object.assign(findGoal(e.id), { name, emoji: e.emoji, deadline: e.deadline || '' }, extra);
     ui.gEdit = null; commit(); ui.gOpen = e.id; updateSheet(goalViewHtml());
   } else {
     const steps = (e.stepsText || '').split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 30).map((s) => ({ id: uid(), name: s.slice(0, 60), done: false }));
-    const g = { id: uid(), name, emoji: e.emoji, deadline: e.deadline || '', steps: kind === 'steps' ? steps : [], created: todayKey(), doneAt: null, kind, value: 0, main: !S.goals.some((x) => x.main && !x.doneAt), ...extra };
+    const g = { id: uid(), name, emoji: e.emoji, deadline: e.deadline || '', steps: kind === 'steps' ? steps : [], created: todayKey(), doneAt: null, kind, value: 0, ...extra };
     S.goals.push(g); ui.gEdit = null; commit(); ui.gOpen = g.id; updateSheet(goalViewHtml()); toast('🎯 Цель поставлена');
   }
 }
@@ -2654,6 +2650,15 @@ document.addEventListener('click', (ev) => {
       break;
     }
     case 'g-main': { const g = findGoal(id); if (!g) break; const on = !g.main; S.goals.forEach((x) => { x.main = false; }); g.main = on; commit(); updateSheet(goalViewHtml()); break; }
+    case 'g-edit-main': syncGoalFields(); ui.gEdit.main = !ui.gEdit.main; updateSheet(goalEditorHtml()); break;
+    case 'g-pick-main': {
+      const list = S.goals.filter((x) => !x.doneAt);
+      openSheet(`<div class="sheet-head"><span style="width:60px"></span><div class="sheet-title">Цель года</div><button class="link" data-action="close-sheet" style="width:60px;text-align:right">Закрыть</button></div>
+        <div class="hint">Выберите главную цель — она будет крупно сверху.</div>
+        <div class="gl-list" style="margin-top:8px">${list.map((x) => `<button class="gl-card pick" data-action="g-set-main" data-id="${x.id}"><div class="gl-top"><span class="t-ic">${glyph(x.emoji)}</span><span class="gl-name">${esc(x.name)}</span><span class="chev">›</span></div></button>`).join('')}</div>`);
+      break;
+    }
+    case 'g-set-main': { S.goals.forEach((x) => { x.main = x.id === id; }); commit(); closeSheet(); toast('★ Цель года выбрана'); break; }
     case 'g-done-toggle': ui.showDoneGoals = !ui.showDoneGoals; render(); break;
     case 'g-open': openGoal(id); break;
     case 'g-edit': openGoalEditor(id); break;

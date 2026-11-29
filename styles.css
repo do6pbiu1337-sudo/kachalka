@@ -752,3 +752,12 @@ html[data-theme="night"] .tab-pill{background:rgba(24,33,74,.97);box-shadow:0 8p
 .g-big span{font-size:14px;font-weight:500;color:var(--text2)}
 .g-mainrow{margin-top:14px;background:var(--card);border-radius:16px}
 .cell select{border:0;background:transparent;color:var(--accent);font:inherit;text-align:right;max-width:190px;outline:none}
+
+/* ---------- версия 20: заметная «Цель года» ---------- */
+.g-mainbtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:46px;margin-top:14px;border-radius:14px;
+  background:rgba(255,200,61,.16);color:#FFC83D;font-weight:600;font-size:16px;border:1px solid rgba(255,200,61,.35)}
+.g-mainbtn svg{width:18px;height:18px}
+.g-mainbtn.on{background:transparent;color:var(--text2);border-color:var(--glass-b)}
+.gl-empty{width:100%;text-align:left;border-style:dashed}
+.gl-card.pick{width:100%;text-align:left}
+.gl-top .chev{color:var(--text3);font-size:20px}
