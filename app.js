@@ -432,7 +432,7 @@ function checkAchievements() {
   achievements().forEach((a) => {
     if (a.ok && !S.ach.includes(a.id)) {
       S.ach.push(a.id);
-      setTimeout(() => toast(`🏅 Достижение: ${a.n}`), 1400);
+      // всплывашка о достижении отключена: достижения скрыты (версия 16)
     }
   });
 }
@@ -442,7 +442,7 @@ function commit(lvBefore) {
   checkAchievements();
   save();
   const L = levelInfo();
-  if (lvBefore != null && L.i > lvBefore) {
+  if (false && lvBefore != null && L.i > lvBefore) { // уровни скрыты по просьбе (версия 16)
     setTimeout(() => celebrate('trophy', `Новый уровень: ${L.cur.name}!`, `Уровень ${L.i + 1}. Так держать${S.settings.name ? ', ' + S.settings.name : ''}!`), 500);
   }
   render();
@@ -623,7 +623,7 @@ function habitRow(h, k) {
 
 /* ----- Прогресс: статистика ----- */
 function statsHtml() {
-  const L = levelInfo(), t = todayKey();
+  const t = todayKey();
   let cols = '', sum7 = 0, n7 = 0, sum28 = 0, n28 = 0;
   for (let i = 27; i >= 0; i--) {
     const k = addDays(t, -i), s = dayStats(k);
@@ -632,16 +632,8 @@ function statsHtml() {
     if (!off && !(k === t && s.done < s.total)) { sum28 += s.pct; n28++; if (i < 7) { sum7 += s.pct; n7++; } }
   }
   const avg7 = n7 ? Math.round(sum7 / n7 * 100) : 0, avg28 = n28 ? Math.round(sum28 / n28 * 100) : 0;
-  const habits = activeHabits().map((h) => ({ h, s: streak(h, t), b: bestStreak(h), r: rate(h) }));
-  const ach = achievements();
   return `
-    <div class="card level-card" style="margin-top:14px">
-      <div class="lvl-badge">${L.i + 1}</div>
-      <div class="lvl-info"><div class="eyebrow">Уровень ${L.i + 1}</div><div class="lvl-name">${L.cur.name}</div>
-        <div class="bar"><i style="width:${Math.round(L.pct * 100)}%"></i></div>
-        <div class="lvl-sub">${L.next ? `${fmtNum(L.earned)} из ${fmtNum(L.next.min)} ★ до уровня «${L.next.name}»` : 'Максимальный уровень. Вы — титан!'}</div></div>
-    </div>
-    <div class="section-title">Последние 4 недели</div>
+    <div class="section-title" style="margin-top:14px">Последние 4 недели</div>
     <div class="card">
       <div class="chart">${cols}</div>
       <div class="chart-axis"><span>${fmtDayTitle(addDays(t, -27))}</span><span>сегодня</span></div>
@@ -650,16 +642,7 @@ function statsHtml() {
       <div class="stat"><b>${avg7}%</b><span>за неделю</span></div>
       <div class="stat"><b>${avg28}%</b><span>за 4 недели</span></div>
       <div class="stat"><b>${perfectDays()}</b><span>${plural(perfectDays(), 'идеальный день', 'идеальных дня', 'идеальных дней')}</span></div>
-    </div>
-    <div class="section-title">Серии</div>
-    <div class="list">${habits.length ? habits.map(({ h, s, b, r }) => `
-      <div class="row" data-action="habit-menu" data-id="${h.id}">
-        <div class="row-emoji">${glyph(h.emoji)}</div>
-        <div class="row-main"><div class="row-title"><span class="t">${esc(h.name)}</span></div>
-          <div class="row-sub">серия ${s} · рекорд ${b} · выполнено ${r}%</div></div></div>`).join('') : '<div class="empty">Дел пока нет</div>'}
-    </div>
-    <div class="section-title">Достижения <span class="more" style="color:var(--text2)">${ach.filter((a) => a.ok).length} из ${ach.length}</span></div>
-    <div class="ach-grid">${ach.map((a) => `<div class="ach ${a.ok ? '' : 'locked'}"><div class="e">${ico(a.e)}</div><div class="n">${a.n}</div><div class="d">${a.d}</div></div>`).join('')}</div>`;
+    </div>`;
 }
 
 /* ----- Награды ----- */
@@ -673,7 +656,6 @@ function renderRewards(embedded) {
     <div class="balance"${embedded ? ' style="margin-top:14px"' : ''}>
       <div class="big">★ ${fmtNum(bal)}</div>
       <div class="lbl">${plural(bal, 'очко', 'очка', 'очков')} на счету</div>
-      <div class="lvl">Уровень ${L.i + 1} · ${L.cur.name}</div>
     </div>
     <div class="section-title">Магазин наград</div>
     <div class="list">${rewards.length ? rewards.map((r) => {
@@ -726,7 +708,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 15</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 16</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -1157,12 +1139,6 @@ function renderProgress() {
   const bTile = b ? `<button class="s-tile" data-action="health-view" data-v="bp"><span class="s-lbl">Давление</span><b>${b.sys}/${b.dia}</b>
       ${bpBadge(bpLevel(b.sys, b.dia))}<span class="s-sub">${fmtStamp(b.ts)}</span></button>`
     : `<button class="s-tile" data-action="bp-new"><span class="s-lbl">Давление</span><b class="dim">—</b><span class="s-sub">Записать давление</span></button>`;
-  // серия и уровень
-  const cur = activeHabits().reduce((m, h) => Math.max(m, streak(h, t)), 0);
-  const best = S.habits.reduce((m, h) => Math.max(m, bestStreak(h)), 0);
-  const sTile = `<button class="s-tile" data-action="prog-view" data-v="stats"><span class="s-lbl">Серия</span><b>${cur} <small>${plural(cur, 'день', 'дня', 'дней')}</small></b><span class="s-sub">рекорд ${best}</span></button>`;
-  const lTile = `<button class="s-tile" data-action="prog-view" data-v="stats"><span class="s-lbl">Уровень ${L.i + 1}</span><b>${L.cur.name}</b>
-      <div class="bar"><i style="width:${Math.round(L.pct * 100)}%"></i></div><span class="s-sub">${L.next ? `${fmtNum(L.earned)} / ${fmtNum(L.next.min)} ★` : 'максимум'}</span></button>`;
   // ближайшая цель
   const g = S.goals.filter((x) => !x.doneAt).sort((a, b2) => goalPct(b2) - goalPct(a))[0];
   const gTile = g ? `<button class="s-tile wide" data-action="prog-view" data-v="goals"><span class="g-ic">${glyph(g.emoji)}</span>
@@ -1170,7 +1146,6 @@ function renderProgress() {
       <span class="s-sub">${g.steps.filter((x) => x.done).length} из ${g.steps.length}</span></button>`
     : `<button class="s-tile wide" data-action="prog-view" data-v="goals"><span class="g-ic">${ico('target')}</span><span class="g-main"><span class="g-name">Поставить цель</span>
       <span class="s-sub">большую цель по шагам</span></span><span class="chev">›</span></button>`;
-  const ach = achievements();
   return `<header class="lg-header"><div><div class="eyebrow">Ваши успехи</div><h1>Прогресс</h1></div></header>
     <div class="card rings-card" data-action="prog-view" data-v="stats">
       ${rings3([st.total ? st.done / st.total : 0, sportMin / SPORT_GOAL_MIN, todayPts / maxPts])}
@@ -1180,9 +1155,7 @@ function renderProgress() {
         <div><i style="background:var(--ring3)"></i>Очки<b>+${fmtNum(todayPts)} ★</b></div>
       </div>
     </div>
-    <div class="s-grid">${wTile}${bTile}${sTile}${lTile}${gTile}</div>
-    <div class="section-title">Достижения <span class="more" style="color:var(--text2)">${ach.filter((a) => a.ok).length} из ${ach.length}</span></div>
-    <div class="ach-strip" data-action="prog-view" data-v="stats">${ach.slice().sort((a, b2) => b2.ok - a.ok).map((a) => `<span class="ach-dot ${a.ok ? '' : 'locked'}" title="${esc(a.n)}">${ico(a.e)}</span>`).join('')}</div>
+    <div class="s-grid">${wTile}${bTile}${gTile}</div>
     <button class="set-row shop-row" data-action="prog-view" data-v="rewards"><span class="ic">${ico('gift')}</span><span class="lbl">Магазин наград</span><span class="val">★ ${fmtNum(balance())}</span><span class="chev">›</span></button>
     <div class="hint">Нажмите на любую плитку, чтобы открыть подробности.</div>`;
 }
