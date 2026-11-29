@@ -398,3 +398,28 @@ h1{font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:3
 .step-row{min-height:54px;cursor:default}
 .step-del{color:var(--text3);font-size:15px;width:30px;height:30px;flex:none}
 textarea.field{resize:none;font-family:inherit;line-height:1.4}
+
+/* Спорт дома (часть 6) */
+#workout{position:fixed;inset:0;z-index:45;background:var(--bg);display:none;overflow:auto}
+#workout.show{display:block}
+.wk-top{justify-content:space-between}
+.wk-progress{color:var(--text2);font-size:15px;font-variant-numeric:tabular-nums}
+.wk-bar{align-self:stretch;height:4px;border-radius:2px;background:var(--fill);overflow:hidden;margin-bottom:6px}
+.wk-bar i{display:block;height:100%;background:var(--accent);transition:width .4s}
+.wk-label{color:var(--text2);font-size:15px;margin:-18px 0 16px}
+.wk-reps{width:240px;height:240px;border-radius:50%;border:14px solid var(--fill);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.wk-reps b{font-size:72px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums}
+.wk-reps span{color:var(--text2);font-size:15px;margin-top:6px}
+.wk-desc{color:var(--text2);font-size:15px;line-height:1.45;text-align:center;margin-top:18px;max-width:340px}
+.wk-next{color:var(--text2);font-size:15px;margin-top:18px;text-align:center}
+.wk-next,.wk-desc{min-height:22px}
+#workout .timer-btns{margin-top:22px}
+.ring.rest .ring-fg{stroke:var(--green)}
+.sp-title{font-size:20px;font-weight:700;margin:4px 0 2px}
+.sp-chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.sp-chips .chip{height:auto;padding:5px 10px;font-size:13px}
+.chip.on{background:var(--accent);color:#fff}
+.tip-card{margin-bottom:12px;line-height:1.45}
+.tip-card .eyebrow{margin-bottom:4px}
+.warn-card{margin-bottom:12px}
+.quick-row{background:var(--card);border-radius:var(--radius);margin-top:12px}

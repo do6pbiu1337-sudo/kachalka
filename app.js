@@ -82,7 +82,7 @@ function fmtStamp(ts) {
 
 /* ---------- Данные ---------- */
 let S;
-const ui = { tab: 'today', day: todayKey(), lastToday: todayKey(), edit: null, redit: null, timer: null, confirmCb: null, bpRange: 30, bpEdit: null, progView: 'goals', wRange: 90, wEdit: null, gOpen: null, gEdit: null };
+const ui = { tab: 'today', day: todayKey(), lastToday: todayKey(), edit: null, redit: null, timer: null, confirmCb: null, bpRange: 30, bpEdit: null, progView: 'goals', wRange: 90, wEdit: null, gOpen: null, gEdit: null, exFilter: 'all', spPicking: false, wk: null };
 
 function defaultState() {
   const t = todayKey();
@@ -107,13 +107,15 @@ function defaultState() {
     bp: [],
     weight: [],
     goals: [],
+    workouts: [],
+    sport: { prog: '', done: 0, finished: 0 },
     rewards: [
       { id: uid(), name: 'Пицца', emoji: '🍕', price: 300 },
       { id: uid(), name: 'Поход в кино', emoji: '🎬', price: 600 },
       { id: uid(), name: 'Новая игра', emoji: '🎮', price: 1500 },
     ],
     ach: [],
-    settings: { theme: 'auto', accent: 'orange', name: 'Босс', hideInstall: false, push: defaultPush(), bp: { remind: '' }, weight: defaultWeight() },
+    settings: { theme: 'auto', accent: 'orange', name: 'Босс', hideInstall: false, push: defaultPush(), bp: { remind: '' }, weight: defaultWeight(), sport: { rTime: '', rDays: [1, 3, 5] } },
   };
 }
 function defaultWeight() { return { goal: 0, goalStart: 0, rTime: '', rDay: 7 }; }
@@ -131,11 +133,14 @@ function normalize(data) {
   data.bp = Array.isArray(data.bp) ? data.bp : [];
   data.weight = Array.isArray(data.weight) ? data.weight : [];
   data.goals = Array.isArray(data.goals) ? data.goals : [];
+  data.workouts = Array.isArray(data.workouts) ? data.workouts : [];
+  data.sport = { prog: '', done: 0, finished: 0, ...(data.sport || {}) };
   data.settings = { ...d.settings, ...(data.settings || {}) };
   const p = data.settings.push || {};
   data.settings.push = { ...defaultPush(), ...p, quiet: { ...defaultPush().quiet, ...(p.quiet || {}) } };
   data.settings.bp = { remind: '', ...(data.settings.bp || {}) };
   data.settings.weight = { ...defaultWeight(), ...(data.settings.weight || {}) };
+  data.settings.sport = { rTime: '', rDays: [1, 3, 5], ...(data.settings.sport || {}) };
   return data;
 }
 
@@ -276,6 +281,7 @@ function achievements() {
   const earned = earnedTotal();
   const spent = S.ledger.some((l) => l.kind === 'spend');
   const goalsDone = S.goals.filter((g) => g.doneAt).length;
+  const wkN = S.workouts.length;
   const wl = S.weight.slice().sort((a, b) => a.ts - b.ts);
   let peak = 0, lost = 0;
   wl.forEach((e) => { peak = Math.max(peak, e.kg); lost = Math.max(lost, peak - e.kg); });
@@ -290,6 +296,9 @@ function achievements() {
     { id: 'perfect10', e: '🗓️', n: 'Железный', d: '10 идеальных дней', ok: perfect >= 10 },
     { id: 'streak30', e: '🏅', n: 'Месяц силы', d: 'Серия 30 дней', ok: best >= 30 },
     { id: 'legend', e: '👑', n: 'Легенда', d: 'Уровень «Легенда»', ok: earned >= 6000 },
+    { id: 'wk1', e: '👟', n: 'Разминулся', d: 'Первая тренировка', ok: wkN >= 1 },
+    { id: 'wk20', e: '🏃', n: 'Спортсмен', d: '20 тренировок', ok: wkN >= 20 },
+    { id: 'prog1', e: '🏅', n: 'От и до', d: 'Пройти программу', ok: (S.sport.finished || 0) >= 1 },
     { id: 'goal1', e: '🎯', n: 'В яблочко', d: 'Первая цель', ok: goalsDone >= 1 },
     { id: 'goal5', e: '🚀', n: 'Целеустремлённый', d: '5 целей', ok: goalsDone >= 5 },
     { id: 'minus5', e: '⚖️', n: 'Минус 5', d: 'Сбросить 5 кг', ok: lost >= 5 },
@@ -331,7 +340,7 @@ function ring(pct, size, stroke, cls = '') {
 function render() {
   applyTheme();
   const v = $('#view');
-  v.innerHTML = { today: renderToday, progress: renderProgress, bp: renderBp, rewards: renderRewards, settings: renderSettings }[ui.tab]();
+  v.innerHTML = { today: renderToday, progress: renderProgress, sport: renderSport, bp: renderBp, rewards: renderRewards, settings: renderSettings }[ui.tab]();
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
 }
 
@@ -457,14 +466,14 @@ function statsHtml() {
 }
 
 /* ----- Награды ----- */
-function renderRewards() {
+function renderRewards(embedded) {
   const bal = balance(), L = levelInfo();
   const rewards = S.rewards.slice().sort((a, b) => a.price - b.price);
   const hist = S.ledger.slice().sort((a, b) => b.ts - a.ts).slice(0, 40);
   return `
-    <header class="lg-header"><div><div class="eyebrow">Копите и тратьте</div><h1>Награды</h1></div>
-      <div class="hdr-actions"><button class="icon-btn" data-action="reward-new" aria-label="Новая награда">${ICON_PLUS}</button></div></header>
-    <div class="balance">
+    ${embedded ? '' : `<header class="lg-header"><div><div class="eyebrow">Копите и тратьте</div><h1>Награды</h1></div>
+      <div class="hdr-actions"><button class="icon-btn" data-action="reward-new" aria-label="Новая награда">${ICON_PLUS}</button></div></header>`}
+    <div class="balance"${embedded ? ' style="margin-top:14px"' : ''}>
       <div class="big">★ ${fmtNum(bal)}</div>
       <div class="lbl">${plural(bal, 'очко', 'очка', 'очков')} на счету</div>
       <div class="lvl">Уровень ${L.i + 1} · ${L.cur.name}</div>
@@ -524,11 +533,10 @@ function renderSettings() {
 
     <div class="group-title">Скоро в Качалке</div>
     <div class="group">
-      ${[['📷', 'Фото тонометра', 'цифры заполнятся сами по фото экрана'],
-         ['🏋️', 'Спорт дома', 'программы, таймер, советы']]
+      ${[['📷', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${i}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 4</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 5</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -605,6 +613,11 @@ function pushPayload(sub) {
   if (ws.rTime) {
     habits.push({ id: 'w', name: 'Взвеситься', emoji: '⚖️', days: [ws.rDay], remind: ws.rTime, points: W_POINTS });
     if (weighedToday()) closed.push('w');
+  }
+  const sr = S.settings.sport;
+  if (sr.rTime && sr.rDays.length) {
+    habits.push({ id: 'sp', name: 'Тренировка', emoji: '🏋️', days: sr.rDays, remind: sr.rTime, points: WORKOUT_POINTS });
+    if (S.workouts.some((w) => dkey(new Date(w.ts)) === t)) closed.push('sp');
   }
   return {
     id: p.id, token: p.token, sub: sub.toJSON ? sub.toJSON() : sub,
@@ -913,11 +926,11 @@ const findGoal = (id) => S.goals.find((g) => g.id === id);
 const fmtDeadline = (k) => { const d = parseKey(k); return d.getDate() + ' ' + MONTHS[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); };
 
 function renderProgress() {
-  const tabs = [['goals', 'Цели и вес'], ['stats', 'Статистика']]
+  const tabs = [['goals', 'Цели и вес'], ['stats', 'Статистика'], ['rewards', 'Награды']]
     .map(([v, l]) => `<button class="${ui.progView === v ? 'on' : ''}" data-action="prog-view" data-v="${v}">${l}</button>`).join('');
   return `<header class="lg-header"><div><div class="eyebrow">Ваши успехи</div><h1>Прогресс</h1></div></header>
     <div class="seg" style="margin-bottom:6px">${tabs}</div>
-    ${ui.progView === 'goals' ? goalsHtml() : statsHtml()}`;
+    ${ui.progView === 'goals' ? goalsHtml() : ui.progView === 'rewards' ? renderRewards(true) : statsHtml()}`;
 }
 
 /* ----- Вес ----- */
@@ -1146,6 +1159,372 @@ function toggleStep(g, sid, lvBefore) {
   if (!all && g.doneAt) { g.doneAt = null; removeLedger('goal|' + g.id); }
   commit(lvBefore); updateSheet(goalViewHtml());
   if (s.done) toast(`+${STEP_POINTS} ★  ${s.name}`);
+}
+
+/* =========================================================
+   СПОРТ ДОМА (часть 6)
+   S.workouts = [{ id, ts, prog, title, sec, steps }]  — журнал тренировок
+   S.sport    = { prog: id программы или '', done: сколько тренировок программы сделано, started }
+   ========================================================= */
+const WORKOUT_POINTS = 30;      // за тренировку (не больше 2 в день)
+const PROGRAM_BONUS = 200;      // за всю программу
+const EQUIP = { none: 'Без инвентаря', db: 'Гантели', band: 'Резинка', mat: 'Коврик' };
+
+// Библиотека упражнений. t: 'reps' — на повторения, 'time' — на время. side: делать на каждую сторону
+const EX = {
+  march: { n: 'Ходьба на месте', e: '🚶', eq: 'none', m: 'Разминка', t: 'time', d: 'Шагайте на месте, высоко поднимая колени и работая руками. Дышите спокойно.' },
+  armcircle: { n: 'Круги руками', e: '🔄', eq: 'none', m: 'Разминка', t: 'time', d: 'Руки в стороны, делайте круги: половину времени вперёд, половину назад.' },
+  hiphinge: { n: 'Наклоны с прямой спиной', e: '🙇', eq: 'none', m: 'Разминка', t: 'time', d: 'Руки на поясе, ноги на ширине плеч. Отводите таз назад и наклоняйтесь, спина прямая. Без рывков.' },
+  squat: { n: 'Приседания', e: '🏋️', eq: 'none', m: 'Ноги', t: 'reps', d: 'Ноги на ширине плеч, носки чуть врозь. Отводите таз назад, будто садитесь на стул. Колени смотрят туда же, куда носки, пятки не отрываются.' },
+  lunge: { n: 'Выпады назад', e: '🦵', eq: 'none', m: 'Ноги', t: 'reps', side: true, d: 'Шагните одной ногой назад и опуститесь, пока оба колена не согнутся примерно под прямым углом. Вернитесь. Если тяжело — держитесь за стул.' },
+  bridge: { n: 'Ягодичный мостик', e: '🌉', eq: 'mat', m: 'Ягодицы', t: 'reps', d: 'Лёжа на спине, колени согнуты, стопы на полу. Поднимайте таз вверх, сжимая ягодицы, на секунду задержитесь и опуститесь.' },
+  calf: { n: 'Подъёмы на носки', e: '🦶', eq: 'none', m: 'Икры', t: 'reps', d: 'Встаньте ровно, можно держаться за стену. Медленно поднимитесь на носки и так же медленно опуститесь.' },
+  wallsit: { n: 'Стульчик у стены', e: '🧱', eq: 'none', m: 'Ноги', t: 'time', d: 'Спиной к стене опуститесь, будто сидите на невидимом стуле. Колени не дальше носков. Дышите, не задерживайте дыхание.' },
+  wallpush: { n: 'Отжимания от стены', e: '🧍', eq: 'none', m: 'Грудь, руки', t: 'reps', d: 'Руки на стене на уровне груди. Тело прямое. Сгибайте руки, приближая грудь к стене, и выпрямляйте.' },
+  kneepush: { n: 'Отжимания с колен', e: '💪', eq: 'mat', m: 'Грудь, руки', t: 'reps', d: 'Упор на ладони и колени, тело от колен до головы — прямая линия. Опускайтесь грудью к полу и выжимайте себя вверх.' },
+  plank: { n: 'Планка', e: '🪵', eq: 'mat', m: 'Пресс', t: 'time', d: 'Упор на предплечья и носки (новичкам можно на колени). Тело прямое, живот подтянут. Дышите ровно.' },
+  sideplank: { n: 'Боковая планка с колен', e: '📐', eq: 'mat', m: 'Пресс', t: 'time', side: true, d: 'Лёжа на боку, упор на предплечье и колено. Поднимите таз, чтобы тело стало прямым. Половину времени на одну сторону, половину — на другую.' },
+  climber: { n: 'Скалолаз медленно', e: '🧗', eq: 'mat', m: 'Всё тело', t: 'time', d: 'Упор лёжа на прямых руках. По очереди подтягивайте колени к груди. Медленно и под контролем, без прыжков.' },
+  highknee: { n: 'Высокие колени', e: '🏃', eq: 'none', m: 'Кардио', t: 'time', d: 'Шаг на месте, поднимая колени как можно выше. Можно быстрее, если комфортно. Без прыжков — бережём суставы.' },
+  sidestep: { n: 'Шаги в сторону с руками', e: '⭐️', eq: 'none', m: 'Кардио', t: 'time', d: 'Шаг вправо — руки вверх, приставили ногу — руки вниз. Затем влево. Лёгкая замена прыжкам «звёздочка».' },
+  stepburpee: { n: 'Шаговое берпи', e: '🔥', eq: 'mat', m: 'Всё тело', t: 'time', d: 'Присядьте, руки на пол, по очереди отшагните ногами в упор лёжа, вернитесь шагами и встаньте. Без прыжков.' },
+  crunch: { n: 'Скручивания', e: '🌀', eq: 'mat', m: 'Пресс', t: 'reps', d: 'Лёжа на спине, колени согнуты. Руки у висков, не тяните голову. Поднимайте плечи от пола за счёт пресса.' },
+  superman: { n: 'Супермен', e: '🦸', eq: 'mat', m: 'Спина', t: 'reps', d: 'Лёжа на животе, руки вперёд. Одновременно приподнимите руки и ноги на пару сантиметров, задержитесь на секунду.' },
+  birddog: { n: 'Птица-собака', e: '🐕', eq: 'mat', m: 'Спина', t: 'reps', side: true, d: 'На четвереньках вытяните вперёд правую руку и назад левую ногу. Задержитесь на 2 секунды, смените сторону. Спина ровная.' },
+  goblet: { n: 'Гоблет-присед с гантелью', e: '🏋️', eq: 'db', m: 'Ноги', t: 'reps', d: 'Держите одну гантель вертикально у груди. Приседайте, как в обычном приседе, локти между коленями. Спина прямая.' },
+  dbfloor: { n: 'Жим гантелей лёжа на полу', e: '🛏️', eq: 'db', m: 'Грудь', t: 'reps', d: 'Лёжа на спине, колени согнуты, гантели над грудью. Опускайте локти до пола и выжимайте гантели вверх. Выдох на усилии.' },
+  dbrow: { n: 'Тяга гантели в наклоне', e: '🚣', eq: 'db', m: 'Спина', t: 'reps', side: true, d: 'Упритесь рукой и коленом в стул или диван. Свободной рукой тяните гантель к поясу, локоть вдоль тела. Спина ровная.' },
+  dbpress: { n: 'Жим гантелей стоя', e: '🙌', eq: 'db', m: 'Плечи', t: 'reps', d: 'Гантели у плеч. Выжимайте их вверх, не прогибая поясницу, и медленно опускайте. Живот подтянут.' },
+  rdl: { n: 'Румынская тяга с гантелями', e: '🧎', eq: 'db', m: 'Задняя поверхность бедра', t: 'reps', d: 'Гантели перед бёдрами. Колени чуть согнуты. Отводите таз назад, скользя гантелями вдоль ног до середины голени. Спина всё время прямая.' },
+  curl: { n: 'Сгибания на бицепс', e: '💪', eq: 'db', m: 'Руки', t: 'reps', d: 'Стоя, гантели в опущенных руках. Сгибайте руки в локтях, не раскачиваясь корпусом, и медленно опускайте.' },
+  lateral: { n: 'Разведения гантелей в стороны', e: '🕊️', eq: 'db', m: 'Плечи', t: 'reps', d: 'Лёгкие гантели. Поднимайте прямые руки в стороны до уровня плеч, локти чуть согнуты. Опускайте медленно.' },
+  bandrow: { n: 'Тяга резинки к поясу', e: '🎗️', eq: 'band', m: 'Спина', t: 'reps', d: 'Закрепите резинку на уровне пояса (или зацепите за стопы сидя). Тяните к поясу, сводя лопатки.' },
+  bandpull: { n: 'Разведение резинки перед грудью', e: '↔️', eq: 'band', m: 'Плечи, осанка', t: 'reps', d: 'Резинка в прямых руках перед грудью. Разводите руки в стороны, сводя лопатки, и медленно возвращайте.' },
+  bandwalk: { n: 'Шаги в сторону с резинкой', e: '🦀', eq: 'band', m: 'Ягодицы', t: 'time', d: 'Резинка над коленями. Полуприсед, шагайте в сторону, не сводя колени. Половину времени вправо, половину влево.' },
+  catcow: { n: 'Кошка-корова', e: '🐈', eq: 'mat', m: 'Растяжка', t: 'time', d: 'На четвереньках. На вдохе прогните спину, на выдохе округлите. Медленно, в ритме дыхания.' },
+  child: { n: 'Поза ребёнка', e: '🧒', eq: 'mat', m: 'Растяжка', t: 'time', d: 'Сядьте на пятки, наклонитесь вперёд и вытяните руки по полу. Расслабьтесь и дышите.' },
+  hamstr: { n: 'Растяжка задней поверхности бедра', e: '🦵', eq: 'mat', m: 'Растяжка', t: 'time', side: true, d: 'Сидя, одна нога вытянута. Тянитесь грудью к колену с прямой спиной до лёгкого натяжения. Половину времени на каждую ногу.' },
+  chest: { n: 'Растяжка груди у стены', e: '🚪', eq: 'none', m: 'Растяжка', t: 'time', side: true, d: 'Ладонь и предплечье на стене, разворачивайте корпус от стены до лёгкого натяжения в груди. Смените сторону на середине.' },
+  quad: { n: 'Растяжка передней поверхности бедра', e: '🦩', eq: 'none', m: 'Растяжка', t: 'time', side: true, d: 'Стоя, держась за стену, возьмите стопу рукой и подтяните пятку к ягодице. Колени рядом. Смените ногу на середине.' },
+  twist: { n: 'Скручивание лёжа', e: '🌪️', eq: 'mat', m: 'Растяжка', t: 'time', side: true, d: 'Лёжа на спине, согнутые колени опустите вбок, плечи на полу. Смените сторону на середине.' },
+};
+
+// Программы. Каждая тренировка: разминка (warm), основная часть (main), заминка (cool).
+// type 'circuit' — круги на время; 'sets' — подходы на повторения.
+const PROGRAMS = [
+  {
+    id: 'fat', name: 'Похудение · старт', e: '🔥', per: 3, weeks: 4, eq: ['none', 'mat'],
+    desc: 'Лёгкие круговые тренировки без прыжков: пульс повышается, суставы целы. 3 раза в неделю, около 20 минут.',
+    type: 'circuit',
+    days: [
+      ['squat', 'kneepush', 'highknee', 'bridge', 'plank', 'sidestep'],
+      ['lunge', 'wallpush', 'climber', 'calf', 'crunch', 'stepburpee'],
+    ],
+    // по неделям: работа / отдых (сек) и число кругов
+    load: [{ work: 30, rest: 30, rounds: 2 }, { work: 30, rest: 30, rounds: 3 }, { work: 35, rest: 25, rounds: 3 }, { work: 40, rest: 20, rounds: 3 }],
+    reps: 12,
+  },
+  {
+    id: 'mass', name: 'Сила и масса · старт', e: '💪', per: 3, weeks: 4, eq: ['db', 'band', 'mat'],
+    desc: 'Гантели и резинка, подходы на повторения с отдыхом. Тренировки А и Б по очереди, около 30 минут.',
+    type: 'sets',
+    days: [
+      [['goblet', 10], ['dbfloor', 10], ['dbrow', 10], ['bridge', 12], ['plank', 20]],
+      [['rdl', 10], ['dbpress', 8], ['bandrow', 12], ['lunge', 8], ['sideplank', 20]],
+    ],
+    load: [{ sets: 2, plus: 0, rest: 60 }, { sets: 2, plus: 2, rest: 60 }, { sets: 3, plus: 0, rest: 75 }, { sets: 3, plus: 2, rest: 75 }],
+  },
+  {
+    id: 'back', name: 'Здоровая спина', e: '🧘', per: 3, weeks: 4, eq: ['mat', 'band'],
+    desc: 'Укрепление спины и пресса, осанка и мягкая растяжка. Спокойный темп, около 15 минут.',
+    type: 'circuit',
+    days: [['catcow', 'birddog', 'bridge', 'superman', 'bandpull', 'child', 'twist']],
+    load: [{ work: 30, rest: 15, rounds: 2 }, { work: 35, rest: 15, rounds: 2 }, { work: 40, rest: 15, rounds: 2 }, { work: 45, rest: 15, rounds: 2 }],
+    reps: 10,
+  },
+  {
+    id: 'morning', name: 'Зарядка 7 минут', e: '☀️', per: 7, weeks: 0, eq: ['none'],
+    desc: 'Каждый день, без инвентаря. Разбудить тело и настроение.',
+    type: 'circuit', noWarm: true,
+    days: [['march', 'armcircle', 'squat', 'wallpush', 'hiphinge', 'calf', 'sidestep', 'quad', 'chest', 'march']],
+    load: [{ work: 35, rest: 5, rounds: 1 }],
+    reps: 10,
+  },
+];
+const findProg = (id) => PROGRAMS.find((p) => p.id === id);
+const WARM = ['march', 'armcircle', 'hiphinge'];
+const COOL = ['quad', 'hamstr', 'chest'];
+
+const TIPS = [
+  'Пейте воду во время тренировки маленькими глотками — особенно если жарко.',
+  'Не задерживайте дыхание на усилии: выдох — когда тяжело, вдох — когда легко. Это важно и для давления.',
+  'Лучше сделать 10 минут сегодня, чем час «когда-нибудь». Регулярность важнее рекордов.',
+  'Мышечная боль на 1–2 день после тренировки — нормально. Острая боль в суставе — повод остановиться.',
+  'Сон 7–8 часов — тоже часть тренировки: мышцы восстанавливаются именно ночью.',
+  'Медленное движение вниз нагружает мышцы сильнее и бережёт суставы. Считайте про себя «раз-два» на опускание.',
+  'Белок помогает мышцам восстанавливаться: яйца, творог, курица, рыба, бобовые — в каждый приём пищи.',
+  'Если давление сегодня выше обычного — выберите спокойную тренировку или растяжку.',
+  'Разминка 3–5 минут снижает риск травмы. Не пропускайте её.',
+  'Хотите худеть — следите за едой: тренировки помогают, но питание решает больше.',
+  'Ходьба — отличное кардио. 7–10 тысяч шагов в день заметно помогают сердцу и весу.',
+  'Не сравнивайте себя с другими. Сравнивайте с собой месяц назад.',
+  'Чувствуете, что стало легко? Добавьте пару повторений или возьмите гантели потяжелее.',
+  'Правильная техника важнее количества. Лучше 8 аккуратных повторений, чем 15 кое-как.',
+  'Перерыв между силовыми тренировками на одни и те же мышцы — 48 часов.',
+  'Растяжка лучше всего после тренировки, когда мышцы тёплые.',
+  'Включите любимую музыку — с ней тренировка проходит быстрее.',
+  'Отметьте тренировку в Качалке — серии и очки мотивируют не бросать.',
+  'Перед тренировкой не ешьте плотно: лучше за 1,5–2 часа до неё.',
+  'Головокружение, боль в груди, сильная одышка — сразу прекращайте тренировку и отдыхайте.',
+];
+const tipOfDay = () => { const d = new Date(), start = new Date(d.getFullYear(), 0, 0); return TIPS[Math.floor((d - start) / 86400000) % TIPS.length]; };
+
+/* ----- Сборка тренировки в список шагов ----- */
+// Шаг: { k: 'ex', ex, mode: 'time'|'reps', v, label } или { k: 'rest', sec, label }
+function buildWorkout(p, index) {
+  const week = p.weeks ? Math.min(p.weeks - 1, Math.floor(index / p.per)) : 0;
+  const L = p.load[Math.min(week, p.load.length - 1)];
+  const dayN = index % p.days.length, day = p.days[dayN];
+  const steps = [];
+  const timed = (ex, sec) => steps.push({ k: 'ex', ex, mode: 'time', v: sec });
+  if (!p.noWarm) { WARM.forEach((ex) => timed(ex, 40)); steps.push({ k: 'rest', sec: 15, label: 'Переход к основной части' }); }
+  if (p.type === 'circuit') {
+    for (let r = 1; r <= L.rounds; r++) {
+      day.forEach((ex, i) => {
+        timed(ex, L.work);
+        steps[steps.length - 1].label = L.rounds > 1 ? `Круг ${r} из ${L.rounds}` : '';
+        const last = i === day.length - 1;
+        if (L.rest && !(last && r === L.rounds)) steps.push({ k: 'rest', sec: last ? Math.max(60, L.rest) : L.rest, label: last ? 'Отдых между кругами' : 'Отдых' });
+      });
+    }
+  } else {
+    day.forEach(([ex, reps], i) => {
+      for (let s = 1; s <= L.sets; s++) {
+        const isTime = EX[ex].t === 'time';
+        steps.push({ k: 'ex', ex, mode: isTime ? 'time' : 'reps', v: isTime ? reps + L.plus * 5 : reps + L.plus, label: `Подход ${s} из ${L.sets}` });
+        if (!(i === day.length - 1 && s === L.sets)) steps.push({ k: 'rest', sec: L.rest, label: 'Отдых' });
+      }
+    });
+  }
+  if (!p.noWarm) { steps.push({ k: 'rest', sec: 15, label: 'Переход к заминке' }); COOL.forEach((ex) => timed(ex, 40)); }
+  const letter = p.days.length > 1 ? ' · ' + 'АБВГ'[dayN] : '';
+  const title = p.weeks ? `${p.name}: неделя ${week + 1}${letter}` : p.name;
+  const sec = steps.reduce((s, x) => s + (x.k === 'rest' ? x.sec : x.mode === 'time' ? x.v : x.v * 4), 0);
+  return { steps, title, week: week + 1, sec };
+}
+const progTotal = (p) => p.per * p.weeks;
+
+/* ----- Экран «Спорт» ----- */
+function renderSport() {
+  const sp = S.sport, p = findProg(sp.prog);
+  const lastBp = bpSorted()[0];
+  const bpWarn = lastBp && dkey(new Date(lastBp.ts)) === todayKey() && bpLevel(lastBp.sys, lastBp.dia).id === 'vhigh'
+    ? `<div class="card banner warn-card"><div class="b-ico">🩺</div><div style="flex:1"><b>Давление сегодня ${lastBp.sys}/${lastBp.dia}</b>
+       <div class="row-sub">При таком давлении нагрузку лучше отложить. Выберите отдых или спокойную растяжку и посоветуйтесь с врачом.</div></div></div>` : '';
+  const weekAgo = Date.now() - 7 * 86400000;
+  const wk = S.workouts.filter((w) => w.ts >= weekAgo);
+  const wkMin = Math.round(wk.reduce((s, w) => s + w.sec, 0) / 60);
+  let current = '';
+  if (p) {
+    const total = progTotal(p), next = buildWorkout(p, sp.done);
+    const uniq = [...new Set(next.steps.filter((s) => s.k === 'ex').map((s) => s.ex))];
+    current = `<div class="card">
+        <div class="eyebrow">${p.e} Программа · ${p.weeks ? `тренировка ${Math.min(sp.done + 1, total)} из ${total}` : 'каждый день'}</div>
+        <div class="sp-title">${esc(next.title)}</div>
+        <div class="row-sub">≈ ${Math.round(next.sec / 60)} мин · ${uniq.length} ${plural(uniq.length, 'упражнение', 'упражнения', 'упражнений')} · +${WORKOUT_POINTS} ★</div>
+        ${p.weeks ? `<div class="bar"><i style="width:${Math.round(sp.done / total * 100)}%"></i></div>` : ''}
+        <div class="sp-chips">${uniq.map((ex) => `<span class="chip">${EX[ex].e} ${EX[ex].n}</span>`).join('')}</div>
+        <button class="btn primary" data-action="sp-start" data-p="${p.id}">Начать тренировку</button>
+        <button class="btn plain" data-action="sp-change">Сменить программу</button>
+      </div>`;
+  }
+  const progCard = (x) => `<div class="row" data-action="sp-prog" data-p="${x.id}">
+      <div class="row-emoji">${x.e}</div>
+      <div class="row-main"><div class="row-title"><span class="t">${esc(x.name)}</span></div>
+        <div class="row-sub">${x.weeks ? `${x.per} раза в неделю · ${x.weeks} недели` : 'каждый день'} · ${x.eq.map((q) => EQUIP[q].toLowerCase()).join(', ')}</div></div>
+      <span class="chev">›</span></div>`;
+  const filter = [['all', 'Все'], ['none', 'Без инвентаря'], ['db', 'Гантели'], ['band', 'Резинка'], ['mat', 'Коврик']]
+    .map(([v, l]) => `<button class="chip ${ui.exFilter === v ? 'on' : ''}" data-action="sp-filter" data-v="${v}">${l}</button>`).join('');
+  const exList = Object.entries(EX).filter(([, x]) => ui.exFilter === 'all' || x.eq === ui.exFilter);
+  const sr = S.settings.sport;
+  return `<header class="lg-header"><div><div class="eyebrow">Тренировки</div><h1>Спорт дома</h1></div></header>
+    ${bpWarn}
+    <div class="card tip-card"><div class="eyebrow">💡 Совет дня</div><div>${esc(tipOfDay())}</div></div>
+    ${p && !ui.spPicking ? current : `<div class="section-title">${p ? 'Сменить программу' : 'Выберите программу'}</div>
+      <div class="list">${PROGRAMS.map(progCard).join('')}</div>
+      ${p ? '<button class="btn plain" data-action="sp-change-cancel">Оставить текущую</button>' : '<div class="hint">Для новичка хорошо начать с «Похудение · старт» или «Зарядка 7 минут». Программу можно сменить в любой момент.</div>'}`}
+    ${!p || p.id !== 'morning' ? `<button class="set-row quick-row" data-action="sp-start" data-p="morning"><span class="ic">☀️</span><span class="lbl">Быстро: зарядка 7 минут</span><span class="chev">›</span></button>` : ''}
+
+    <div class="section-title">📓 Журнал</div>
+    <div class="stats3">
+      <div class="stat"><b>${wk.length}</b><span>${plural(wk.length, 'тренировка', 'тренировки', 'тренировок')} за 7 дней</span></div>
+      <div class="stat"><b>${wkMin}</b><span>минут за 7 дней</span></div>
+      <div class="stat"><b>${S.workouts.length}</b><span>всего</span></div>
+    </div>
+    <div class="list" style="margin-top:10px">${S.workouts.length ? S.workouts.slice().sort((a, b) => b.ts - a.ts).slice(0, 10).map((w) => `
+      <div class="row"><div class="row-emoji">${(findProg(w.prog) || {}).e || '🏋️'}</div>
+        <div class="row-main"><div class="row-title"><span class="t">${esc(w.title)}</span></div>
+          <div class="row-sub">${fmtStamp(w.ts)} · ${Math.max(1, Math.round(w.sec / 60))} мин</div></div></div>`).join('')
+      : '<div class="empty">Здесь появятся ваши тренировки</div>'}</div>
+
+    <div class="section-title">⏰ Напоминание</div>
+    <div class="group"><label class="cell">Напомнить о тренировке<input id="sp-rtime" type="time" value="${sr.rTime}"></label></div>
+    ${sr.rTime ? `<div class="days" style="margin-top:8px">${DAY_NAMES.map((n, i) => `<button class="day ${sr.rDays.includes(i + 1) ? 'on' : ''}" data-action="sp-rday" data-d="${i + 1}">${n}</button>`).join('')}</div>` : ''}
+    <div class="hint">${sr.rTime ? 'Если в этот день тренировка уже сделана — напоминание не придёт. Чтобы выключить, сотрите время.' : 'Выключено. Укажите время и дни, чтобы Качалка напоминала о тренировке.'}</div>
+
+    <div class="section-title">📚 Упражнения</div>
+    <div class="presets" style="margin:0 0 10px">${filter}</div>
+    <div class="list">${exList.map(([id, x]) => `<div class="row" data-action="sp-ex" data-id="${id}">
+      <div class="row-emoji">${x.e}</div><div class="row-main"><div class="row-title"><span class="t">${esc(x.n)}</span></div>
+      <div class="row-sub">${esc(x.m)} · ${EQUIP[x.eq].toLowerCase()}</div></div><span class="chev">›</span></div>`).join('')}</div>
+    <div class="hint">Если есть хронические болезни, давление или боли в суставах — согласуйте нагрузку с врачом.</div>`;
+}
+
+function exSheetHtml(id) {
+  const x = EX[id];
+  return `<div class="sheet-head"><span></span><div class="sheet-title">Упражнение</div><button class="link" data-action="close-sheet">Закрыть</button></div>
+    <div class="emoji-big">${x.e}</div><div class="sheet-title big" style="text-align:center">${esc(x.n)}</div>
+    <div class="hint" style="text-align:center">${esc(x.m)} · ${EQUIP[x.eq].toLowerCase()} · ${x.t === 'time' ? 'на время' : 'на повторения'}${x.side ? ' · на обе стороны' : ''}</div>
+    <div class="card" style="margin-top:14px;line-height:1.45">${esc(x.d)}</div>`;
+}
+function progSheetHtml(id) {
+  const p = findProg(id), w = buildWorkout(p, 0);
+  const days = p.days.map((d, i) => `<div class="group-title">${p.days.length > 1 ? 'Тренировка ' + 'АБВГ'[i] : 'Упражнения'}</div>
+    <div class="list">${d.map((x) => { const ex = Array.isArray(x) ? x[0] : x; return `<div class="row" style="min-height:48px"><div class="row-emoji">${EX[ex].e}</div><div class="row-main"><div class="row-title"><span class="t">${EX[ex].n}</span></div></div></div>`; }).join('')}</div>`).join('');
+  const load = p.weeks ? `<div class="group-title">Как растёт нагрузка</div><div class="card" style="line-height:1.5">${p.load.map((L, i) => `Неделя ${i + 1}: ${p.type === 'circuit' ? `${L.rounds} ${plural(L.rounds, 'круг', 'круга', 'кругов')}, ${L.work} сек работа / ${L.rest} сек отдых` : `${L.sets} подхода${L.plus ? `, +${L.plus} повторения` : ''}, отдых ${L.rest} сек`}`).join('<br>')}</div>` : '';
+  return `<div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button><div class="sheet-title">Программа</div><span></span></div>
+    <div class="emoji-big">${p.e}</div><div class="sheet-title big" style="text-align:center">${esc(p.name)}</div>
+    <div class="hint" style="text-align:center">${esc(p.desc)}</div>
+    <div class="hint" style="text-align:center">Первая тренировка ≈ ${Math.round(w.sec / 60)} мин · нужно: ${p.eq.map((q) => EQUIP[q].toLowerCase()).join(', ')}</div>
+    ${days}${load}
+    <button class="btn primary" data-action="sp-choose" data-p="${p.id}">${S.sport.prog === p.id ? 'Это текущая программа' : 'Выбрать эту программу'}</button>`;
+}
+
+/* ----- Плеер тренировки ----- */
+function startWorkout(pid) {
+  const p = findProg(pid);
+  const isProg = S.sport.prog === pid;
+  const w = buildWorkout(p, isProg ? S.sport.done : 0);
+  unlockAudio();
+  ui.wk = { pid, isProg, title: w.title, steps: w.steps, i: 0, running: true, left: 0, endAt: 0, started: Date.now(), iv: null };
+  const o = $('#workout');
+  o.classList.add('show'); document.body.classList.add('noscroll');
+  keepAwake(true);
+  wkEnterStep();
+  ui.wk.iv = setInterval(wkTick, 200);
+}
+function wkStepMs(st) { return (st.k === 'rest' ? st.sec : st.mode === 'time' ? st.v : 0) * 1000; }
+function wkEnterStep() {
+  const W = ui.wk, st = W.steps[W.i];
+  W.total = wkStepMs(st); W.left = W.total; W.endAt = Date.now() + W.left; W.lastSec = null;
+  wkRender();
+}
+function wkRender() {
+  const W = ui.wk, st = W.steps[W.i], o = $('#workout');
+  const next = W.steps.slice(W.i + 1).find((s) => s.k === 'ex');
+  const exCount = W.steps.filter((s) => s.k === 'ex').length, exDone = W.steps.slice(0, W.i).filter((s) => s.k === 'ex').length;
+  const top = `<div class="timer-top wk-top"><button class="link" data-action="wk-close">Закончить</button>
+      <div class="wk-progress">${exDone + (st.k === 'ex' ? 1 : 0)} / ${exCount}</div></div>
+      <div class="wk-bar"><i style="width:${Math.round(exDone / exCount * 100)}%"></i></div>`;
+  let body;
+  if (st.k === 'rest') {
+    body = `<div class="timer-emoji">😌</div><div class="timer-name">${esc(st.label || 'Отдых')}</div>
+      <div class="timer-ring">${ring(1, 240, 14, 'big rest')}<div class="timer-time" id="wk-time"></div></div>
+      ${next ? `<div class="wk-next">Дальше: ${EX[next.ex].e} ${EX[next.ex].n}${next.mode === 'reps' ? ` — ${next.v}${EX[next.ex].side ? ' на каждую сторону' : ''}` : ''}</div>` : ''}
+      <div class="timer-btns"><button class="round-lg gray" data-action="wk-plus">+15 сек</button>
+        <button class="round-lg accent" data-action="wk-next">Пропуск</button></div>`;
+  } else {
+    const x = EX[st.ex];
+    const center = st.mode === 'time' ? `<div class="timer-ring">${ring(1, 240, 14, 'big')}<div class="timer-time" id="wk-time"></div></div>`
+      : `<div class="wk-reps"><b>${st.v}</b><span>${plural(st.v, 'повторение', 'повторения', 'повторений')}${x.side ? '<br>на каждую сторону' : ''}</span></div>`;
+    body = `<div class="timer-emoji">${x.e}</div><div class="timer-name">${esc(x.n)}</div>
+      ${st.label ? `<div class="wk-label">${esc(st.label)}</div>` : ''}
+      ${center}
+      <div class="wk-desc">${esc(x.d)}</div>
+      <div class="timer-btns">${st.mode === 'time'
+        ? `<button class="round-lg gray" id="wk-pause" data-action="wk-pause">${W.running ? 'Пауза' : 'Дальше'}</button><button class="round-lg accent" data-action="wk-next">Готово</button>`
+        : `<button class="round-lg gray" data-action="wk-prev">Назад</button><button class="round-lg accent" data-action="wk-next">Готово</button>`}</div>`;
+  }
+  o.innerHTML = `<div class="timer-box">${top}${body}</div>`;
+  wkTick();
+}
+function wkTick() {
+  const W = ui.wk; if (!W) return;
+  const st = W.steps[W.i];
+  if (!W.total) return; // упражнение на повторения — ждём «Готово»
+  let left = W.running ? W.endAt - Date.now() : W.left;
+  if (left < 0) left = 0;
+  const s = Math.ceil(left / 1000);
+  const t = $('#wk-time'); if (t) t.textContent = pad(Math.floor(s / 60)) + ':' + pad(s % 60);
+  const fg = $('#workout .ring-fg');
+  if (fg) { const c = parseFloat(fg.getAttribute('stroke-dasharray')); fg.setAttribute('stroke-dashoffset', c * (1 - left / W.total)); fg.style.opacity = left > 0 ? 1 : 0; }
+  if (W.running && s !== W.lastSec) { W.lastSec = s; if (s > 0 && s <= 3) blip(st.k === 'rest' ? 660 : 990); }
+  if (W.running && left <= 0) { beep(); wkNext(); }
+}
+function wkNext() {
+  const W = ui.wk; if (!W) return;
+  if (W.i >= W.steps.length - 1) { wkFinish(); return; }
+  W.i++; W.running = true; wkEnterStep();
+}
+function wkPrev() {
+  const W = ui.wk; if (!W) return;
+  let j = W.i - 1;
+  while (j > 0 && W.steps[j].k !== 'ex') j--;
+  W.i = Math.max(0, j); W.running = true; wkEnterStep();
+}
+function wkPause() {
+  const W = ui.wk; if (!W || !W.total) return;
+  if (W.running) { W.left = Math.max(0, W.endAt - Date.now()); W.running = false; }
+  else { W.endAt = Date.now() + W.left; W.running = true; }
+  const b = $('#wk-pause'); if (b) b.textContent = W.running ? 'Пауза' : 'Дальше';
+}
+function wkCloseUi() {
+  const W = ui.wk; if (W) clearInterval(W.iv);
+  ui.wk = null; keepAwake(false);
+  const o = $('#workout'); o.classList.remove('show'); o.innerHTML = '';
+  document.body.classList.remove('noscroll');
+}
+function wkFinish() {
+  const W = ui.wk; if (!W) return;
+  const lv = levelInfo().i, p = findProg(W.pid);
+  const sec = Math.round((Date.now() - W.started) / 1000);
+  const rec = { id: uid(), ts: Date.now(), prog: W.pid, title: W.title, sec, steps: W.steps.filter((s) => s.k === 'ex').length };
+  S.workouts.push(rec);
+  const day = todayKey();
+  const paid = S.ledger.filter((l) => l.kind === 'workout' && l.date === day).length;
+  if (paid < 2) addLedger({ kind: 'workout', ref: 'wk|' + rec.id, date: day, amount: WORKOUT_POINTS, note: `${p.e} ${W.title}` });
+  let bonusText = '';
+  if (W.isProg && p.weeks) {
+    S.sport.done++;
+    if (S.sport.done >= progTotal(p)) {
+      addLedger({ kind: 'workout', ref: 'prog|' + p.id + '|' + rec.id, date: day, amount: PROGRAM_BONUS, note: `🏆 Программа «${p.name}» пройдена` });
+      bonusText = ` Программа пройдена целиком: +${PROGRAM_BONUS} ★!`;
+      S.sport.finished = (S.sport.finished || 0) + 1;
+      S.sport.done = 0; // можно пройти ещё раз
+    }
+  }
+  wkCloseUi();
+  commit(lv);
+  celebrate(bonusText ? '🏆' : '💪', bonusText ? 'Программа пройдена!' : 'Тренировка сделана!',
+    `${Math.max(1, Math.round(sec / 60))} мин. ${paid < 2 ? `+${WORKOUT_POINTS} ★.` : ''}${bonusText}`);
+}
+
+// Короткий сигнал для обратного отсчёта 3-2-1
+function blip(freq) {
+  try {
+    const ac = ui.ac; if (!ac) return;
+    const o = ac.createOscillator(), g = ac.createGain(), s = ac.currentTime;
+    o.frequency.value = freq; o.connect(g); g.connect(ac.destination);
+    g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.25, s + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.12);
+    o.start(s); o.stop(s + 0.14);
+  } catch (e) { /* без звука */ }
+}
+// Не давать экрану гаснуть во время тренировки (если телефон умеет)
+async function keepAwake(on) {
+  try {
+    if (on && 'wakeLock' in navigator) ui.wakeLock = await navigator.wakeLock.request('screen');
+    else if (!on && ui.wakeLock) { await ui.wakeLock.release(); ui.wakeLock = null; }
+  } catch (e) { /* не поддерживается — не страшно */ }
 }
 
 /* =========================================================
@@ -1479,7 +1858,7 @@ document.addEventListener('click', (ev) => {
 
   switch (a) {
     /* навигация */
-    case 'tab': ui.tab = el.dataset.tab; if (ui.tab === 'today') ui.day = todayKey(); render(); window.scrollTo(0, 0); break;
+    case 'tab': ui.tab = el.dataset.tab; if (ui.tab === 'rewards') { ui.tab = 'progress'; ui.progView = 'rewards'; } if (ui.tab === 'today') ui.day = todayKey(); ui.spPicking = false; render(); window.scrollTo(0, 0); break;
     case 'pick-day': ui.day = el.dataset.day; render(); break;
     case 'go-today': ui.day = todayKey(); render(); break;
     case 'week': {
@@ -1577,6 +1956,32 @@ document.addEventListener('click', (ev) => {
     case 'export': exportData(); break;
     case 'import': $('#import-file').click(); break;
     case 'prog-view': ui.progView = el.dataset.v; render(); break;
+    case 'sp-start': startWorkout(el.dataset.p); break;
+    case 'sp-change': ui.spPicking = true; render(); break;
+    case 'sp-change-cancel': ui.spPicking = false; render(); break;
+    case 'sp-prog': openSheet(progSheetHtml(el.dataset.p)); break;
+    case 'sp-choose': {
+      const pid = el.dataset.p;
+      if (S.sport.prog !== pid) { S.sport.prog = pid; S.sport.done = 0; S.sport.started = todayKey(); }
+      ui.spPicking = false; closeSheet(); save(); render(); window.scrollTo(0, 0);
+      toast(`${findProg(pid).e} Программа выбрана`); break;
+    }
+    case 'sp-filter': ui.exFilter = el.dataset.v; render(); break;
+    case 'sp-ex': openSheet(exSheetHtml(id)); break;
+    case 'sp-rday': {
+      const d = Number(el.dataset.d), r = S.settings.sport.rDays;
+      S.settings.sport.rDays = r.includes(d) ? r.filter((x) => x !== d) : [...r, d].sort();
+      save(); render(); break;
+    }
+    case 'wk-next': wkNext(); break;
+    case 'wk-prev': wkPrev(); break;
+    case 'wk-pause': wkPause(); break;
+    case 'wk-plus': if (ui.wk) { ui.wk.total += 15000; if (ui.wk.running) ui.wk.endAt += 15000; else ui.wk.left += 15000; wkTick(); } break;
+    case 'wk-close': {
+      if (ui.wk) ui.wk.running && wkPause();
+      confirmSheet({ emoji: '🏁', title: 'Закончить тренировку?', text: 'Незаконченная тренировка не попадёт в журнал. Можно продолжить с того же места.', ok: 'Закончить', danger: true }, wkCloseUi);
+      break;
+    }
     case 'w-new': openWeightEditor(null); break;
     case 'w-edit': openWeightEditor(id); break;
     case 'w-save': saveWeight(lv); break;
@@ -1666,6 +2071,7 @@ document.addEventListener('change', (ev) => {
   const pp = S.settings.push;
   if (ev.target.id === 'p-summary') { pp.summary = ev.target.value || ''; save(); }
   if (ev.target.id === 'w-goal') setWeightGoal(ev.target.value || '');
+  if (ev.target.id === 'sp-rtime') { S.settings.sport.rTime = ev.target.value || ''; save(); render(); }
   if (ev.target.id === 'w-rtime') { S.settings.weight.rTime = ev.target.value || ''; save(); render(); }
   if (ev.target.id === 'bp-remind') { S.settings.bp.remind = ev.target.value || ''; save(); render(); }
   if (ev.target.id === 'p-qfrom' && ev.target.value) { pp.quiet.from = ev.target.value; save(); }
@@ -1692,8 +2098,9 @@ function checkNewDay() {
     render();
   }
   if (ui.timer) timerTick();
+  if (ui.wk) wkTick();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewDay(); pushSync(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewDay(); pushSync(); if (ui.wk) keepAwake(true); } });
 window.addEventListener('online', () => pushSync());
 setInterval(checkNewDay, 60000);
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
