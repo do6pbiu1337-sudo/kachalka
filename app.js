@@ -1,0 +1,977 @@
+'use strict';
+/* =========================================================
+   Качалка — часть 1: ежедневные дела, очки, награды, настройки.
+   Все данные хранятся только в этом телефоне (localStorage).
+   ========================================================= */
+
+const STORE_KEY = 'kachalka.v1';
+const DAY_NAMES = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const WEEKDAYS = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'];
+const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+const PARTS = [
+  { id: 'morning', name: 'Утро', short: 'Утро', icon: '🌅' },
+  { id: 'day', name: 'День', short: 'День', icon: '☀️' },
+  { id: 'evening', name: 'Вечер', short: 'Вечер', icon: '🌙' },
+  { id: 'any', name: 'В течение дня', short: 'Любое', icon: '🕒' },
+];
+const ACCENTS = {
+  orange: '#FF9500', pink: '#FF2D55', red: '#FF3B30', green: '#34C759',
+  teal: '#30B0C7', blue: '#007AFF', indigo: '#5856D6', purple: '#AF52DE',
+};
+const LEVELS = [
+  { name: 'Новичок', min: 0 }, { name: 'Любитель', min: 200 }, { name: 'Боец', min: 600 },
+  { name: 'Атлет', min: 1500 }, { name: 'Чемпион', min: 3000 }, { name: 'Легенда', min: 6000 },
+  { name: 'Титан', min: 10000 },
+];
+const STREAK_STEP = 7;     // каждые 7 дней серии…
+const STREAK_BONUS = 50;   // …дают бонус
+const EMOJIS = ['🪥', '💊', '💧', '🍎', '🍌', '🥦', '🥗', '🥛', '🍵', '🐟', '🤸', '🏃', '🚶', '💪', '🏋️', '🧘',
+  '🚴', '🏊', '👟', '🛌', '😴', '📖', '🧠', '📝', '🩺', '🫀', '🧴', '🚿', '☀️', '🌙', '🎯', '⭐️',
+  '🙏', '🚭', '🍬', '📵', '🌿', '🧹', '🐕', '❤️'];
+const REWARD_EMOJIS = ['🍕', '🍔', '🍣', '🍰', '🍦', '☕️', '🎮', '🎬', '🎧', '📱', '📚', '👟', '🛍️', '🎁', '💆',
+  '🎣', '🚗', '✈️', '🏖️', '🎟️', '🧸', '⌚️', '🍷', '🎳'];
+const SKIP_REASONS = ['Болею', 'Нет возможности', 'Выходной', 'В дороге'];
+
+const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4 4 9-9.5"/></svg>';
+const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4.5v15a1 1 0 001.5.86l12.5-7.5a1 1 0 000-1.72L7.5 3.64A1 1 0 006 4.5z"/></svg>';
+const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+
+/* ---------- Маленькие помощники ---------- */
+const $ = (s) => document.querySelector(s);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const pad = (n) => String(n).padStart(2, '0');
+const dkey = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parseKey = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (k, n) => { const d = parseKey(k); d.setDate(d.getDate() + n); return dkey(d); };
+const todayKey = () => dkey(new Date());
+const weekday = (k) => { const w = parseKey(k).getDay(); return w === 0 ? 7 : w; }; // 1=Пн … 7=Вс
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtNum = (n) => Math.round(n).toLocaleString('ru-RU');
+function plural(n, one, few, many) {
+  const a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b > 1 && b < 5) return few;
+  if (b === 1) return one;
+  return many;
+}
+const fmtDur = (sec) => sec < 60 ? `${sec} сек` : `${Math.round(sec / 60)} мин`;
+const pts = (n) => `${fmtNum(n)} ${plural(n, 'очко', 'очка', 'очков')}`;
+
+function fmtDayTitle(k) {
+  const t = todayKey();
+  if (k === t) return 'Сегодня';
+  if (k === addDays(t, -1)) return 'Вчера';
+  const d = parseKey(k);
+  return d.getDate() + ' ' + MONTHS[d.getMonth()];
+}
+function fmtDayFull(k) {
+  const d = parseKey(k);
+  return WEEKDAYS[weekday(k) - 1] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
+}
+function fmtStamp(ts) {
+  const d = new Date(ts);
+  const k = dkey(d);
+  const base = k === todayKey() ? 'сегодня' : k === addDays(todayKey(), -1) ? 'вчера' : d.getDate() + ' ' + MONTHS[d.getMonth()];
+  return `${base}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/* ---------- Данные ---------- */
+let S;
+const ui = { tab: 'today', day: todayKey(), lastToday: todayKey(), edit: null, redit: null, timer: null, confirmCb: null };
+
+function defaultState() {
+  const t = todayKey();
+  const all = [1, 2, 3, 4, 5, 6, 7];
+  const h = (name, emoji, part, extra = {}) => ({
+    id: uid(), name, emoji, type: 'check', target: 1, unit: '', days: all.slice(), part,
+    points: 5, remind: '', created: t, archived: false, ...extra,
+  });
+  return {
+    v: 1,
+    habits: [
+      h('Почистить зубы', '🪥', 'morning', { remind: '08:00' }),
+      h('Утренние таблетки', '💊', 'morning', { points: 10, remind: '08:30' }),
+      h('Зарядка', '🤸', 'morning', { type: 'timer', target: 600, points: 15 }),
+      h('Выпить воды', '💧', 'any', { type: 'count', target: 8, unit: 'стаканов', points: 10 }),
+      h('Съесть фрукты', '🍎', 'day', { type: 'count', target: 2, unit: 'шт.', points: 5 }),
+      h('Вечерние таблетки', '💊', 'evening', { points: 10, remind: '21:00' }),
+      h('Почистить зубы', '🪥', 'evening', { remind: '22:30' }),
+    ],
+    log: {},
+    ledger: [],
+    rewards: [
+      { id: uid(), name: 'Пицца', emoji: '🍕', price: 300 },
+      { id: uid(), name: 'Поход в кино', emoji: '🎬', price: 600 },
+      { id: uid(), name: 'Новая игра', emoji: '🎮', price: 1500 },
+    ],
+    ach: [],
+    settings: { theme: 'auto', accent: 'orange', name: 'Босс', hideInstall: false },
+  };
+}
+
+function normalize(data) {
+  const d = defaultState();
+  data.habits = Array.isArray(data.habits) ? data.habits : [];
+  data.log = data.log && typeof data.log === 'object' ? data.log : {};
+  data.ledger = Array.isArray(data.ledger) ? data.ledger : [];
+  data.rewards = Array.isArray(data.rewards) ? data.rewards : [];
+  data.ach = Array.isArray(data.ach) ? data.ach : [];
+  data.settings = { ...d.settings, ...(data.settings || {}) };
+  return data;
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) { S = normalize(JSON.parse(raw)); return; }
+  } catch (e) { /* испорченные данные — начнём заново */ }
+  S = defaultState();
+  save();
+}
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+  catch (e) { toast('⚠️ Не удалось сохранить'); }
+}
+
+/* ---------- Дела: логика ---------- */
+const activeHabits = () => S.habits.filter((h) => !h.archived);
+const findHabit = (id) => S.habits.find((h) => h.id === id);
+const isScheduled = (h, k) => !h.archived && k >= h.created && h.days.includes(weekday(k));
+const entry = (k, hid) => S.log[k] && S.log[k][hid];
+function setEntry(k, hid, e) {
+  if (e) { (S.log[k] ||= {})[hid] = e; return; }
+  if (S.log[k]) { delete S.log[k][hid]; if (!Object.keys(S.log[k]).length) delete S.log[k]; }
+}
+const isDone = (h, k) => !!(entry(k, h.id) || {}).done;
+
+// Текущая серия дней подряд (пропуск с причиной серию не рвёт, незаконченное «сегодня» — тоже)
+function streak(h, k) {
+  const t = todayKey();
+  let n = 0, d = k;
+  for (let i = 0; i < 1500 && d >= h.created; i++) {
+    if (h.days.includes(weekday(d))) {
+      const e = entry(d, h.id);
+      if (e && e.done) n++;
+      else if (e && e.skip) { /* не считаем, но и не рвём */ }
+      else if (!(d === k && d === t)) break;
+    }
+    d = addDays(d, -1);
+  }
+  return n;
+}
+function bestStreak(h) {
+  const t = todayKey();
+  let best = 0, cur = 0, d = h.created;
+  for (let i = 0; i < 4000 && d <= t; i++) {
+    if (h.days.includes(weekday(d))) {
+      const e = entry(d, h.id);
+      if (e && e.done) { cur++; best = Math.max(best, cur); }
+      else if (e && e.skip) { /* ничего */ }
+      else if (d !== t) cur = 0;
+    }
+    d = addDays(d, 1);
+  }
+  return best;
+}
+function rate(h, days = 28) {
+  const t = todayKey();
+  let total = 0, done = 0;
+  for (let i = 0; i < days; i++) {
+    const k = addDays(t, -i);
+    if (!isScheduled(h, k)) continue;
+    const e = entry(k, h.id) || {};
+    if (e.skip) continue;
+    if (k === t && !e.done) continue;
+    total++; if (e.done) done++;
+  }
+  return total ? Math.round(done / total * 100) : 0;
+}
+function dayStats(k) {
+  const hs = activeHabits().filter((h) => isScheduled(h, k));
+  let done = 0, skip = 0;
+  hs.forEach((h) => { const e = entry(k, h.id) || {}; if (e.done) done++; else if (e.skip) skip++; });
+  const total = hs.length - skip;
+  return { done, total, skip, all: hs.length, pct: total ? done / total : 0 };
+}
+
+/* ---------- Очки ---------- */
+const addLedger = (x) => S.ledger.push({ id: uid(), ts: Date.now(), ...x });
+const removeLedger = (ref) => { S.ledger = S.ledger.filter((l) => l.ref !== ref); };
+const balance = () => S.ledger.reduce((s, l) => s + l.amount, 0);
+const earnedTotal = () => S.ledger.reduce((s, l) => s + (l.amount > 0 ? l.amount : 0), 0);
+function levelInfo() {
+  const e = earnedTotal();
+  let i = 0;
+  while (i + 1 < LEVELS.length && e >= LEVELS[i + 1].min) i++;
+  const cur = LEVELS[i], next = LEVELS[i + 1];
+  return { i, cur, next, earned: e, pct: next ? (e - cur.min) / (next.min - cur.min) : 1 };
+}
+
+function markDone(h, k, done) {
+  const e = entry(k, h.id) || { v: 0 };
+  if (!!e.done === done) return;
+  if (done) {
+    e.done = true; delete e.skip;
+    if (h.type === 'count') e.v = Math.max(e.v || 0, h.target);
+    setEntry(k, h.id, e);
+    addLedger({ kind: 'habit', ref: h.id + '|' + k, date: k, amount: h.points, note: h.emoji + ' ' + h.name });
+    const st = streak(h, k);
+    if (st > 0 && st % STREAK_STEP === 0) {
+      addLedger({ kind: 'bonus', ref: 'bonus|' + h.id + '|' + k, date: k, amount: STREAK_BONUS, note: `🔥 Серия ${st} ${plural(st, 'день', 'дня', 'дней')}: ${h.name}` });
+      toast(`🔥 Серия ${st} ${plural(st, 'день', 'дня', 'дней')}! +${STREAK_BONUS} бонус`);
+    } else {
+      toast(`+${h.points} ★  ${h.name}`);
+    }
+  } else {
+    e.done = false;
+    if (h.type === 'count') e.v = Math.min(e.v || 0, h.target - 1);
+    setEntry(k, h.id, e.v || e.skip ? e : null);
+    removeLedger(h.id + '|' + k);
+    removeLedger('bonus|' + h.id + '|' + k);
+  }
+}
+function changeCount(h, k, delta) {
+  const e = entry(k, h.id) || { v: 0 };
+  const nv = Math.max(0, (e.v || 0) + delta);
+  e.v = nv; delete e.skip;
+  setEntry(k, h.id, nv || e.done ? e : null);
+  if (nv >= h.target && !e.done) markDone(h, k, true);
+  else if (nv < h.target && e.done) markDone(h, k, false);
+}
+function setSkip(h, k, reason) {
+  if (isDone(h, k)) markDone(h, k, false);
+  const e = entry(k, h.id) || { v: 0 };
+  if (reason) e.skip = reason; else delete e.skip;
+  setEntry(k, h.id, e.skip || e.v ? e : null);
+}
+
+/* ---------- Достижения ---------- */
+function perfectDays() {
+  return Object.keys(S.log).filter((k) => { const s = dayStats(k); return s.total > 0 && s.done === s.total; }).length;
+}
+function achievements() {
+  const anyDone = Object.values(S.log).some((o) => Object.values(o).some((e) => e.done));
+  const best = S.habits.reduce((m, h) => Math.max(m, bestStreak(h)), 0);
+  const perfect = perfectDays();
+  const earned = earnedTotal();
+  const spent = S.ledger.some((l) => l.kind === 'spend');
+  return [
+    { id: 'first', e: '👣', n: 'Первый шаг', d: 'Первое дело', ok: anyDone },
+    { id: 'perfect1', e: '⭐️', n: 'Идеальный день', d: 'Все дела за день', ok: perfect >= 1 },
+    { id: 'streak7', e: '🔥', n: 'Неделя огня', d: 'Серия 7 дней', ok: best >= 7 },
+    { id: 'gift', e: '🎁', n: 'Заслужил', d: 'Первая награда', ok: spent },
+    { id: 'pts1000', e: '💎', n: 'Тысячник', d: '1000 очков', ok: earned >= 1000 },
+    { id: 'perfect10', e: '🗓️', n: 'Железный', d: '10 идеальных дней', ok: perfect >= 10 },
+    { id: 'streak30', e: '🏅', n: 'Месяц силы', d: 'Серия 30 дней', ok: best >= 30 },
+    { id: 'legend', e: '👑', n: 'Легенда', d: 'Уровень «Легенда»', ok: earned >= 6000 },
+  ];
+}
+function checkAchievements() {
+  achievements().forEach((a) => {
+    if (a.ok && !S.ach.includes(a.id)) {
+      S.ach.push(a.id);
+      setTimeout(() => toast(`🏅 Достижение: ${a.n}`), 1400);
+    }
+  });
+}
+
+/* После любого изменения: сохранить, проверить уровень и достижения, перерисовать */
+function commit(lvBefore) {
+  checkAchievements();
+  save();
+  const L = levelInfo();
+  if (lvBefore != null && L.i > lvBefore) {
+    setTimeout(() => celebrate('🏆', `Новый уровень: ${L.cur.name}!`, `Уровень ${L.i + 1}. Так держать${S.settings.name ? ', ' + S.settings.name : ''}!`), 500);
+  }
+  render();
+}
+
+/* ---------- Рисование колец ---------- */
+function ring(pct, size, stroke, cls = '') {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct));
+  return `<svg class="ring ${cls}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="ring-bg" stroke-width="${stroke}"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="ring-fg" stroke-width="${stroke}" stroke-dasharray="${c}"
+      stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 ${size / 2} ${size / 2})" style="opacity:${p > 0 ? 1 : 0}"/></svg>`;
+}
+
+/* =========================================================
+   ЭКРАНЫ
+   ========================================================= */
+function render() {
+  applyTheme();
+  const v = $('#view');
+  v.innerHTML = { today: renderToday, progress: renderProgress, rewards: renderRewards, settings: renderSettings }[ui.tab]();
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  const g = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
+  return g + (S.settings.name ? ', ' + S.settings.name : '');
+}
+const isStandalone = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+
+/* ----- Сегодня ----- */
+function renderToday() {
+  const k = ui.day, t = todayKey(), st = dayStats(k);
+  const dayPts = S.ledger.filter((l) => l.date === k && l.amount > 0).reduce((s, l) => s + l.amount, 0);
+  const monday = addDays(k, -(weekday(k) - 1));
+  let week = '';
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(monday, i), fut = d > t, ds = dayStats(d);
+    week += `<button class="wd ${d === k ? 'sel' : ''} ${d === t ? 'today' : ''}" data-action="pick-day" data-day="${d}" ${fut ? 'disabled' : ''}>
+      <span class="wd-name">${DAY_NAMES[i]}</span>
+      <span class="wd-ring">${ring(fut ? 0 : ds.pct, 34, 4)}<span class="wd-num">${parseKey(d).getDate()}</span></span></button>`;
+  }
+  const install = !isStandalone() && !S.settings.hideInstall ? `
+    <div class="card banner"><div class="b-ico">📲</div><div style="flex:1"><b>Установите на экран «Домой»</b>
+      <div class="row-sub">В Safari нажмите «Поделиться» (квадрат со стрелкой), затем «На экран "Домой"». Качалка откроется как обычное приложение.</div></div>
+      <button class="x" data-action="install-hide" aria-label="Скрыть">✕</button></div>` : '';
+
+  const pctTxt = Math.round(st.pct * 100) + '%';
+  const sumTitle = st.all === 0 ? 'Дел нет' : st.total > 0 && st.done === st.total ? 'Всё сделано! 🎉' : `Сделано ${st.done} из ${st.total}`;
+  const sumSub = `Заработано <b>+${fmtNum(dayPts)}</b> ★` + (st.skip ? ` · пропущено ${st.skip}` : '');
+
+  let sections = '';
+  PARTS.forEach((p) => {
+    const list = activeHabits().filter((h) => h.part === p.id && isScheduled(h, k));
+    list.sort((a, b) => (a.remind || '99').localeCompare(b.remind || '99'));
+    if (list.length) sections += `<div class="section-title">${p.icon} ${p.name}</div><div class="list">${list.map((h) => habitRow(h, k)).join('')}</div>`;
+  });
+  if (!sections) {
+    sections = `<div class="card empty" style="margin-top:20px"><div class="e">🌤️</div>${activeHabits().length ? 'На этот день дел нет' : 'Пока нет ни одного дела'}
+      <button class="btn primary" data-action="new-habit">Добавить дело</button></div>`;
+  }
+
+  return `
+    <header class="lg-header">
+      <div style="min-width:0"><div class="eyebrow">${k === t ? esc(greeting()) : fmtDayFull(k)}</div><h1>${fmtDayTitle(k)}</h1></div>
+      <div class="hdr-actions">
+        <button class="pill" data-action="tab" data-tab="rewards"><span class="star">★</span>${fmtNum(balance())}</button>
+        <button class="icon-btn" data-action="new-habit" aria-label="Новое дело">${ICON_PLUS}</button>
+      </div>
+    </header>
+    ${install}
+    <div class="weekbar">
+      <button class="arrow" data-action="week" data-dir="-1" aria-label="Прошлая неделя">‹</button>
+      <div class="week">${week}</div>
+      <button class="arrow" data-action="week" data-dir="1" aria-label="Следующая неделя" ${addDays(monday, 7) > t ? 'disabled' : ''}>›</button>
+    </div>
+    <div class="card summary">
+      <div class="sum-ring">${ring(st.pct, 92, 12)}<div class="sum-pct">${pctTxt}</div></div>
+      <div><div class="sum-title">${sumTitle}</div><div class="sum-sub">${sumSub}</div></div>
+    </div>
+    ${k !== t ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
+    ${sections}`;
+}
+
+function habitRow(h, k) {
+  const e = entry(k, h.id) || {}, done = !!e.done, skip = !!e.skip, s = streak(h, k);
+  let sub = [];
+  if (h.type === 'count') sub.push(`${e.v || 0} из ${h.target}${h.unit ? ' ' + esc(h.unit) : ''}`);
+  if (h.type === 'timer') sub.push('⏱ ' + fmtDur(h.target));
+  if (h.remind) sub.push('⏰ ' + h.remind);
+  if (skip) sub = ['Пропущено · ' + esc(e.skip)];
+  let ctrl;
+  if (skip) ctrl = `<button class="ghost" data-action="unskip" data-id="${h.id}">Вернуть</button>`;
+  else if (done || h.type === 'check') ctrl = `<button class="check ${done ? 'on' : ''}" data-action="toggle" data-id="${h.id}" aria-label="Отметить">${ICON_CHECK}</button>`;
+  else if (h.type === 'count') ctrl = `<button class="count-btn" data-action="inc" data-id="${h.id}" aria-label="Плюс один">${ring((e.v || 0) / h.target, 40, 4)}<span>+1</span></button>`;
+  else ctrl = `<button class="play" data-action="timer" data-id="${h.id}" aria-label="Запустить таймер">${ICON_PLAY}</button>`;
+  return `<div class="row ${done ? 'done' : ''} ${skip ? 'skipped' : ''}" data-action="habit-menu" data-id="${h.id}">
+    <div class="row-emoji">${esc(h.emoji)}</div>
+    <div class="row-main"><div class="row-title"><span class="t">${esc(h.name)}</span>${s >= 2 ? `<span class="streak">🔥 ${s}</span>` : ''}</div>
+      ${sub.length ? `<div class="row-sub">${sub.join(' · ')}</div>` : ''}</div>
+    <div class="row-pts">+${h.points}</div>${ctrl}</div>`;
+}
+
+/* ----- Прогресс ----- */
+function renderProgress() {
+  const L = levelInfo(), t = todayKey();
+  let cols = '', sum7 = 0, n7 = 0, sum28 = 0, n28 = 0;
+  for (let i = 27; i >= 0; i--) {
+    const k = addDays(t, -i), s = dayStats(k);
+    const off = s.total === 0;
+    cols += `<div class="col ${off ? 'off' : ''}" title="${fmtDayTitle(k)}"><i style="height:${off ? 0 : Math.max(4, s.pct * 100)}%"></i></div>`;
+    if (!off && !(k === t && s.done < s.total)) { sum28 += s.pct; n28++; if (i < 7) { sum7 += s.pct; n7++; } }
+  }
+  const avg7 = n7 ? Math.round(sum7 / n7 * 100) : 0, avg28 = n28 ? Math.round(sum28 / n28 * 100) : 0;
+  const habits = activeHabits().map((h) => ({ h, s: streak(h, t), b: bestStreak(h), r: rate(h) }));
+  const ach = achievements();
+  return `
+    <header class="lg-header"><div><div class="eyebrow">Ваши успехи</div><h1>Прогресс</h1></div></header>
+    <div class="card level-card">
+      <div class="lvl-badge">${L.i + 1}</div>
+      <div class="lvl-info"><div class="eyebrow">Уровень ${L.i + 1}</div><div class="lvl-name">${L.cur.name}</div>
+        <div class="bar"><i style="width:${Math.round(L.pct * 100)}%"></i></div>
+        <div class="lvl-sub">${L.next ? `${fmtNum(L.earned)} из ${fmtNum(L.next.min)} ★ до уровня «${L.next.name}»` : 'Максимальный уровень. Вы — титан!'}</div></div>
+    </div>
+    <div class="section-title">Последние 4 недели</div>
+    <div class="card">
+      <div class="chart">${cols}</div>
+      <div class="chart-axis"><span>${fmtDayTitle(addDays(t, -27))}</span><span>сегодня</span></div>
+    </div>
+    <div class="stats3" style="margin-top:10px">
+      <div class="stat"><b>${avg7}%</b><span>за неделю</span></div>
+      <div class="stat"><b>${avg28}%</b><span>за 4 недели</span></div>
+      <div class="stat"><b>${perfectDays()}</b><span>${plural(perfectDays(), 'идеальный день', 'идеальных дня', 'идеальных дней')}</span></div>
+    </div>
+    <div class="section-title">Серии</div>
+    <div class="list">${habits.length ? habits.map(({ h, s, b, r }) => `
+      <div class="row" data-action="habit-menu" data-id="${h.id}">
+        <div class="row-emoji">${esc(h.emoji)}</div>
+        <div class="row-main"><div class="row-title"><span class="t">${esc(h.name)}</span></div>
+          <div class="row-sub">🔥 ${s} сейчас · рекорд ${b} · выполнено ${r}%</div></div></div>`).join('') : '<div class="empty">Дел пока нет</div>'}
+    </div>
+    <div class="section-title">Достижения <span class="more" style="color:var(--text2)">${ach.filter((a) => a.ok).length} из ${ach.length}</span></div>
+    <div class="ach-grid">${ach.map((a) => `<div class="ach ${a.ok ? '' : 'locked'}"><div class="e">${a.e}</div><div class="n">${a.n}</div><div class="d">${a.d}</div></div>`).join('')}</div>`;
+}
+
+/* ----- Награды ----- */
+function renderRewards() {
+  const bal = balance(), L = levelInfo();
+  const rewards = S.rewards.slice().sort((a, b) => a.price - b.price);
+  const hist = S.ledger.slice().sort((a, b) => b.ts - a.ts).slice(0, 40);
+  return `
+    <header class="lg-header"><div><div class="eyebrow">Копите и тратьте</div><h1>Награды</h1></div>
+      <div class="hdr-actions"><button class="icon-btn" data-action="reward-new" aria-label="Новая награда">${ICON_PLUS}</button></div></header>
+    <div class="balance">
+      <div class="big">★ ${fmtNum(bal)}</div>
+      <div class="lbl">${plural(bal, 'очко', 'очка', 'очков')} на счету</div>
+      <div class="lvl">Уровень ${L.i + 1} · ${L.cur.name}</div>
+    </div>
+    <div class="section-title">Магазин наград</div>
+    <div class="list">${rewards.length ? rewards.map((r) => {
+      const can = bal >= r.price;
+      return `<div class="reward" data-action="reward-edit" data-id="${r.id}">
+        <div class="re">${esc(r.emoji)}</div>
+        <div class="rm"><div class="rn">${esc(r.name)}</div><div class="rp">★ ${fmtNum(r.price)}</div>
+          <div class="bar"><i style="width:${Math.min(100, Math.round(bal / r.price * 100))}%"></i></div></div>
+        ${can ? `<button class="get" data-action="reward-get" data-id="${r.id}">Получить</button>`
+              : `<button class="get wait" data-action="reward-edit" data-id="${r.id}">ещё ${fmtNum(r.price - bal)}</button>`}
+      </div>`;
+    }).join('') : '<div class="empty"><div class="e">🎁</div>Придумайте себе награду — и копите на неё очки</div>'}
+    </div>
+    <button class="btn plain" data-action="reward-new">Добавить награду</button>
+    <div class="section-title">История</div>
+    <div class="list">${hist.length ? hist.map((l) => `
+      <div class="hist"><div class="hm"><div class="hn">${esc(l.note)}</div><div class="hd">${l.kind === 'spend' ? fmtStamp(l.ts) : fmtDayTitle(l.date)}</div></div>
+        <div class="ha ${l.amount >= 0 ? 'plus' : 'minus'}">${l.amount >= 0 ? '+' : '−'}${fmtNum(Math.abs(l.amount))}</div></div>`).join('')
+      : '<div class="empty">Здесь появятся заработанные и потраченные очки</div>'}
+    </div>`;
+}
+
+/* ----- Настройки ----- */
+function renderSettings() {
+  const s = S.settings;
+  const themeSeg = [['auto', 'Авто'], ['light', 'Светлая'], ['dark', 'Тёмная']]
+    .map(([v, l]) => `<button class="${s.theme === v ? 'on' : ''}" data-action="theme" data-v="${v}">${l}</button>`).join('');
+  const habits = activeHabits();
+  return `
+    <header class="lg-header"><div><div class="eyebrow">Под себя</div><h1>Настройки</h1></div></header>
+    <div class="group-title">Профиль</div>
+    <div class="group"><label class="cell">Обращение<input id="s-name" class="name-input" value="${esc(s.name)}" maxlength="20" placeholder="Имя"></label></div>
+
+    <div class="group-title">Оформление</div>
+    <div class="seg">${themeSeg}</div>
+    <div class="group"><div class="swatches">${Object.entries(ACCENTS).map(([k, c]) =>
+      `<button class="swatch ${s.accent === k ? 'on' : ''}" style="background:${c}" data-action="accent" data-v="${k}" aria-label="Цвет"></button>`).join('')}</div></div>
+
+    <div class="group-title">Мои дела · ${habits.length}</div>
+    <div class="group">${habits.map((h) => `
+      <button class="set-row" data-action="edit-habit" data-id="${h.id}"><span class="ic">${esc(h.emoji)}</span>
+        <span class="lbl">${esc(h.name)}</span><span class="val">${PARTS.find((p) => p.id === h.part).short}</span><span class="chev">›</span></button>`).join('')}
+      <button class="set-row accent" data-action="new-habit"><span class="ic">＋</span><span class="lbl">Новое дело</span></button>
+    </div>
+
+    <div class="group-title">Данные</div>
+    <div class="group">
+      <button class="set-row" data-action="export"><span class="ic">📤</span><span class="lbl">Сохранить копию данных</span><span class="chev">›</span></button>
+      <button class="set-row" data-action="import"><span class="ic">📥</span><span class="lbl">Загрузить копию</span><span class="chev">›</span></button>
+    </div>
+    <div class="hint">Все данные хранятся только в этом телефоне. Время от времени сохраняйте копию — например, в «Файлы» или себе в Telegram.</div>
+
+    <div class="group-title">Скоро в Качалке</div>
+    <div class="group">
+      ${[['🔔', 'Напоминания', 'уведомления в нужное время'], ['🩺', 'Дневник давления', 'фото тонометра, графики, PDF для врача'],
+         ['🎯', 'Цели и вес', 'большие цели по шагам'], ['🏋️', 'Спорт дома', 'программы, таймер, советы']]
+        .map(([i, n, d]) => `<div class="soon"><span class="ic">${i}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
+    </div>
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 1</div>`;
+}
+
+/* =========================================================
+   ВЫЕЗЖАЮЩИЕ ПАНЕЛИ
+   ========================================================= */
+function openSheet(html) {
+  const root = $('#sheet-root');
+  root.innerHTML = `<div class="backdrop" data-action="close-sheet"></div>
+    <div class="sheet" role="dialog" aria-modal="true"><div class="grabber"></div><div class="sheet-content">${html}</div></div>`;
+  root.classList.add('open');
+  void root.offsetHeight; // запускаем анимацию
+  root.classList.add('show');
+  document.body.classList.add('noscroll');
+}
+function updateSheet(html) { const c = $('#sheet-root .sheet-content'); if (c) c.innerHTML = html; }
+function closeSheet() {
+  const root = $('#sheet-root');
+  if (!root.classList.contains('open')) return;
+  root.classList.remove('show');
+  document.body.classList.remove('noscroll');
+  setTimeout(() => { if (!root.classList.contains('show')) { root.classList.remove('open'); root.innerHTML = ''; } }, 300);
+}
+function confirmSheet({ emoji = '', title, text = '', ok = 'OK', danger = false }, onOk) {
+  ui.confirmCb = onOk;
+  openSheet(`<div class="alert">${emoji ? `<div class="alert-emoji">${emoji}</div>` : ''}<div class="alert-title">${title}</div>
+    ${text ? `<div class="alert-text">${text}</div>` : ''}
+    <button class="btn ${danger ? 'danger' : 'primary'}" data-action="confirm-ok">${ok}</button>
+    <button class="btn plain" data-action="close-sheet">Отмена</button></div>`);
+}
+
+/* ----- Меню дела ----- */
+function habitMenuHtml(h) {
+  const k = ui.day, e = entry(k, h.id) || {}, done = !!e.done, skip = !!e.skip;
+  const item = (a, label, cls = '') => `<button class="menu-item ${cls}" data-action="${a}" data-id="${h.id}">${label}</button>`;
+  return `
+    <div class="menu-head"><div class="menu-emoji">${esc(h.emoji)}</div><div class="menu-title">${esc(h.name)}</div>
+      <div class="menu-sub">${fmtDayFull(k)} · +${h.points} ★</div>
+      <div class="menu-stats"><div><b>${streak(h, k)}</b><span>серия</span></div><div><b>${bestStreak(h)}</b><span>рекорд</span></div><div><b>${rate(h)}%</b><span>за 4 недели</span></div></div>
+    </div>
+    ${h.type === 'count' && !skip ? `<div class="counter">
+      <button class="round" data-action="menu-count" data-d="-1" data-id="${h.id}" aria-label="Минус">−</button>
+      <div><b>${e.v || 0}</b><span class="of"> / ${h.target}</span><div class="unit">${esc(h.unit)}</div></div>
+      <button class="round" data-action="menu-count" data-d="1" data-id="${h.id}" aria-label="Плюс">+</button></div>` : ''}
+    <div class="menu-list">
+      ${h.type === 'timer' && !done && !skip ? item('timer', '▶︎  Запустить таймер') : ''}
+      ${skip ? item('unskip', 'Снять пропуск') : done ? item('menu-undo', 'Снять отметку') : item('menu-done', 'Отметить выполненным')}
+      ${!skip && !done ? item('menu-skip', 'Пропустить…') : ''}
+      ${item('edit-habit', 'Изменить дело')}
+    </div>
+    <button class="btn plain" data-action="close-sheet">Закрыть</button>`;
+}
+function skipHtml(h) {
+  return `<div class="sheet-title big" style="text-align:center">Пропустить «${esc(h.name)}»?</div>
+    <div class="hint" style="text-align:center">Серия не прервётся, но очков за этот день не будет.</div>
+    <div class="menu-list">${SKIP_REASONS.map((r) => `<button class="menu-item" data-action="skip-reason" data-id="${h.id}" data-r="${r}">${r}</button>`).join('')}</div>
+    <div class="group"><input id="f-skip" class="field" placeholder="Своя причина" maxlength="40"></div>
+    <button class="btn primary" data-action="skip-custom" data-id="${h.id}">Пропустить</button>
+    <button class="btn plain" data-action="close-sheet">Отмена</button>`;
+}
+
+/* ----- Редактор дела ----- */
+function openHabitEditor(id) {
+  const h = id ? findHabit(id) : null;
+  ui.edit = h ? JSON.parse(JSON.stringify(h)) : {
+    id: null, name: '', emoji: '⭐️', type: 'check', target: 1, unit: '', days: [1, 2, 3, 4, 5, 6, 7],
+    part: 'any', points: 5, remind: '',
+  };
+  openSheet(habitEditorHtml());
+}
+function seg(name, opts, cur) {
+  return `<div class="seg">${opts.map(([v, l]) => `<button class="${v === cur ? 'on' : ''}" data-action="seg" data-name="${name}" data-v="${v}">${l}</button>`).join('')}</div>`;
+}
+function habitEditorHtml() {
+  const h = ui.edit;
+  return `
+    <div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button>
+      <div class="sheet-title">${h.id ? 'Изменить дело' : 'Новое дело'}</div>
+      <button class="link strong" data-action="save-habit">Готово</button></div>
+    <div class="emoji-big">${esc(h.emoji)}</div>
+    <div class="group"><input id="f-name" class="field" placeholder="Например: Выпить таблетки" value="${esc(h.name)}" maxlength="40"></div>
+
+    <div class="group-title">Значок</div>
+    <div class="emoji-grid">${EMOJIS.map((e) => `<button class="em ${e === h.emoji ? 'sel' : ''}" data-action="pick-emoji" data-e="${e}">${e}</button>`).join('')}</div>
+
+    <div class="group-title">Как отмечать</div>
+    ${seg('type', [['check', 'Галочка'], ['count', 'Счётчик'], ['timer', 'Таймер']], h.type)}
+    ${h.type === 'count' ? `<div class="group">
+      <label class="cell">Сколько раз<input id="f-target" type="number" inputmode="numeric" min="1" max="999" value="${h.target}"></label>
+      <label class="cell">Чего<input id="f-unit" placeholder="стаканов" value="${esc(h.unit)}" maxlength="15"></label></div>
+      <div class="hint">Например: 8 стаканов воды. Нажимаете +1, и когда наберётся 8 — дело выполнено.</div>` : ''}
+    ${h.type === 'timer' ? `<div class="group"><label class="cell">Сколько минут<input id="f-min" type="number" inputmode="numeric" min="1" max="240" value="${Math.max(1, Math.round(h.target / 60))}"></label></div>
+      <div class="hint">Запускаете таймер — когда время выйдет, дело отметится само.</div>` : ''}
+
+    <div class="group-title">Время суток</div>
+    ${seg('part', PARTS.map((p) => [p.id, p.short]), h.part)}
+
+    <div class="group-title">Дни недели</div>
+    <div class="days">${DAY_NAMES.map((n, i) => `<button class="day ${h.days.includes(i + 1) ? 'on' : ''}" data-action="toggle-day" data-d="${i + 1}">${n}</button>`).join('')}</div>
+    <div class="presets">
+      <button class="chip" data-action="days-preset" data-p="all">Каждый день</button>
+      <button class="chip" data-action="days-preset" data-p="work">Будни</button>
+      <button class="chip" data-action="days-preset" data-p="weekend">Выходные</button>
+    </div>
+
+    <div class="group" style="margin-top:22px">
+      <div class="cell">Очки за выполнение<div class="stepper"><button data-action="pts" data-d="-5" aria-label="Меньше">−</button><b>${h.points}</b><button data-action="pts" data-d="5" aria-label="Больше">+</button></div></div>
+      <label class="cell">Напоминание<input id="f-remind" type="time" value="${h.remind || ''}"></label>
+    </div>
+    <div class="hint">Уведомления включатся в следующей части приложения — время можно указать уже сейчас.</div>
+    ${h.id ? '<button class="danger-btn" data-action="delete-habit">Удалить дело</button>' : ''}`;
+}
+function syncHabitFields() {
+  const h = ui.edit; if (!h) return;
+  const v = (id) => { const el = document.getElementById(id); return el ? el.value : null; };
+  if (v('f-name') !== null) h.name = v('f-name');
+  if (v('f-target') !== null) h.target = Math.max(1, Math.min(999, parseInt(v('f-target'), 10) || 1));
+  if (v('f-unit') !== null) h.unit = v('f-unit').trim();
+  if (v('f-min') !== null) h.target = Math.max(1, Math.min(240, parseInt(v('f-min'), 10) || 1)) * 60;
+  if (v('f-remind') !== null) h.remind = v('f-remind');
+}
+function saveHabit() {
+  syncHabitFields();
+  const h = ui.edit;
+  h.name = h.name.trim();
+  if (!h.name) { toast('Напишите название дела'); return; }
+  if (!h.days.length) { toast('Выберите хотя бы один день'); return; }
+  if (h.type === 'check') h.target = 1;
+  if (h.id) {
+    const orig = findHabit(h.id);
+    Object.assign(orig, h);
+  } else {
+    S.habits.push({ ...h, id: uid(), created: todayKey(), archived: false });
+  }
+  ui.edit = null;
+  closeSheet();
+  commit();
+  toast('Сохранено');
+}
+
+/* ----- Редактор награды ----- */
+function openRewardEditor(id) {
+  const r = id ? S.rewards.find((x) => x.id === id) : null;
+  ui.redit = r ? { ...r } : { id: null, name: '', emoji: '🎁', price: 500 };
+  openSheet(rewardEditorHtml());
+}
+function rewardEditorHtml() {
+  const r = ui.redit;
+  return `
+    <div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button>
+      <div class="sheet-title">${r.id ? 'Награда' : 'Новая награда'}</div>
+      <button class="link strong" data-action="reward-save">Готово</button></div>
+    <div class="emoji-big">${esc(r.emoji)}</div>
+    <div class="group"><input id="r-name" class="field" placeholder="Например: Новые наушники" value="${esc(r.name)}" maxlength="40"></div>
+    <div class="group-title">Значок</div>
+    <div class="emoji-grid">${REWARD_EMOJIS.map((e) => `<button class="em ${e === r.emoji ? 'sel' : ''}" data-action="pick-remoji" data-e="${e}">${e}</button>`).join('')}</div>
+    <div class="group-title">Цена</div>
+    <div class="group"><label class="cell">Сколько очков<input id="r-price" type="number" inputmode="numeric" min="1" max="1000000" value="${r.price}"></label></div>
+    <div class="hint">Подсказка: обычный день со всеми делами — это примерно ${fmtNum(activeHabits().reduce((s, h) => s + h.points, 0))} ★.</div>
+    ${r.id ? '<button class="danger-btn" data-action="reward-delete">Удалить награду</button>' : ''}`;
+}
+function syncRewardFields() {
+  const r = ui.redit; if (!r) return;
+  const n = document.getElementById('r-name'), p = document.getElementById('r-price');
+  if (n) r.name = n.value;
+  if (p) r.price = Math.max(1, Math.min(1000000, parseInt(p.value, 10) || 1));
+}
+
+/* =========================================================
+   ТАЙМЕР
+   ========================================================= */
+function openTimer(h) {
+  closeSheet();
+  ui.timer = { hid: h.id, day: ui.day, total: h.target * 1000, left: h.target * 1000, running: false, endAt: 0, iv: null };
+  const o = $('#timer');
+  o.innerHTML = `<div class="timer-box">
+      <div class="timer-top"><button class="link" data-action="timer-close">Закрыть</button></div>
+      <div class="timer-emoji">${esc(h.emoji)}</div><div class="timer-name">${esc(h.name)}</div>
+      <div class="timer-ring">${ring(1, 270, 16, 'big')}<div class="timer-time" id="t-time"></div></div>
+      <div class="timer-btns"><button class="round-lg gray" data-action="timer-reset">Сброс</button>
+        <button class="round-lg accent" id="t-main" data-action="timer-toggle">Старт</button></div>
+      <button class="link" data-action="timer-finish">Уже сделал — отметить</button></div>`;
+  o.classList.add('show');
+  document.body.classList.add('noscroll');
+  timerTick();
+}
+function timerTick() {
+  const T = ui.timer; if (!T) return;
+  let left = T.running ? T.endAt - Date.now() : T.left;
+  if (left < 0) left = 0;
+  const s = Math.ceil(left / 1000);
+  $('#t-time').textContent = pad(Math.floor(s / 60)) + ':' + pad(s % 60);
+  const fg = $('#timer .ring-fg');
+  const c = parseFloat(fg.getAttribute('stroke-dasharray'));
+  fg.setAttribute('stroke-dashoffset', c * (1 - left / T.total));
+  fg.style.opacity = left > 0 ? 1 : 0;
+  if (T.running && left <= 0) { clearInterval(T.iv); T.running = false; beep(); finishTimer(); }
+}
+function timerToggle() {
+  const T = ui.timer; if (!T) return;
+  unlockAudio();
+  if (T.running) {
+    T.left = Math.max(0, T.endAt - Date.now()); T.running = false; clearInterval(T.iv);
+    $('#t-main').textContent = 'Дальше';
+  } else {
+    T.endAt = Date.now() + T.left; T.running = true; T.iv = setInterval(timerTick, 200);
+    $('#t-main').textContent = 'Пауза';
+  }
+  timerTick();
+}
+function timerReset() {
+  const T = ui.timer; if (!T) return;
+  clearInterval(T.iv); T.running = false; T.left = T.total; $('#t-main').textContent = 'Старт'; timerTick();
+}
+function closeTimer() {
+  if (ui.timer) clearInterval(ui.timer.iv);
+  ui.timer = null;
+  $('#timer').classList.remove('show');
+  $('#timer').innerHTML = '';
+  document.body.classList.remove('noscroll');
+}
+function finishTimer() {
+  const T = ui.timer; if (!T) return;
+  const h = findHabit(T.hid), lv = levelInfo().i;
+  closeTimer();
+  if (h) { markDone(h, T.day, true); commit(lv); }
+}
+function unlockAudio() {
+  try {
+    if (!ui.ac) { const C = window.AudioContext || window.webkitAudioContext; if (C) ui.ac = new C(); }
+    if (ui.ac && ui.ac.state === 'suspended') ui.ac.resume();
+  } catch (e) { /* без звука */ }
+}
+function beep() {
+  try {
+    const ac = ui.ac; if (!ac) return;
+    [0, 0.28, 0.56].forEach((t) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(ac.destination);
+      const s = ac.currentTime + t;
+      g.gain.setValueAtTime(0.0001, s);
+      g.gain.exponentialRampToValueAtTime(0.3, s + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + 0.22);
+      o.start(s); o.stop(s + 0.24);
+    });
+  } catch (e) { /* без звука */ }
+}
+
+/* =========================================================
+   ВСПЛЫВАШКИ И ПРАЗДНИК
+   ========================================================= */
+let toastTimer;
+function toast(text) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
+}
+function celebrate(emoji, title, text) {
+  const c = $('#celebrate');
+  c.innerHTML = `<div class="cel-box"><div class="cel-emoji">${emoji}</div><div class="cel-title">${esc(title)}</div>
+    <div class="cel-text">${esc(text)}</div><button class="btn primary" data-action="celebrate-close">Отлично</button></div>`;
+  c.classList.add('show');
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const colors = ['#FF9F0A', '#FF375F', '#30D158', '#0A84FF', '#FFD60A', '#BF5AF2'];
+  for (let i = 0; i < 46; i++) {
+    const p = document.createElement('i');
+    p.className = 'confetti';
+    p.style.left = Math.random() * 100 + 'vw';
+    p.style.background = colors[i % colors.length];
+    p.style.animationDuration = 1.6 + Math.random() * 1.6 + 's';
+    p.style.animationDelay = Math.random() * 0.4 + 's';
+    c.appendChild(p);
+  }
+}
+
+/* =========================================================
+   ТЕМА
+   ========================================================= */
+function applyTheme() {
+  const s = S.settings, root = document.documentElement;
+  if (s.theme === 'auto') root.removeAttribute('data-theme'); else root.dataset.theme = s.theme;
+  root.style.setProperty('--accent', ACCENTS[s.accent] || ACCENTS.orange);
+  const dark = s.theme === 'dark' || (s.theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  $('#meta-theme').setAttribute('content', dark ? '#000000' : '#F2F2F7');
+}
+
+/* =========================================================
+   КОПИЯ ДАННЫХ
+   ========================================================= */
+async function exportData() {
+  const name = `kachalka-${todayKey()}.json`;
+  const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
+  try {
+    const file = new File([blob], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Копия Качалки' });
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function importData(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    let data;
+    try { data = JSON.parse(reader.result); } catch (e) { toast('Это не файл копии Качалки'); return; }
+    if (!data || !Array.isArray(data.habits) || !data.log) { toast('Это не файл копии Качалки'); return; }
+    confirmSheet({ emoji: '📥', title: 'Загрузить копию?', text: 'Текущие данные в приложении заменятся данными из файла.', ok: 'Загрузить' }, () => {
+      S = normalize(data); save(); ui.day = todayKey(); render(); toast('Копия загружена');
+    });
+  };
+  reader.readAsText(file);
+}
+
+/* =========================================================
+   НАЖАТИЯ
+   ========================================================= */
+document.addEventListener('click', (ev) => {
+  const el = ev.target.closest('[data-action]');
+  if (!el || el.disabled) return;
+  const a = el.dataset.action, id = el.dataset.id;
+  const h = id ? findHabit(id) : null;
+  const lv = levelInfo().i;
+  const k = ui.day;
+
+  switch (a) {
+    /* навигация */
+    case 'tab': ui.tab = el.dataset.tab; if (ui.tab === 'today') ui.day = todayKey(); render(); window.scrollTo(0, 0); break;
+    case 'pick-day': ui.day = el.dataset.day; render(); break;
+    case 'go-today': ui.day = todayKey(); render(); break;
+    case 'week': {
+      const d = addDays(ui.day, 7 * Number(el.dataset.dir));
+      ui.day = d > todayKey() ? todayKey() : d; render(); break;
+    }
+    case 'install-hide': S.settings.hideInstall = true; save(); render(); break;
+
+    /* отметки */
+    case 'toggle': if (h) { markDone(h, k, !isDone(h, k)); commit(lv); } break;
+    case 'inc': if (h) { changeCount(h, k, 1); if (!isDone(h, k)) toast(`${h.emoji} ${(entry(k, h.id) || {}).v || 0} из ${h.target}`); commit(lv); } break;
+    case 'timer': if (h) openTimer(h); break;
+    case 'unskip': if (h) { setSkip(h, k, null); commit(lv); if ($('#sheet-root.open')) updateSheet(habitMenuHtml(h)); } break;
+
+    /* меню дела */
+    case 'habit-menu': if (h) openSheet(habitMenuHtml(h)); break;
+    case 'menu-done': if (h) { markDone(h, k, true); commit(lv); closeSheet(); } break;
+    case 'menu-undo': if (h) { markDone(h, k, false); commit(lv); updateSheet(habitMenuHtml(h)); } break;
+    case 'menu-count': if (h) { changeCount(h, k, Number(el.dataset.d)); commit(lv); updateSheet(habitMenuHtml(h)); } break;
+    case 'menu-skip': if (h) updateSheet(skipHtml(h)); break;
+    case 'skip-reason': if (h) { setSkip(h, k, el.dataset.r); commit(lv); closeSheet(); toast('Пропуск записан'); } break;
+    case 'skip-custom': if (h) {
+      const r = ($('#f-skip') || {}).value || '';
+      setSkip(h, k, r.trim() || 'Без причины'); commit(lv); closeSheet(); toast('Пропуск записан'); } break;
+
+    /* редактор дела */
+    case 'new-habit': openHabitEditor(null); break;
+    case 'edit-habit': openHabitEditor(id); break;
+    case 'seg': {
+      syncHabitFields();
+      const e = ui.edit, name = el.dataset.name, v = el.dataset.v;
+      if (name === 'type' && e.type !== v) {
+        e.type = v;
+        e.target = v === 'count' ? 8 : v === 'timer' ? 300 : 1;
+        if (v === 'count' && !e.unit) e.unit = 'раз';
+      } else e[name] = v;
+      updateSheet(habitEditorHtml()); break;
+    }
+    case 'pick-emoji': syncHabitFields(); ui.edit.emoji = el.dataset.e; updateSheet(habitEditorHtml()); break;
+    case 'toggle-day': {
+      syncHabitFields();
+      const d = Number(el.dataset.d), days = ui.edit.days;
+      ui.edit.days = days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort();
+      updateSheet(habitEditorHtml()); break;
+    }
+    case 'days-preset': {
+      syncHabitFields();
+      ui.edit.days = { all: [1, 2, 3, 4, 5, 6, 7], work: [1, 2, 3, 4, 5], weekend: [6, 7] }[el.dataset.p];
+      updateSheet(habitEditorHtml()); break;
+    }
+    case 'pts': syncHabitFields(); ui.edit.points = Math.max(0, Math.min(500, ui.edit.points + Number(el.dataset.d))); updateSheet(habitEditorHtml()); break;
+    case 'save-habit': saveHabit(); break;
+    case 'delete-habit': {
+      const hid = ui.edit && ui.edit.id; if (!hid) break;
+      const name = ui.edit.name;
+      confirmSheet({ emoji: '🗑️', title: `Удалить «${esc(name)}»?`, text: 'Дело пропадёт из списка. Заработанные очки и история останутся.', ok: 'Удалить', danger: true }, () => {
+        findHabit(hid).archived = true; ui.edit = null; commit(); toast('Дело удалено');
+      });
+      break;
+    }
+
+    /* награды */
+    case 'reward-new': openRewardEditor(null); break;
+    case 'reward-edit': openRewardEditor(id); break;
+    case 'pick-remoji': syncRewardFields(); ui.redit.emoji = el.dataset.e; updateSheet(rewardEditorHtml()); break;
+    case 'reward-save': {
+      syncRewardFields();
+      const r = ui.redit; r.name = r.name.trim();
+      if (!r.name) { toast('Напишите, что это за награда'); break; }
+      if (r.id) Object.assign(S.rewards.find((x) => x.id === r.id), r);
+      else S.rewards.push({ ...r, id: uid() });
+      ui.redit = null; closeSheet(); commit(); toast('Сохранено'); break;
+    }
+    case 'reward-delete': {
+      const r = ui.redit; if (!r || !r.id) break;
+      confirmSheet({ emoji: '🗑️', title: `Удалить «${esc(r.name)}»?`, text: 'Награда пропадёт из магазина. Очки останутся на счету.', ok: 'Удалить', danger: true }, () => {
+        S.rewards = S.rewards.filter((x) => x.id !== r.id); ui.redit = null; commit();
+      });
+      break;
+    }
+    case 'reward-get': {
+      const r = S.rewards.find((x) => x.id === id); if (!r) break;
+      if (balance() < r.price) { toast('Пока не хватает очков'); break; }
+      confirmSheet({ emoji: r.emoji, title: `Получить «${esc(r.name)}»?`, text: `С вашего счёта спишется ★ ${fmtNum(r.price)}. Останется ★ ${fmtNum(balance() - r.price)}.`, ok: `Получить за ★ ${fmtNum(r.price)}` }, () => {
+        addLedger({ kind: 'spend', ref: 'spend|' + uid(), date: todayKey(), amount: -r.price, note: r.emoji + ' ' + r.name });
+        commit();
+        celebrate(r.emoji, `«${r.name}» — ваше!`, 'Вы это честно заработали. Наслаждайтесь!');
+      });
+      break;
+    }
+
+    /* настройки */
+    case 'theme': S.settings.theme = el.dataset.v; save(); render(); break;
+    case 'accent': S.settings.accent = el.dataset.v; save(); render(); break;
+    case 'export': exportData(); break;
+    case 'import': $('#import-file').click(); break;
+
+    /* общее */
+    case 'close-sheet': closeSheet(); break;
+    case 'confirm-ok': { const cb = ui.confirmCb; ui.confirmCb = null; closeSheet(); if (cb) cb(); break; }
+    case 'celebrate-close': $('#celebrate').classList.remove('show'); $('#celebrate').innerHTML = ''; break;
+
+    /* таймер */
+    case 'timer-toggle': timerToggle(); break;
+    case 'timer-reset': timerReset(); break;
+    case 'timer-close': closeTimer(); break;
+    case 'timer-finish': finishTimer(); break;
+  }
+});
+
+document.addEventListener('change', (ev) => {
+  if (ev.target.id === 's-name') { S.settings.name = ev.target.value.trim().slice(0, 20); save(); }
+  if (ev.target.id === 'import-file' && ev.target.files[0]) { importData(ev.target.files[0]); ev.target.value = ''; }
+});
+
+// Enter в поле названия = «Готово»
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Enter') return;
+  if (ev.target.id === 'f-name') { ev.preventDefault(); saveHabit(); }
+  if (ev.target.id === 'r-name' || ev.target.id === 'r-price') { ev.preventDefault(); $('[data-action="reward-save"]').click(); }
+});
+
+// Наступил новый день, пока приложение было открыто
+function checkNewDay() {
+  const t = todayKey();
+  if (t !== ui.lastToday) {
+    if (ui.day === ui.lastToday) ui.day = t;
+    ui.lastToday = t;
+    render();
+  }
+  if (ui.timer) timerTick();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewDay(); });
+setInterval(checkNewDay, 60000);
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+/* ---------- Запуск ---------- */
+load();
+render();
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
