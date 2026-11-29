@@ -716,3 +716,11 @@ html[data-theme="night"] .tab-pill{background:rgba(24,33,74,.97);box-shadow:0 8p
 .tab-add{box-shadow:0 8px 24px rgba(0,0,0,.45),0 0 18px rgba(63,193,201,.3)}
 /* запас внизу, чтобы последнее дело можно было докрутить выше меню */
 #view{padding-bottom:calc(150px + var(--safe-b))}
+
+/* ---------- версия 18: «Интересный факт» ---------- */
+.fact-card{display:block;margin-top:12px;padding:14px 16px 12px;border-radius:22px;background:rgba(127,119,221,.16);border:1px solid var(--glass-b,transparent);color:var(--text);text-decoration:none}
+.fact-top{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.03em}
+.fact-top .t-ic{width:26px;height:26px;border-radius:9px;color:#FFC83D}
+.fact-top .t-ic svg{width:16px;height:16px}
+.fact-text{font-size:17px;line-height:1.38;font-weight:500;margin:9px 0 8px}
+.fact-src{font-size:13px;color:var(--accent)}

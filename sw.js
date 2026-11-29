@@ -4,7 +4,7 @@
 // Стратегия: сначала пробуем сеть (свежая версия), если её нет — берём из памяти.
 // Запрос в сеть идёт мимо кэша браузера (cache: 'no-cache'), чтобы новая версия
 // с GitHub приходила сразу, а не через 10 минут.
-const CACHE = 'kachalka-v19';
+const CACHE = 'kachalka-v20';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
@@ -20,7 +20,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && !k.startsWith('kachalka-thumbs')).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && !k.startsWith('kachalka-thumbs') && k !== 'kachalka-facts').map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -35,7 +35,7 @@ self.addEventListener('fetch', (e) => {
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
+          caches.open(/\/facts\//.test(req.url) ? 'kachalka-facts' : CACHE).then((c) => c.put(req, copy));
         }
         return res;
       })

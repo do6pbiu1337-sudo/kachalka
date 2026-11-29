@@ -486,6 +486,51 @@ function avatarBtn() {
 }
 const isStandalone = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
 
+/* ----- Интересный факт (рубрика «Знаете ли вы?» русской Википедии) -----
+   Новый факт каждые полчаса по часам. Фактов 28 тысяч, поэтому за год ни один не повторится.
+   Факты лежат в facts/000.json … 059.json по 480 штук; загружается только нужная часть. */
+const FACT_EPOCH = new Date(2026, 10, 29, 0, 0, 0).getTime();
+const FACT_STEP = 30 * 60000;
+const FACTS = { index: null, parts: {}, loading: {} };
+const factSlot = () => Math.floor((Date.now() - FACT_EPOCH) / FACT_STEP);
+function factFor(slot) {
+  const ix = FACTS.index; if (!ix) return null;
+  const n = ((slot % ix.total) + ix.total) % ix.total, part = Math.floor(n / ix.chunk);
+  const list = FACTS.parts[part];
+  return list ? { ...list[n % ix.chunk], part, n } : { part, n, wait: true };
+}
+async function loadFactPart(part) {
+  if (FACTS.parts[part] || FACTS.loading[part]) return FACTS.loading[part];
+  FACTS.loading[part] = fetch(`facts/${String(part).padStart(3, '0')}.json`).then((r) => r.json())
+    .then((x) => { FACTS.parts[part] = x; }).finally(() => { delete FACTS.loading[part]; });
+  return FACTS.loading[part];
+}
+async function ensureFact() {
+  try {
+    if (!FACTS.index) FACTS.index = await fetch('facts/index.json').then((r) => r.json());
+    const f = factFor(factSlot());
+    if (f.wait) await loadFactPart(f.part);
+    // заранее подгрузить следующую часть, когда текущая подходит к концу
+    const ix = FACTS.index, next = Math.floor(((f.n + 48) % ix.total) / ix.chunk);
+    if (next !== f.part) loadFactPart(next).catch(() => {});
+  } catch (e) { return; } // нет интернета и файл ещё не сохранён — карточку просто не показываем
+  const el = document.getElementById('fact-slot');
+  if (el) el.innerHTML = factCardHtml();
+}
+let factShown = null;
+function factCardHtml() {
+  const f = factFor(factSlot());
+  if (!f || f.wait) { setTimeout(ensureFact, 0); return ''; }
+  factShown = factSlot();
+  const url = 'https://ru.wikipedia.org/wiki/' + encodeURIComponent(f.a.replace(/ /g, '_'));
+  return `<a class="fact-card" href="${url}" target="_blank" rel="noopener">
+      <div class="fact-top"><span class="t-ic">${ico('bulb')}</span>Интересный факт</div>
+      <div class="fact-text">${esc(f.t)}</div>
+      <div class="fact-src">Википедия · подробнее ›</div></a>`;
+}
+// каждую минуту: если наступили новые полчаса — показать следующий факт
+setInterval(() => { if (ui.tab === 'today' && factShown !== null && factShown !== factSlot()) ensureFact(); }, 60000);
+
 /* ----- Сегодня ----- */
 function renderToday() {
   const k = ui.day, t = todayKey(), st = dayStats(k), isToday = k === t;
@@ -504,20 +549,6 @@ function renderToday() {
       <button class="x" data-action="install-hide" aria-label="Скрыть">✕</button></div>` : '';
 
   const best = activeHabits().reduce((m, h) => Math.max(m, streak(h, k)), 0);
-
-  // карточка «Сейчас» и быстрые действия — только для сегодняшнего дня
-  let now = '';
-  if (isToday) {
-    const nh = nextHabit(k);
-    if (nh) {
-      const hr = new Date().getHours() * 60 + new Date().getMinutes(), rm = nh.remind ? Number(nh.remind.slice(0, 2)) * 60 + Number(nh.remind.slice(3)) : null;
-      const when = rm == null ? 'дальше' : rm <= hr ? `сейчас · ${nh.remind}` : `в ${nh.remind}`;
-      now = `<div class="now-card" data-action="habit-menu" data-id="${nh.id}">
-        <div class="now-ic">${glyph(nh.emoji)}</div>
-        <div class="now-main"><div class="now-when">${when}</div><div class="now-name">${esc(nh.name)}</div></div>
-        ${habitCtrl(nh, k)}</div>`;
-    }
-  }
 
   // дела: сегодня — только несделанные, сделанные свёрнуты
   const isClosed = (h) => { const e = entry(k, h.id) || {}; return e.done || e.skip; };
@@ -542,8 +573,6 @@ function renderToday() {
   if (!activeHabits().filter((h) => isScheduled(h, k)).length) {
     sections = `<div class="card empty" style="margin-top:20px"><div class="e">${ico('cloudsun')}</div>${activeHabits().length ? 'На этот день дел нет' : 'Пока нет ни одного дела'}</div>`;
   }
-  sections += `<button class="set-row add-row" data-action="new-habit"><span class="ic">${ICON_PLUS}</span><span class="lbl">Новое дело</span></button>
-    ${activeHabits().length ? '<div class="hint">Нажмите на дело, чтобы изменить или удалить его.</div>' : ''}`;
 
   // плитки: давление и вес
   const bLast = bpSorted()[0], wAll = wSorted(), wLast = wAll[0];
@@ -570,7 +599,7 @@ function renderToday() {
     </div>
     ${tiles}
     ${!isToday ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
-    ${now}
+    <div id="fact-slot">${factCardHtml()}</div>
     ${sections}`;
 }
 
@@ -708,7 +737,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 17</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 18</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
