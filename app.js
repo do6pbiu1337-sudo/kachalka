@@ -58,6 +58,7 @@ const IC = {
   forkknife: '<path d="M7 3v18M4.5 3v5a2.5 2.5 0 005 0V3M17 21V3c-2.2.8-3.5 3.8-3.5 7.5H17"/>',
   stethoscope: '<path d="M6 3.5v5a4 4 0 008 0v-5"/><path d="M10 12.5V15a4.5 4.5 0 009 0v-1.2"/><circle cx="19" cy="11.8" r="2"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.2a4.3 4.3 0 017.5 2.6C19.5 15.4 12 20 12 20z"/>',
+  person: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0114.4 0"/>',
   heartpulse: '<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.6a4.3 4.3 0 017.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/><path d="M6.5 12.5h3l1.5-2.5 2 4.5 1.5-2h3"/>',
   bed: '<path d="M3 18.5V6.5M3 13.5h18v5M21 18.5v-3.8A2.7 2.7 0 0018.3 12H11v1.5"/><circle cx="7" cy="10.3" r="1.7"/>',
   moon: '<path d="M19.5 14.5A8 8 0 019.5 4.5a8 8 0 1010 10z"/>',
@@ -460,8 +461,15 @@ function ring(pct, size, stroke, cls = '') {
 function render() {
   applyTheme();
   const v = $('#view');
-  v.innerHTML = { today: renderToday, progress: renderProgress, sport: renderSport, bp: renderBp, rewards: renderRewards, settings: renderSettings }[ui.tab]();
+  v.innerHTML = { today: renderToday, progress: renderProgress, sport: renderSport, health: renderHealth, rewards: renderRewards, settings: renderSettings }[ui.tab]();
   if (ui.tab === 'sport') fillThumbs();
+  // кнопка профиля (настройки) — справа в большой шапке каждого раздела
+  const hdr = v.querySelector('.lg-header');
+  if (hdr && ui.tab !== 'settings') {
+    let act = hdr.querySelector('.hdr-actions');
+    if (!act) { act = document.createElement('div'); act.className = 'hdr-actions'; hdr.appendChild(act); }
+    act.insertAdjacentHTML('beforeend', avatarBtn());
+  }
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
 }
 
@@ -469,6 +477,10 @@ function greeting() {
   const h = new Date().getHours();
   const g = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
   return g + (S.settings.name ? ', ' + S.settings.name : '');
+}
+function avatarBtn() {
+  const n = (S.settings.name || '').trim();
+  return `<button class="avatar" data-action="open-settings" aria-label="Профиль и настройки">${n ? esc(n[0].toUpperCase()) : ico('person')}</button>`;
 }
 const isStandalone = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
 
@@ -689,7 +701,8 @@ function renderSettings() {
     .map(([v, l]) => `<button class="${s.theme === v ? 'on' : ''}" data-action="theme" data-v="${v}">${l}</button>`).join('');
   const habits = activeHabits();
   return `
-    <header class="lg-header"><div><div class="eyebrow">Под себя</div><h1>Настройки</h1></div></header>
+    <header class="sub-header"><button class="link back" data-action="close-settings">‹ ${{ today: 'Сегодня', progress: 'Прогресс', health: 'Здоровье', sport: 'Спорт' }[ui.prevTab] || 'Назад'}</button></header>
+    <h1 class="sub-title">Настройки</h1>
     <div class="group-title">Профиль</div>
     <div class="group"><label class="cell">Обращение<input id="s-name" class="name-input" value="${esc(s.name)}" maxlength="20" placeholder="Имя"></label></div>
 
@@ -714,7 +727,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 12</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 13</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -751,7 +764,7 @@ function pushSettingsHtml() {
       <button class="set-row accent" data-action="push-test"><span class="ic">${ico('send')}</span><span class="lbl">Проверить уведомление</span></button>
     </div>
     <div class="hint push-status"><span class="dot ${st.cls}"></span><span>${esc(st.text)}</span></div>
-    <div class="hint">Напоминания приходят для дел, у которых указано время (сейчас таких ${withTime}). Время меняется в «Мои дела» → дело → «Напоминание». Чтобы сводку не присылать — сотрите её время.</div>`;
+    <div class="hint">Напоминания приходят для дел, у которых указано время (сейчас таких ${withTime}). Время меняется на экране «Сегодня»: нажмите на дело → «Напоминание». Чтобы сводку не присылать — сотрите её время.</div>`;
 }
 
 /* =========================================================
@@ -913,12 +926,12 @@ const bpMeasuredToday = () => S.bp.some((e) => dkey(new Date(e.ts)) === todayKey
 
 function renderBp() {
   const all = bpSorted(), list = bpInRange(), last = all[0];
-  const head = `<header class="lg-header"><div><div class="eyebrow">Дневник</div><h1>Давление</h1></div>
-</header>`;
+  const head = `<header class="sub-header"><button class="link back" data-action="health-view" data-v="main">‹ Здоровье</button></header>
+    <h1 class="sub-title">Давление</h1>`;
   const remind = `<div class="section-title">Напоминание</div>
     <div class="group"><label class="cell">Напомнить измерить<input id="bp-remind" type="time" value="${S.settings.bp.remind}"></label></div>
     <div class="hint">${S.settings.bp.remind ? 'Если в этот день давление уже записано — напоминание не придёт. Чтобы выключить, сотрите время.' : 'Сейчас выключено. Выберите время, если хотите напоминание каждый день.'}
-      ${S.settings.push.on ? '' : ' Нужны включённые уведомления: «Настройки» → «Напоминания».'}</div>`;
+      ${S.settings.push.on ? '' : ' Нужны включённые уведомления: профиль (кружок вверху справа) → «Напоминания».'}</div>`;
   if (!last) {
     return head + `<div class="card empty"><div class="e">${ico('stethoscope')}</div>Здесь будет дневник давления.<br>Измерьте давление и запишите три числа с экрана тонометра.
       <button class="btn primary" data-action="bp-new">Записать давление</button></div>` + remind;
@@ -1137,12 +1150,12 @@ function renderProgress() {
   const wl = S.weight.slice().sort((a, b) => a.ts - b.ts), wLast = wl[wl.length - 1];
   const w90 = wl.filter((e) => e.ts >= Date.now() - 90 * 86400000);
   const wDiff = w90.length > 1 ? wLast.kg - w90[0].kg : 0;
-  const wTile = wLast ? `<button class="s-tile" data-action="prog-view" data-v="weight"><span class="s-lbl">Вес</span><b>${fmtKg(wLast.kg)} <small>кг</small></b>
+  const wTile = wLast ? `<button class="s-tile" data-action="health-view" data-v="weight"><span class="s-lbl">Вес</span><b>${fmtKg(wLast.kg)} <small>кг</small></b>
       ${sparkline(w90.map((e) => e.kg))}<span class="s-sub">${w90.length > 1 ? `${wDiff > 0 ? '+' : wDiff < 0 ? '−' : ''}${fmtKg(Math.abs(wDiff))} кг за 3 мес.` : fmtStamp(wLast.ts)}</span></button>`
     : `<button class="s-tile" data-action="w-new"><span class="s-lbl">Вес</span><b class="dim">—</b><span class="s-sub">Записать вес</span></button>`;
   // давление
   const b = bpSorted()[0];
-  const bTile = b ? `<button class="s-tile" data-action="tab" data-tab="bp"><span class="s-lbl">Давление</span><b>${b.sys}/${b.dia}</b>
+  const bTile = b ? `<button class="s-tile" data-action="health-view" data-v="bp"><span class="s-lbl">Давление</span><b>${b.sys}/${b.dia}</b>
       ${bpBadge(bpLevel(b.sys, b.dia))}<span class="s-sub">${fmtStamp(b.ts)}</span></button>`
     : `<button class="s-tile" data-action="bp-new"><span class="s-lbl">Давление</span><b class="dim">—</b><span class="s-sub">Записать давление</span></button>`;
   // серия и уровень
@@ -1173,6 +1186,39 @@ function renderProgress() {
     <div class="ach-strip" data-action="prog-view" data-v="stats">${ach.slice().sort((a, b2) => b2.ok - a.ok).map((a) => `<span class="ach-dot ${a.ok ? '' : 'locked'}" title="${esc(a.n)}">${ico(a.e)}</span>`).join('')}</div>
     <button class="set-row shop-row" data-action="prog-view" data-v="rewards"><span class="ic">${ico('gift')}</span><span class="lbl">Магазин наград</span><span class="val">★ ${fmtNum(balance())}</span><span class="chev">›</span></button>
     <div class="hint">Нажмите на любую плитку, чтобы открыть подробности.</div>`;
+}
+
+/* ----- Здоровье: давление и вес ----- */
+function renderHealth() {
+  const v = ui.healthView || 'main';
+  if (v === 'bp') return renderBp();
+  if (v === 'weight') {
+    return `<header class="sub-header"><button class="link back" data-action="health-view" data-v="main">‹ Здоровье</button></header>
+      <h1 class="sub-title">Вес</h1>${goalsHtml('weight')}`;
+  }
+  const d = new Date();
+  // давление
+  const bAll = bpSorted(), b = bAll[0];
+  const b30 = bAll.filter((e) => e.ts >= Date.now() - 30 * 86400000).reverse();
+  const bpCard = `<div class="h-card" data-action="health-view" data-v="bp">
+      <div class="h-top"><span class="h-ic red">${ico('heartpulse')}</span><span class="h-name">Давление</span><span class="h-when">${b ? fmtStamp(b.ts) : ''}</span><span class="chev">›</span></div>
+      ${b ? `<div class="h-val"><b>${b.sys}/${b.dia}</b>${b.pulse ? `<span>пульс ${b.pulse}</span>` : ''}</div>
+        <div class="h-foot">${bpBadge(bpLevel(b.sys, b.dia))}${sparkline(b30.map((e) => e.sys))}</div>`
+        : '<div class="h-val"><b class="dim">—</b><span>записей пока нет</span></div>'}
+      <button class="btn primary h-add" data-action="bp-new">Записать давление</button></div>`;
+  // вес
+  const wAll = wSorted(), w = wAll[0];
+  const w90 = wAll.filter((e) => e.ts >= Date.now() - 90 * 86400000).reverse();
+  const wd = w90.length > 1 ? w.kg - w90[0].kg : 0, goal = S.settings.weight.goal;
+  const wCard = `<div class="h-card" data-action="health-view" data-v="weight">
+      <div class="h-top"><span class="h-ic blue">${ico('scale')}</span><span class="h-name">Вес</span><span class="h-when">${w ? fmtStamp(w.ts) : ''}</span><span class="chev">›</span></div>
+      ${w ? `<div class="h-val"><b>${fmtKg(w.kg)}</b><span>кг</span></div>
+        <div class="h-foot"><span class="h-sub">${w90.length > 1 ? `${wd > 0 ? '+' : wd < 0 ? '−' : ''}${fmtKg(Math.abs(wd))} кг за 3 мес.` : 'первая запись'}${goal ? ` · цель ${fmtKg(goal)}` : ''}</span>${sparkline(w90.map((e) => e.kg))}</div>`
+        : '<div class="h-val"><b class="dim">—</b><span>записей пока нет</span></div>'}
+      <button class="btn primary h-add" data-action="w-new">Записать вес</button></div>`;
+  return `<header class="lg-header"><div><div class="eyebrow">${WEEKDAYS[weekday(todayKey()) - 1]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>Здоровье</h1></div></header>
+    ${bpCard}${wCard}
+    <div class="hint">Нажмите на карточку — откроются график, все записи, напоминание и отчёт для врача.</div>`;
 }
 
 /* ----- Вес ----- */
@@ -1726,7 +1772,7 @@ function sportSettingsHtml() {
     <div class="group" style="margin-top:8px"><label class="cell">Напомнить о тренировке<input id="sp-rtime" type="time" value="${sr.rTime}"></label></div>
     ${sr.rTime ? `<div class="days" style="margin-top:8px">${DAY_NAMES.map((n, i) => `<button class="day ${sr.rDays.includes(i + 1) ? 'on' : ''}" data-action="sp-rday" data-d="${i + 1}">${n}</button>`).join('')}</div>` : ''}
     <div class="hint">${sr.rTime ? 'Если в этот день тренировка или зарядка уже сделана — напоминание не придёт. Чтобы выключить, сотрите время.' : 'Выключено. Укажите время и дни, чтобы Качалка напоминала о тренировке.'}
-    ${S.settings.push.on ? '' : ' Нужны включённые уведомления: «Настройки» → «Напоминания».'}</div>`;
+    ${S.settings.push.on ? '' : ' Нужны включённые уведомления: профиль (кружок вверху справа) → «Напоминания».'}</div>`;
 }
 function journalHtml() {
   const list = S.workouts.slice().sort((a, b) => b.ts - a.ts).slice(0, 40);
@@ -2303,7 +2349,8 @@ document.addEventListener('click', (ev) => {
 
   switch (a) {
     /* навигация */
-    case 'tab': ui.tab = el.dataset.tab; if (ui.tab === 'rewards') { ui.tab = 'progress'; ui.progView = 'rewards'; } else if (ui.tab === 'progress') ui.progView = 'main'; if (ui.tab === 'today') ui.day = todayKey(); ui.spPicking = false; ui.sportView = 'main'; render(); window.scrollTo(0, 0); break;
+    case 'tab': ui.tab = el.dataset.tab; if (ui.tab === 'rewards') { ui.tab = 'progress'; ui.progView = 'rewards'; } else if (ui.tab === 'progress') ui.progView = 'main';
+      if (ui.tab === 'bp') { ui.tab = 'health'; ui.healthView = 'bp'; } else if (ui.tab === 'health') ui.healthView = 'main'; if (ui.tab === 'today') ui.day = todayKey(); ui.spPicking = false; ui.sportView = 'main'; render(); window.scrollTo(0, 0); break;
     case 'pick-day': ui.day = el.dataset.day; render(); break;
     case 'go-today': ui.day = todayKey(); render(); break;
     case 'week': {
@@ -2408,6 +2455,9 @@ document.addEventListener('click', (ev) => {
     case 'export': exportData(); break;
     case 'import': $('#import-file').click(); break;
     case 'prog-view': ui.progView = el.dataset.v; render(); window.scrollTo(0, 0); break;
+    case 'health-view': ui.tab = 'health'; ui.healthView = el.dataset.v; render(); window.scrollTo(0, 0); break;
+    case 'open-settings': ui.prevTab = ui.tab; ui.tab = 'settings'; render(); window.scrollTo(0, 0); break;
+    case 'close-settings': ui.tab = ui.prevTab || 'today'; render(); window.scrollTo(0, 0); break;
     case 'sp-start': startWorkout(el.dataset.p); break;
     case 'sp-change': ui.spPicking = true; render(); break;
     case 'sp-change-cancel': ui.spPicking = false; render(); break;

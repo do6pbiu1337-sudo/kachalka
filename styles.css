@@ -593,3 +593,23 @@ html,body{touch-action:manipulation}
 .w-diff{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
 .w-diff.down{color:var(--green)}
 .w-diff.up{color:var(--lv-warn)}
+
+/* ---------- версия 13: «Здоровье» и кнопка профиля ---------- */
+.avatar{width:34px;height:34px;border-radius:17px;background:var(--fill, rgba(120,120,128,.16));color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:15px;flex:none}
+.avatar svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.h-card{background:var(--card);border-radius:18px;padding:14px 16px 16px;margin-bottom:14px;cursor:pointer}
+.h-top{display:flex;align-items:center;gap:8px}
+.h-ic{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:#fff;background:var(--accent);flex:none}
+.h-ic.red{background:#FF3B30}.h-ic.blue{background:#0A84FF}
+.h-ic svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.h-name{font-weight:600;font-size:17px}
+.h-when{margin-left:auto;color:var(--text2);font-size:13px}
+.h-top .chev{color:var(--text3);font-size:20px}
+.h-val{display:flex;align-items:baseline;gap:8px;margin:10px 0 4px}
+.h-val b{font-size:36px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.h-val b.dim{color:var(--text3)}
+.h-val span{color:var(--text2);font-size:15px}
+.h-foot{display:flex;align-items:center;gap:12px;min-height:30px}
+.h-foot .spark{flex:1;height:30px;max-width:160px;margin-left:auto}
+.h-sub{color:var(--text2);font-size:14px}
+.h-add{margin-top:12px}
