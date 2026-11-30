@@ -889,8 +889,8 @@ html[data-skin="light"] .sw-del{color:#fff}
 .cd-bar i{display:block;height:100%;background:var(--accent)}
 .cd.sel .cd-bar{background:color-mix(in srgb,var(--on-accent) 25%,transparent)}
 .cd.sel .cd-bar i{background:var(--on-accent)}
-.sw>.hist{position:relative;z-index:1;min-height:60px;background:var(--card);border:1px solid var(--glass-b,transparent);border-radius:22px;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
-.sw.drag>.hist{transition:none}
+.sw>:is(.hist,.reward){position:relative;z-index:1;min-height:60px;background:var(--card);border:1px solid var(--glass-b,transparent);border-radius:22px;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.sw.drag>:is(.hist,.reward){transition:none}
 #fact-slot+.banner{margin-top:12px}
 html[data-theme="night"] #view :is(.part-head+.list,.list.hist-list){background:transparent;border:0}
 .day-head h1{font-size:clamp(26px,8vw,34px)}

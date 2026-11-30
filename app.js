@@ -824,15 +824,17 @@ function renderRewards(embedded) {
       <div class="lbl">${plural(bal, 'очко', 'очка', 'очков')} на счету</div>
     </div>
     <div class="section-title">Магазин наград</div>
-    <div class="list">${rewards.length ? rewards.map((r) => {
+    ${rewards.length ? '<div class="hint" style="margin-top:0;margin-bottom:10px">Чтобы удалить награду, сдвиньте её влево.</div>' : ''}
+    <div class="list${rewards.length ? ' hist-list' : ''}">${rewards.length ? rewards.map((r) => {
       const can = bal >= r.price;
-      return `<div class="reward" data-action="reward-edit" data-id="${r.id}">
+      return `<div class="sw"><button class="sw-del" data-action="reward-delete" data-id="${r.id}" aria-label="Удалить: ${esc(r.name)}">${ico('trash')}<span>Удалить</span></button>
+      <div class="reward" data-action="reward-edit" data-id="${r.id}">
         <div class="re">${glyph(r.emoji)}</div>
         <div class="rm"><div class="rn">${esc(r.name)}</div><div class="rp">★ ${fmtNum(r.price)}</div>
           <div class="bar"><i style="width:${Math.max(0, Math.min(100, Math.round(bal / r.price * 100)))}%"></i></div></div>
         ${can ? `<button class="get" data-action="reward-get" data-id="${r.id}">Получить</button>`
               : `<button class="get wait" data-action="reward-edit" data-id="${r.id}">ещё ${fmtNum(r.price - bal)}</button>`}
-      </div>`;
+      </div></div>`;
     }).join('') : `<div class="empty"><div class="e">${ico('gift')}</div>Придумайте себе награду — и копите на неё очки</div>`}
     </div>
     <button class="btn plain" data-action="reward-new">Добавить награду</button>
@@ -884,7 +886,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 32</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 33</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
     <div class="about-src">Ролики упражнений сделаны на основе моделей <a href="https://github.com/Z-Anatomy/The-blend" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0) и <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science (<a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" target="_blank" rel="noopener">CC BY-SA 2.1 Japan</a>). Изменения: части тела объединены, добавлены скелет, движения и цвет. Лицензия роликов — <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>`;
 }
@@ -3613,9 +3615,10 @@ document.addEventListener('click', (ev) => {
       ui.redit = null; closeSheet(); commit(); toast('Сохранено'); break;
     }
     case 'reward-delete': {
-      const r = ui.redit; if (!r || !r.id) break;
-      confirmSheet({ emoji: 'trash', title: `Удалить «${esc(r.name)}»?`, text: 'Награда пропадёт из магазина. Очки останутся на счету.', ok: 'Удалить', danger: true }, () => {
-        S.rewards = S.rewards.filter((x) => x.id !== r.id); ui.redit = null; commit();
+      const rid = id || (ui.redit && ui.redit.id); // из строки по свайпу или из открытого окна
+      const r = S.rewards.find((x) => x.id === rid); if (!r) break;
+      confirmSheet({ emoji: 'trash', title: `Удалить «${esc(r.name)}»?`, text: 'Награда пропадёт из магазина. Очки и история покупок останутся.', ok: 'Удалить', danger: true }, () => {
+        S.rewards = S.rewards.filter((x) => x.id !== rid); ui.redit = null; commit(); toast('Награда удалена');
       });
       break;
     }
