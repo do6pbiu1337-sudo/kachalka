@@ -506,7 +506,13 @@ function render() {
 function greeting() {
   const h = new Date().getHours();
   const g = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
-  return g + (S.settings.name ? ', ' + S.settings.name : '');
+  return g + (accIn() && S.settings.name ? ', ' + S.settings.name : '');
+}
+// Вошли ли в учётную запись (вход мог и закончиться, например после смены пароля)
+const accIn = () => !!acc && acc.need !== 'login';
+// Приветствие: без входа — без имени и с кнопкой входа
+function helloHtml() {
+  return `<span class="hello-g">${esc(greeting())}</span>${accIn() ? '' : '<button class="hello-in" data-action="acc-enter">Вы не авторизованы. <b>Войти</b></button>'}`;
 }
 function avatarBtn() {
   return `<button class="avatar" data-action="open-settings" aria-label="Профиль и настройки">${ico('person')}</button>`;
@@ -603,7 +609,7 @@ function renderToday() {
 
   return `
     <div id="acc-slot">${accBannerHtml()}</div>
-    <div class="hello">${avatarBtn()}<span class="hello-t">${esc(greeting())}</span>
+    <div class="hello">${avatarBtn()}<div class="hello-t" id="hello-t">${helloHtml()}</div>
       <button class="pill" data-action="tab" data-tab="rewards"><span class="star">★</span>${fmtNum(balance())}</button></div>
     <div id="fact-slot">${factCardHtml()}</div>
     ${install}
@@ -878,7 +884,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 31</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 32</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
     <div class="about-src">Ролики упражнений сделаны на основе моделей <a href="https://github.com/Z-Anatomy/The-blend" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0) и <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science (<a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" target="_blank" rel="noopener">CC BY-SA 2.1 Japan</a>). Изменения: части тела объединены, добавлены скелет, движения и цвет. Лицензия роликов — <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>`;
 }
@@ -3289,7 +3295,8 @@ function accBannerHtml() {
     <span class="row-sub">${esc(accState()[1])}</span></span><span class="chev">›</span></button>`;
 }
 function accPaint() {
-  const a = $('#acc-box'), b = $('#acc-slot');
+  const a = $('#acc-box'), b = $('#acc-slot'), h = $('#hello-t');
+  if (h) h.innerHTML = helloHtml();
   if (a) a.innerHTML = accBoxHtml();
   if (b) b.innerHTML = accBannerHtml();
 }
@@ -3639,6 +3646,14 @@ document.addEventListener('click', (ev) => {
     case 'accent': S.settings.accent = el.dataset.v; save(); render(); break;
     case 'skin': S.settings.skin = el.dataset.v; S.settings.accent = THEMES[el.dataset.v].accent; save(); render(); break;
     case 'acc-form': accForm(el.dataset.v); break;
+    case 'acc-enter':
+      if (acc) { accForm('in'); break; } // вход закончился — сразу просим пароль
+      openSheet(`<div class="alert"><div class="alert-emoji">${ico('person')}</div><div class="alert-title">Вы не авторизованы</div>
+        <div class="alert-text">После входа данные будут сами сохраняться на сервер, и вы не потеряете их, если удалите приложение или смените телефон.</div>
+        <button class="btn primary" data-action="acc-form" data-v="in">Войти</button>
+        <button class="btn plain" data-action="acc-form" data-v="new">Создать учётную запись</button>
+        <button class="btn plain" data-action="close-sheet">Не сейчас</button></div>`);
+      break;
     case 'acc-create': accCreate(); break;
     case 'acc-copy': navigator.clipboard.writeText($('#acc-code').textContent).then(() => toast('Код скопирован'), () => toast('Не получилось. Запишите код')); break;
     case 'acc-fix': if (acc && acc.need) accChoose(); else accSync(); break;
