@@ -8,11 +8,14 @@ const STORE_KEY = 'kachalka.v1';
 const DAY_NAMES = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const WEEKDAYS = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'];
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
-const PARTS = [
-  { id: 'morning', name: 'Утро', short: 'Утро', icon: 'sunrise' },
-  { id: 'day', name: 'День', short: 'День', icon: 'sun' },
-  { id: 'evening', name: 'Вечер', short: 'Вечер', icon: 'sunset' },
-  { id: 'any', name: 'В течение дня', short: 'Любое', icon: 'clock' },
+// Плитки на «Сегодня». Хранятся в S.parts: их можно добавлять, переименовывать, двигать и удалять.
+// from — с какого времени плитка открывается сама ('' — без времени), full — полное название над списком
+const MAX_PARTS = 8;
+const defaultParts = () => [
+  { id: 'morning', name: 'Утро', from: '00:00' },
+  { id: 'day', name: 'День', from: '12:00' },
+  { id: 'evening', name: 'Вечер', from: '17:00' },
+  { id: 'any', name: 'Любое', full: 'В течение дня', from: '' },
 ];
 // Цветовые темы: раскладка одна, меняются фон, карточки и цвет кнопок
 const THEMES = {
@@ -144,6 +147,7 @@ const IC = {
   checkcircle: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l2.7 2.7L16.2 9.5"/>',
   warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".9" fill="currentColor" stroke="none"/>',
   circle: '<circle cx="12" cy="12" r="8.5"/>',
+  extlink: '<path d="M14 4.5h5.5V10M19.5 4.5L11 13"/><path d="M17.5 13.5v4a2 2 0 01-2 2h-9a2 2 0 01-2-2v-9a2 2 0 012-2h4"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/>',
 };
 
@@ -225,6 +229,7 @@ function defaultState() {
       h('Вечерние таблетки', 'pill', 'evening', { points: 10, remind: '21:00' }),
       h('Почистить зубы', 'toothbrush', 'evening', { remind: '22:30' }),
     ],
+    parts: defaultParts(),
     log: {},
     ledger: [],
     bp: [],
@@ -246,6 +251,12 @@ function defaultPush() {
   return { on: false, id: '', token: '', summary: '21:30', repeat: 0, quiet: { on: false, from: '23:00', to: '07:00' } };
 }
 
+const findPart = (id) => S.parts.find((p) => p.id === id);
+const partFull = (p) => p.full || p.name;
+// Плитка с таким id, а если её удалили — плитка без времени или последняя
+function partOr(id, list = S.parts) {
+  return (list.find((p) => p.id === id) || list.find((p) => !p.from) || list[list.length - 1]).id;
+}
 function normalize(data) {
   const d = defaultState();
   data.habits = Array.isArray(data.habits) ? data.habits : [];
@@ -266,6 +277,14 @@ function normalize(data) {
   }
   data.settings = { ...d.settings, ...(data.settings || {}) };
   [data.habits, data.rewards, data.goals || []].forEach((list) => list.forEach((x) => { if (x && x.emoji) x.emoji = toIc(x.emoji); }));
+  // плитки: у старых копий данных их нет — ставим обычные четыре
+  const seen = new Set();
+  data.parts = (Array.isArray(data.parts) ? data.parts : []).filter((x) => {
+    if (!x || !/^[\w-]+$/.test(x.id || '') || !String(x.name || '').trim() || seen.has(x.id)) return false;
+    seen.add(x.id); return true;
+  }).slice(0, MAX_PARTS).map((x) => ({ ...x, name: String(x.name), from: /^\d\d:\d\d$/.test(x.from || '') ? x.from : '' }));
+  if (!data.parts.length) data.parts = defaultParts();
+  data.habits.forEach((h) => { if (!data.parts.some((x) => x.id === h.part)) h.part = partOr('any', data.parts); });
   const p = data.settings.push || {};
   data.settings.push = { ...defaultPush(), ...p, quiet: { ...defaultPush().quiet, ...(p.quiet || {}) } };
   data.settings.bp = { remind: '', ...(data.settings.bp || {}) };
@@ -527,10 +546,12 @@ function factCardHtml() {
   if (!f || f.wait) { setTimeout(ensureFact, 0); return ''; }
   factShown = factSlot();
   const url = 'https://ru.wikipedia.org/wiki/' + encodeURIComponent(f.a.replace(/ /g, '_'));
-  return `<a class="fact-card" href="${url}" target="_blank" rel="noopener">
+  // значок ссылки держится за последнее слово, чтобы не уехать один на новую строку
+  const txt = f.t.trim(), cut = txt.lastIndexOf(' ') + 1, last = txt.slice(cut);
+  const tail = `${esc(last)}${ico('extlink', 'fact-link')}`;
+  return `<a class="fact-card" href="${url}" target="_blank" rel="noopener" aria-label="Интересный факт. ${esc(txt)} Открыть статью в Википедии">
       <div class="fact-top"><span class="t-ic">${ico('bulb')}</span>Интересный факт</div>
-      <div class="fact-text">${esc(f.t)}</div>
-      <div class="fact-src">Википедия · подробнее ›</div></a>`;
+      <div class="fact-text">${esc(txt.slice(0, cut))}${last.length > 22 ? tail : `<span class="nw">${tail}</span>`}</div></a>`;
 }
 // каждую минуту: если наступили новые полчаса — показать следующий факт
 setInterval(() => { if (ui.tab === 'today' && factShown !== null && factShown !== factSlot()) ensureFact(); }, 60000);
@@ -538,39 +559,40 @@ setInterval(() => { if (ui.tab === 'today' && factShown !== null && factShown !=
 /* ----- Сегодня ----- */
 const habitClosed = (h, k) => { const e = entry(k, h.id) || {}; return !!(e.done || e.skip); };
 const partHabits = (id, k) => activeHabits().filter((h) => h.part === id && isScheduled(h, k));
-// Какую часть дня открыть: сегодня — текущую, а если в ней всё сделано — ту, где остались дела
+const timedParts = () => S.parts.filter((p) => p.from).sort((a, b) => a.from.localeCompare(b.from));
+// Какую плитку открыть: сегодня — текущую по времени, а если в ней всё сделано — ту, где остались дела
 function pickPart(k) {
-  const order = ['morning', 'day', 'evening'];
-  const now = k === todayKey() ? partNow() : 'morning', n = order.indexOf(now);
-  const seq = [...order.slice(n), 'any', ...order.slice(0, n)];
+  const timed = timedParts(), now = k === todayKey() ? partNow() : '';
+  const n = Math.max(0, timed.findIndex((p) => p.id === now));
+  const seq = [...timed.slice(n), ...S.parts.filter((p) => !p.from), ...timed.slice(0, n)].map((p) => p.id);
   return seq.find((id) => partHabits(id, k).some((h) => !habitClosed(h, k)))
-    || seq.find((id) => partHabits(id, k).length) || now;
+    || seq.find((id) => partHabits(id, k).length) || seq[0];
 }
 function renderToday() {
   const k = ui.day, t = todayKey(), isToday = k === t;
-  if (!ui.part) { ui.part = pickPart(k); ui.partClock = partNow(); }
+  if (!ui.part || !findPart(ui.part)) { ui.part = pickPart(k); ui.partClock = partNow(); }
   const install = !isStandalone() && !S.settings.hideInstall ? `
     <div class="card banner"><div class="b-ico">${ico('plussquare')}</div><div style="flex:1"><b>Установите на экран «Домой»</b>
       <div class="row-sub">В Safari нажмите «Поделиться» (квадрат со стрелкой), затем «На экран "Домой"». Качалка откроется как обычное приложение.</div></div>
       <button class="x" data-action="install-hide" aria-label="Скрыть">✕</button></div>` : '';
 
-  const tiles = PARTS.map((p) => {
+  const tiles = S.parts.map((p) => {
     const list = partHabits(p.id, k), left = list.filter((h) => !habitClosed(h, k)).length;
     const done = list.filter((h) => isDone(h, k)).length;
     const total = list.length - list.filter((h) => habitClosed(h, k) && !isDone(h, k)).length; // пропущенные не считаем
     const state = !list.length ? '–' : !left ? `<span class="pt-ok">${ICON_CHECK}</span>` : `${done} из ${total}`;
     const say = !list.length ? 'дел нет' : !left ? 'всё сделано' : `сделано ${done} из ${total}`;
-    return `<button class="pt ${ui.part === p.id ? 'on' : ''}" data-action="part-pick" data-v="${p.id}" aria-pressed="${ui.part === p.id}" aria-label="${p.name}: ${say}">
-      <span class="pt-n">${p.short}</span><span class="pt-c">${state}</span></button>`;
+    return `<button class="pt ${ui.part === p.id ? 'on' : ''}" data-action="part-pick" data-v="${p.id}" aria-pressed="${ui.part === p.id}" aria-label="${esc(partFull(p))}: ${say}">
+      <span class="pt-n">${esc(p.name)}</span><span class="pt-c">${state}</span></button>`;
   }).join('');
 
-  const part = PARTS.find((p) => p.id === ui.part);
+  const part = findPart(ui.part), np = S.parts.length, cols = np <= 4 ? np : np <= 6 ? 3 : 4;
   const all = partHabits(part.id, k).sort((a, b) => (a.remind || '99').localeCompare(b.remind || '99'));
   const open = all.filter((h) => !habitClosed(h, k)), closed = all.filter((h) => habitClosed(h, k));
   const note = open.length ? `${open.length} ${plural(open.length, 'дело', 'дела', 'дел')}`
     : !all.length ? '' : closed.some((h) => isDone(h, k)) ? 'Всё сделано' : 'Пропущено';
   const anyToday = activeHabits().some((h) => isScheduled(h, k));
-  const empty = !activeHabits().length ? 'Пока нет ни одного дела' : !anyToday ? 'На этот день дел нет' : 'В этой части дня дел нет';
+  const empty = !activeHabits().length ? 'Пока нет ни одного дела' : !anyToday ? 'На этот день дел нет' : 'В этой плитке дел нет';
   const wd = WEEKDAYS[weekday(k) - 1];
   const title = isToday || k === addDays(t, -1) ? fmtDayTitle(k) : wd[0].toUpperCase() + wd.slice(1);
   const dt = parseKey(k);
@@ -583,10 +605,103 @@ function renderToday() {
     <header class="lg-header day-head"><h1>${title}</h1>
       <button class="pill day-btn" data-action="day-open" aria-label="Выбрать день: ${fmtDayFull(k)}">${dt.getDate()} ${MONTHS[dt.getMonth()]}${ICON_CHEV}</button></header>
     ${!isToday ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
-    <div class="parts">${tiles}</div>
-    <div class="part-head"><b>${part.name}</b><span>${note}</span></div>
+    <div class="parts" style="--cols:${cols}">${tiles}</div>
+    <div class="part-head"><b>${esc(partFull(part))}</b><span>${note}</span></div>
     ${all.length ? `<div class="list">${[...open, ...closed].map((h) => habitRow(h, k)).join('')}</div>`
       : `<div class="card empty"><div class="e">${ico('cloudsun')}</div>${empty}</div>`}`;
+}
+
+/* ----- Настройка плитки (долгое нажатие) ----- */
+const nDel = (n) => `${n} ${plural(n, 'дело', 'дела', 'дел')}`;
+const partChecks = (id, k) => partHabits(id, k).filter((h) => h.type === 'check' && !habitClosed(h, k));
+function openPartMenu(id) { if (!findPart(id)) return; ui.pm = id; openSheet(partMenuHtml()); }
+function partMenuHtml() {
+  const p = findPart(ui.pm), i = S.parts.indexOf(p), n = partChecks(p.id, ui.day).length;
+  const item = (a, label, cls = '') => `<button class="menu-item ${cls}" data-action="${a}">${label}</button>`;
+  return `
+    <div class="menu-head"><div class="menu-title">${esc(partFull(p))}</div>
+      <div class="menu-sub">${p.from ? `Открывается сама с ${p.from}` : 'Без времени'}</div></div>
+    <div class="menu-list">
+      ${item('pt-add', 'Добавить дело')}
+      ${n ? item('pt-all', `Отметить всё (${n})`) : ''}
+      ${item('pt-rename', 'Переименовать')}
+      ${item('pt-time', 'Время')}
+    </div>
+    ${S.parts.length > 1 ? `<div class="pt-move">
+      <button data-action="pt-move" data-dir="-1" ${i === 0 ? 'disabled' : ''}>‹ Левее</button>
+      <button data-action="pt-move" data-dir="1" ${i === S.parts.length - 1 ? 'disabled' : ''}>Правее ›</button></div>` : ''}
+    <div class="menu-list">
+      ${item('pt-new', 'Новая плитка')}
+      ${S.parts.length > 1 ? item('pt-del', 'Удалить плитку', 'red') : ''}
+    </div>
+    <button class="btn plain" data-action="close-sheet">Закрыть</button>`;
+}
+// mode: name — переименовать, time — время, new — новая плитка
+function openPartForm(mode) {
+  if (mode === 'new' && S.parts.length >= MAX_PARTS) { toast(`Можно сделать не больше ${MAX_PARTS} плиток`); return; }
+  const p = mode === 'new' ? { id: '', name: '', from: '' } : findPart(ui.pm);
+  if (!p) return;
+  ui.pe = { mode, id: p.id, name: p.name, timed: !!p.from, from: p.from || '09:00' };
+  openSheet(partFormHtml());
+}
+function syncPartForm() {
+  const n = $('#pt-name'), f = $('#pt-from');
+  if (n) ui.pe.name = n.value;
+  if (f) ui.pe.from = f.value;
+}
+function partFormHtml() {
+  const e = ui.pe, p = e.id ? findPart(e.id) : null;
+  return `<div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button>
+      <div class="sheet-title">${{ name: 'Переименовать', time: 'Время плитки', new: 'Новая плитка' }[e.mode]}</div>
+      <button class="link strong" data-action="pt-save">Готово</button></div>
+    ${e.mode === 'time' ? `<div class="hint" style="text-align:center;margin-top:0">${esc(partFull(p))}</div>`
+      : `<div class="group"><input id="pt-name" class="field" placeholder="Например: Работа" value="${esc(e.name)}" maxlength="12"></div>
+      <div class="hint">До 12 символов. Если название не поместится на плитке, целиком оно будет над списком дел.</div>`}
+    ${e.mode === 'name' ? '' : `<div class="group" style="margin-top:12px">
+      <button class="set-row" data-action="pt-timed"><span class="ic">${ico('clock')}</span><span class="lbl">Открывать по времени</span><span class="switch ${e.timed ? 'on' : ''}"></span></button>
+      ${e.timed ? `<label class="cell">С какого времени<input id="pt-from" type="time" value="${e.from}"></label>` : ''}</div>
+      <div class="hint">${e.timed ? 'С этого времени плитка будет открываться сама, пока не начнётся следующая.' : 'Плитка не привязана ко времени.'} Напоминания о делах не изменятся.</div>`}`;
+}
+function savePartForm() {
+  syncPartForm();
+  const e = ui.pe, name = e.name.trim().slice(0, 12);
+  const same = (x) => x.id !== e.id;
+  if (e.mode !== 'time') {
+    if (!name) { toast('Напишите название плитки'); return; }
+    if (S.parts.some((x) => same(x) && x.name.toLowerCase() === name.toLowerCase())) { toast(`Плитка «${name}» уже есть`); return; }
+  }
+  const from = e.timed ? e.from : '';
+  if (e.mode !== 'name' && e.timed) {
+    if (!from) { toast('Выберите время'); return; }
+    const other = S.parts.find((x) => same(x) && x.from === from);
+    if (other) { toast(`С ${from} уже открывается «${other.name}»`); return; }
+  }
+  if (e.mode === 'new') {
+    const p = { id: 'p' + uid(), name, from };
+    S.parts.push(p);
+    if (ui.tab !== 'today') { ui.tab = 'today'; ui.day = todayKey(); }
+    ui.part = p.id;
+  } else {
+    const p = findPart(e.id);
+    if (e.mode === 'name') { if (p.name !== name) { p.name = name; delete p.full; } } else p.from = from;
+  }
+  ui.partClock = partNow(); // выбранная плитка остаётся открытой
+  const msg = e.mode === 'new' ? 'Плитка добавлена' : 'Сохранено';
+  ui.pe = null; closeSheet(); commit(); toast(msg);
+}
+function deletePart(id, to) {
+  if (S.parts.length < 2) return;
+  const p = findPart(id), dest = to ? findPart(to) : null, n = activeHabits().filter((h) => h.part === id).length;
+  if (!p || (n && !dest)) return;
+  confirmSheet({ emoji: 'trash', title: `Удалить плитку «${esc(p.name)}»?`,
+    text: n ? `Дела перейдут в «${esc(partFull(dest))}»: ${n}. Отметки и очки сохранятся.` : 'Дел в ней нет. Отметки и очки сохранятся.', ok: 'Удалить', danger: true }, () => {
+    S.parts = S.parts.filter((x) => x.id !== id);
+    const target = dest ? dest.id : partOr('any');
+    S.habits.forEach((h) => { if (h.part === id) h.part = target; });
+    if (ui.part === id) ui.part = dest ? dest.id : null;
+    ui.partClock = partNow();
+    commit(); toast('Плитка удалена');
+  });
 }
 
 // Окошко выбора дня: месяц, будущие дни недоступны
@@ -615,7 +730,12 @@ function habitCtrl(h, k) {
   if (h.type === 'count') return `<button class="count-btn" data-action="inc" data-id="${h.id}" aria-label="Плюс один">${ring((e.v || 0) / h.target, 40, 4)}<span>+1</span></button>`;
   return `<button class="play" data-action="timer" data-id="${h.id}" aria-label="Запустить таймер">${ICON_PLAY}</button>`;
 }
-const partNow = () => { const hr = new Date().getHours(); return hr < 12 ? 'morning' : hr < 17 ? 'day' : 'evening'; };
+// Плитка, чьё время сейчас идёт. До самой ранней плитки ещё действует последняя вчерашняя
+function partNow() {
+  const timed = timedParts(), d = new Date(), t = pad(d.getHours()) + ':' + pad(d.getMinutes());
+  const cur = timed.filter((p) => p.from <= t).pop() || timed[timed.length - 1];
+  return cur ? cur.id : '';
+}
 // Ближайшее несделанное дело: по времени напоминания, иначе — из текущей части дня
 function nextHabit(k) {
   const pend = activeHabits().filter((h) => isScheduled(h, k) && !(entry(k, h.id) || {}).done && !(entry(k, h.id) || {}).skip);
@@ -749,7 +869,8 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 24</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 25</div>
+    <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -1138,9 +1259,20 @@ const weighedToday = () => S.weight.some((e) => dkey(new Date(e.ts)) === todayKe
    steps  — шаги с галочками (как раньше)
    count  — число: «Прочитать 12 книг». g.target, g.unit, g.value; g.source='workouts' — считать тренировки само
    streak — дни, когда сделано дело g.habitId, начиная с даты создания цели; g.target дней
+   clean  — без перерыва: дни с даты g.since, g.target дней; после срыва g.since = сегодня
+   monthly — каждый месяц: g.target и g.unit на месяц, g.months месяцев, g.byMonth = { '2026-11': 3 }
    weight — вес: g.start → g.target кг, берётся из записей веса
    g.main — «Цель года» (закреплена сверху) */
-const GOAL_KINDS = { steps: 'шаги', count: 'число', streak: 'серия', weight: 'вес' };
+const GOAL_KINDS = { steps: 'шаги', count: 'число', streak: 'дни', weight: 'вес', clean: 'без перерыва', monthly: 'по месяцам' };
+const GOAL_KIND_NAMES = { steps: 'Шаги', count: 'Число', streak: 'Дни', weight: 'Вес', clean: 'Без перерыва', monthly: 'Каждый месяц' };
+const GOAL_KIND_HELP = { steps: 'Большая цель из шагов: отмечайте каждый шаг галочкой.', count: 'Нужно набрать число: книги, километры, рубли, тренировки.',
+  streak: 'Сколько дней сделать дело из «Сегодня». Дни считаются сами.', weight: 'Дойти до нужного веса. Считается само по записям веса.',
+  clean: 'Сколько дней прожить без вредной привычки. Счёт идёт сам, после срыва его можно начать заново.',
+  monthly: 'Один и тот же план на каждый месяц, например 1 книга или 10 000 ₽.' };
+const selfTimed = (kind) => kind === 'clean' || kind === 'monthly'; // срок уже задан числом дней или месяцев
+const MONTHS_IN = ['январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', 'июле', 'августе', 'сентябре', 'октябре', 'ноябре', 'декабре'];
+const daysBetween = (a, b) => Math.round((parseKey(b) - parseKey(a)) / 86400000);
+const isDay = (k) => /^\d{4}-\d\d-\d\d$/.test(k || '');
 function goalProg(g) {
   const kind = g.kind || 'steps';
   if (kind === 'steps') {
@@ -1159,6 +1291,17 @@ function goalProg(g) {
     const t = g.target || 1;
     return { cur, target: t, pct: Math.min(1, cur / t), text: `${cur} из ${t} ${plural(t, 'дня', 'дней', 'дней')}${h ? ' · «' + esc(h.name) + '»' : ' · дело удалено'}`, left: Math.max(0, t - cur), unitW: 'дн.' };
   }
+  if (kind === 'clean') {
+    const t = g.target || 1, cur = Math.max(0, daysBetween(g.since || g.created, todayKey()));
+    return { cur, target: t, pct: Math.min(1, cur / t), text: `${fmtNum(cur)} из ${fmtNum(t)} ${plural(t, 'дня', 'дней', 'дней')}`, left: Math.max(0, t - cur), noPace: true };
+  }
+  if (kind === 'monthly') {
+    const bm = g.byMonth || {}, mk = todayKey().slice(0, 7), t = g.target || 1, months = g.months || 1, cur = bm[mk] || 0;
+    const full = Object.values(bm).filter((v) => v >= t).length;
+    const pct = full >= months ? 1 : Math.min(0.99, (full + (cur < t ? cur / t : 0)) / months);
+    return { cur, target: t, full, months, pct, noPace: true, left: Math.max(0, months - full),
+      text: `${MONTH_TITLES[new Date().getMonth()]}: ${fmtNum(cur)} из ${fmtNum(t)}${g.unit ? ' ' + esc(g.unit) : ''} · выполнено месяцев: ${full} из ${months}` };
+  }
   // weight
   const w = wSorted()[0], start = g.start || (w ? w.kg : 0), cur = w ? w.kg : start, t = g.target || start;
   const total = start - t, done = start - cur;
@@ -1173,20 +1316,20 @@ function goalPace(g, pr) {
   if (days < 0) return '<span class="minus">срок прошёл</span>';
   if (days === 0) return 'срок сегодня';
   const tail = `осталось ${days} ${plural(days, 'день', 'дня', 'дней')}`;
-  if (pr.noData || !pr.left) return tail;
+  if (pr.noData || pr.noPace || !pr.left) return tail;
   const perW = pr.left / Math.max(days / 7, 1 / 7);
   const v = pr.weight ? fmtKg(Math.round(perW * 10) / 10) : (perW >= 10 ? Math.ceil(perW) : Math.round(perW * 10) / 10).toString().replace('.', ',');
   return `${tail} · нужно ${v} ${pr.unitW} в неделю`;
 }
 // Готовые шаблоны по разделам. habit — какое дело создать для цели-серии, если подходящего ещё нет
-const GOAL_CATS = ['Здоровье', 'Спорт', 'Учёба', 'Деньги', 'Дом и жизнь'];
+const GOAL_CATS = ['Здоровье', 'Спорт', 'Учёба', 'Деньги', 'Дом и жизнь', 'Отношения'];
 const GOAL_TPL = [
   { cat: 'Здоровье', name: 'Бросить курить', emoji: 'nosmoke', kind: 'steps', desc: '8 шагов: от даты отказа до года без сигарет',
     steps: ['Назначить дату отказа', 'Убрать сигареты, зажигалки и пепельницы', '1 день без сигарет', '1 неделя без сигарет', '1 месяц без сигарет', '3 месяца без сигарет', 'Полгода без сигарет', 'Год без сигарет'] },
   { cat: 'Здоровье', name: 'Целевой вес', emoji: 'scale', kind: 'weight', desc: 'Считается само по записям веса' },
   { cat: 'Здоровье', name: 'Пить воду 30 дней', emoji: 'glass', kind: 'streak', target: 30, desc: 'Дни считаются по делу «Выпить воды»',
     habit: { name: 'Выпить воды', emoji: 'glass', part: 'any', match: 'вод' } },
-  { cat: 'Здоровье', name: 'Ложиться до 23:00', emoji: 'moon', kind: 'streak', target: 21, desc: '21 день подряд ложиться вовремя',
+  { cat: 'Здоровье', name: 'Ложиться до 23:00', emoji: 'moon', kind: 'streak', target: 21, desc: '21 день ложиться вовремя',
     habit: { name: 'Лечь спать до 23:00', emoji: 'moon', part: 'evening', match: 'спать' } },
   { cat: 'Спорт', name: '100 тренировок', emoji: 'dumbbell', kind: 'count', target: 100, unit: 'тренировок', source: 'workouts', desc: 'Считается само по тренировкам из «Спорта»' },
   { cat: 'Спорт', name: '60 дней зарядки', emoji: 'sun', kind: 'streak', target: 60, desc: 'Дни считаются по делу «Зарядка»',
@@ -1209,6 +1352,32 @@ const GOAL_TPL = [
     steps: ['Составить план и бюджет', 'Купить материалы', 'Подготовить стены', 'Пол', 'Стены или обои', 'Свет и розетки', 'Мебель', 'Финальная уборка'] },
   { cat: 'Дом и жизнь', name: 'Путешествие', emoji: 'plane', kind: 'steps', desc: 'Подготовка к поездке по шагам',
     steps: ['Выбрать место и даты', 'Отложить деньги', 'Купить билеты', 'Забронировать жильё', 'Документы и страховка', 'Собрать вещи', 'Поехать!'] },
+  { cat: 'Здоровье', name: '30 дней без сладкого', emoji: 'leaf', kind: 'streak', target: 30, desc: 'Дни считаются по делу «День без сладкого»',
+    habit: { name: 'День без сладкого', emoji: 'leaf', part: 'evening', match: 'сладк' } },
+  { cat: 'Здоровье', name: 'Пройти обследование', emoji: 'stethoscope', kind: 'steps', desc: 'Список обследований согласуйте с врачом',
+    steps: ['Записаться к терапевту', 'Обсудить с врачом, что нужно проверить', 'Записать назначения врача', 'Пройти назначенные обследования', 'Показать результаты врачу'] },
+  { cat: 'Здоровье', name: '30 дней прогулок', emoji: 'walk', kind: 'streak', target: 30, desc: 'Дни считаются по делу «Прогулка»',
+    habit: { name: 'Прогулка', emoji: 'walk', part: 'day', match: 'прогул' } },
+  { cat: 'Спорт', name: 'Простоять в планке 2 минуты', emoji: 'plank', kind: 'steps', desc: 'От 20 секунд до 2 минут',
+    steps: ['20 секунд', '30 секунд', '45 секунд', '1 минута', '1 минута 30 секунд', '2 минуты'] },
+  { cat: 'Спорт', name: 'Пройти 500 км пешком', emoji: 'shoe', kind: 'count', target: 500, unit: 'км', desc: 'Прибавляйте километры после прогулок' },
+  { cat: 'Спорт', name: 'Научиться плавать', emoji: 'swim', kind: 'steps', desc: 'С тренером, от первого занятия до 50 метров',
+    steps: ['Выбрать бассейн и тренера', 'Сходить на первое занятие', 'Научиться дышать и лежать на воде', 'Проплыть 10 метров', 'Проплыть 25 метров', 'Проплыть 50 метров'] },
+  { cat: 'Учёба', name: 'Прочитать 5000 страниц', emoji: 'book', kind: 'count', target: 5000, unit: 'страниц', desc: 'Прибавляйте страницы после чтения' },
+  { cat: 'Учёба', name: 'Изучить основы Python', emoji: 'bulb', kind: 'steps', desc: '8 шагов от первой программы до своего проекта',
+    steps: ['Установить Python и запустить первую программу', 'Переменные, input и print', 'Условия if, elif, else', 'Циклы for и while', 'Списки и словари', 'Функции', 'Чтение и запись файлов', 'Сделать свой маленький проект'] },
+  { cat: 'Учёба', name: 'Пройти онлайн-курс', emoji: 'headphones', kind: 'steps', desc: 'От выбора курса до итоговой работы',
+    steps: ['Выбрать курс', 'Выбрать дни для занятий', 'Пройти четверть курса', 'Пройти половину курса', 'Закончить все уроки', 'Сделать итоговую работу'] },
+  { cat: 'Деньги', name: 'Финансовая подушка', emoji: 'umbrella', kind: 'count', target: 150000, unit: '₽', desc: 'Запас денег на непредвиденный случай' },
+  { cat: 'Деньги', name: 'Первый доход от нового дела', emoji: 'rocket', kind: 'steps', desc: 'От идеи до первой оплаты',
+    steps: ['Выбрать, что предлагать', 'Узнать, кому это нужно', 'Сделать пример работы', 'Назначить цену', 'Рассказать о предложении', 'Найти первого клиента', 'Выполнить заказ и получить оплату'] },
+  { cat: 'Деньги', name: 'Месяц без лишних покупок', emoji: 'bag', kind: 'streak', target: 30, desc: 'Дни считаются по делу «Без лишних покупок»',
+    habit: { name: 'Без лишних покупок', emoji: 'bag', part: 'evening', match: 'лишних покуп' } },
+  { cat: 'Дом и жизнь', name: 'Посетить 10 новых мест', emoji: 'flag', kind: 'count', target: 10, unit: 'мест', desc: '+1 за каждое новое место' },
+  { cat: 'Дом и жизнь', name: 'Посмотреть 20 хороших фильмов', emoji: 'film', kind: 'count', target: 20, unit: 'фильмов', desc: '+1 за каждый фильм' },
+  { cat: 'Дом и жизнь', name: 'Собрать семейный фотоальбом', emoji: 'camera', kind: 'steps', desc: 'От старых снимков до готового альбома',
+    steps: ['Собрать фотографии в одном месте', 'Спросить снимки у родных', 'Выбрать лучшие', 'Подписать даты и имена', 'Разложить по порядку', 'Напечатать или оформить альбом'] },
+  { cat: 'Отношения', name: '12 встреч с близкими за год', emoji: 'heart', kind: 'count', target: 12, unit: 'встреч', desc: '+1 после каждой встречи' },
 ];
 function goalGalleryHtml() {
   return `<div class="sheet-head"><span style="width:70px"></span><div class="sheet-title">Шаблоны</div><button class="link" data-action="close-sheet" style="width:70px;text-align:right">Закрыть</button></div>
@@ -1230,6 +1399,7 @@ function openGoalBuilder(t) {
     tpl: !!t, kind: t ? t.kind : 'steps', name: t ? t.name : '', emoji: t ? t.emoji : 'target', desc: t ? t.desc : '',
     steps: (t && t.steps ? t.steps : ['', '', '']).map((n) => ({ name: n, on: true })),
     target: t && t.target ? String(t.target) : '', unit: t ? t.unit || '' : '', source: t ? t.source || '' : '',
+    since: todayKey(), months: '12',
     habitId, newHabit: t && t.habit ? t.habit : null, dl: 0, main: !S.goals.some((x) => x.main && !x.doneAt), pick: false,
   };
   if ($('#sheet-root.open')) updateSheet(goalBuilderHtml()); else openSheet(goalBuilderHtml());
@@ -1242,11 +1412,43 @@ function syncGB() {
   if (v('#gb-target') != null) b.target = v('#gb-target');
   if (v('#gb-unit') != null) b.unit = v('#gb-unit');
   if (v('#gb-habit') != null) b.habitId = v('#gb-habit');
+  if (v('#gb-since') != null) b.since = v('#gb-since');
+  if (v('#gb-months') != null) b.months = v('#gb-months');
+}
+// Поля для видов «Без перерыва» и «Каждый месяц» — общие для новой цели и изменения
+function selfTimedFields(pre, kind, b) {
+  const val = esc(String(b.target || '').replace('.', ','));
+  return kind === 'clean' ? `<div class="group" style="margin-top:14px">
+      <label class="cell">Сколько дней<input id="${pre}-target" inputmode="numeric" placeholder="30" value="${val}"></label>
+      <label class="cell">С какого дня<input id="${pre}-since" type="date" max="${todayKey()}" value="${esc(b.since)}"></label></div>
+    <div class="hint">День начала не считается: первый день засчитается на следующие сутки.</div>`
+    : `<div class="group" style="margin-top:14px">
+      <label class="cell">Сколько в месяц<input id="${pre}-target" inputmode="decimal" placeholder="1" value="${val}"></label>
+      <label class="cell">Чего<input id="${pre}-unit" placeholder="книг" maxlength="15" value="${esc(b.unit || '')}"></label>
+      <label class="cell">Сколько месяцев<input id="${pre}-months" inputmode="numeric" placeholder="12" value="${esc(b.months)}"></label></div>
+    <div class="hint">Новый месяц начинается с нуля. Пропущенный месяц не сбрасывает выполненные.</div>`;
+}
+// Проверяет поля и возвращает данные цели или null (и подсказывает, что не так)
+function readSelfTimed(kind, b) {
+  const num = parseKg(String(b.target || ''));
+  if (kind === 'clean') {
+    const t = Math.round(num);
+    if (!(t >= 1)) { toast('Укажите, сколько дней'); return null; }
+    if (!isDay(b.since)) { toast('Выберите, с какого дня считать'); return null; }
+    if (b.since > todayKey()) { toast('Этот день ещё не наступил'); return null; }
+    const gone = daysBetween(b.since, todayKey());
+    if (gone >= t) { toast(`Уже прошло ${gone} дн. Укажите больше`); return null; }
+    return { target: t, since: b.since };
+  }
+  const months = Math.round(parseKg(b.months));
+  if (!(num > 0)) { toast('Укажите, сколько нужно в месяц'); return null; }
+  if (!(months >= 1 && months <= 120)) { toast('Месяцев: от 1 до 120'); return null; }
+  return { target: num, unit: (b.unit || '').trim().slice(0, 15), months };
 }
 function goalBuilderHtml() {
   const b = ui.gb, kind = b.kind, hs = activeHabits();
-  const kinds = Object.entries({ steps: 'Шаги', count: 'Число', streak: 'Серия', weight: 'Вес' })
-    .map(([v, l]) => `<button class="${kind === v ? 'on' : ''}" data-action="gb-kind" data-v="${v}">${l}</button>`).join('');
+  const kinds = Object.entries(GOAL_KIND_NAMES)
+    .map(([v, l]) => `<button class="chip ${kind === v ? 'on' : ''}" data-action="gb-kind" data-v="${v}">${l}</button>`).join('');
   let body = '';
   if (kind === 'steps') {
     body = `<div class="group-title">Шаги</div>
@@ -1269,6 +1471,8 @@ function goalBuilderHtml() {
         <label class="cell">Дело<select id="gb-habit">${opts}</select></label>
         <label class="cell">Сколько дней<input id="gb-target" inputmode="numeric" placeholder="30" value="${esc(b.target)}"></label></div>
       <div class="hint">${b.habitId === '__new' ? `Дело «${esc(b.newHabit.name)}» появится на экране «Сегодня».` : opts ? 'Каждый день, когда дело отмечено, засчитывается сам.' : 'Сначала добавьте дело на экране «Сегодня» (кнопка «+»).'}</div>`;
+  } else if (selfTimed(kind)) {
+    body = selfTimedFields('gb', kind, b);
   } else {
     const w = wSorted()[0];
     body = `<div class="group" style="margin-top:14px"><label class="cell">Целевой вес, кг<input id="gb-target" inputmode="decimal" placeholder="80" value="${esc(b.target)}"></label></div>
@@ -1280,12 +1484,12 @@ function goalBuilderHtml() {
       <div class="sheet-title">${b.tpl ? 'Шаблон' : 'Новая цель'}</div><span style="width:70px"></span></div>
     <button class="emoji-big gb-emo" data-action="gb-pick" aria-label="Сменить значок">${glyph(b.emoji)}</button>
     ${b.pick ? `<div class="emoji-grid">${EMOJIS.map((e) => `<button class="em ${e === b.emoji ? 'sel' : ''}" data-action="gb-emoji" data-e="${e}">${glyph(e)}</button>`).join('')}</div>` : ''}
-    ${b.tpl ? `<div class="hint" style="text-align:center;margin-top:0">${esc(b.desc)}</div>` : `<div class="seg" style="margin-bottom:6px">${kinds}</div>`}
+    ${b.tpl ? `<div class="hint" style="text-align:center;margin-top:0">${esc(b.desc)}</div>` : `<div class="chips">${kinds}</div><div class="hint" style="margin-bottom:12px">${GOAL_KIND_HELP[kind]}</div>`}
     <div class="group"><input id="gb-name" class="field" placeholder="Например: Прочитать 12 книг" value="${esc(b.name)}" maxlength="50"></div>
     ${body}
-    <div class="group-title">Срок</div>
+    ${selfTimed(kind) ? '' : `<div class="group-title">Срок</div>
     <div class="chips">${dls}</div>
-    <div class="hint">${b.dl ? 'До ' + fmtDeadline(addMonths(b.dl)) + '. Приложение подскажет, сколько нужно делать в неделю.' : 'Без срока — тоже можно.'}</div>
+    <div class="hint">${b.dl ? 'До ' + fmtDeadline(addMonths(b.dl)) + '. Приложение подскажет, сколько нужно делать в неделю.' : 'Без срока — тоже можно.'}</div>`}
     <div class="group" style="margin-top:12px"><button class="set-row" data-action="gb-main"><span class="ic">${ico('star')}</span><span class="lbl">Цель года</span><span class="switch ${b.main ? 'on' : ''}"></span></button></div>
     <button class="btn primary" data-action="gb-save" style="margin-top:18px">Поставить цель</button>`;
 }
@@ -1293,7 +1497,7 @@ function saveGoalBuilder() {
   syncGB();
   const b = ui.gb, name = b.name.trim(), kind = b.kind, num = parseKg(String(b.target || ''));
   if (!name) { toast('Напишите, какая цель'); return; }
-  const g = { id: uid(), name: name.slice(0, 50), emoji: b.emoji, deadline: b.dl ? addMonths(b.dl) : '', steps: [], created: todayKey(), doneAt: null, kind, value: 0, main: !!b.main };
+  const g = { id: uid(), name: name.slice(0, 50), emoji: b.emoji, deadline: b.dl && !selfTimed(kind) ? addMonths(b.dl) : '', steps: [], created: todayKey(), doneAt: null, kind, value: 0, main: !!b.main };
   if (kind === 'steps') {
     g.steps = b.steps.filter((x) => x.on && x.name.trim()).slice(0, 30).map((x) => ({ id: uid(), name: x.name.trim().slice(0, 60), done: false }));
   } else if (kind === 'count') {
@@ -1305,10 +1509,14 @@ function saveGoalBuilder() {
     if (hid === '__new' && b.newHabit) {
       const nh = b.newHabit;
       hid = uid();
-      S.habits.push({ id: hid, name: nh.name, emoji: nh.emoji, type: 'check', target: 1, unit: '', days: [1, 2, 3, 4, 5, 6, 7], part: nh.part || 'any', points: 5, remind: '', created: todayKey(), archived: false });
+      S.habits.push({ id: hid, name: nh.name, emoji: nh.emoji, type: 'check', target: 1, unit: '', days: [1, 2, 3, 4, 5, 6, 7], part: partOr(nh.part || 'any'), points: 5, remind: '', created: todayKey(), archived: false });
     }
     if (!findHabit(hid)) { toast('Выберите дело'); return; }
     Object.assign(g, { target: Math.round(num), habitId: hid });
+  } else if (selfTimed(kind)) {
+    const x = readSelfTimed(kind, b); if (!x) return;
+    Object.assign(g, x);
+    if (kind === 'monthly') g.byMonth = {};
   } else {
     if (!(num >= 30 && num <= 300)) { toast('Целевой вес: от 30 до 300 кг'); return; }
     const w = wSorted()[0];
@@ -1352,7 +1560,7 @@ function sparkline(vals) {
 
 function goalCardHtml(g, big) {
   const pr = goalProg(g), pace = goalPace(g, pr), kind = g.kind || 'steps';
-  const plus = kind === 'count' && g.source !== 'workouts' && !g.doneAt
+  const plus = (kind === 'monthly' || (kind === 'count' && g.source !== 'workouts')) && !g.doneAt
     ? `<button class="g-plus" data-action="g-inc" data-id="${g.id}" aria-label="Прибавить один">+1</button>` : '';
   return `<div class="sw" data-id="${g.id}"><button class="sw-del" data-action="g-del-id" data-id="${g.id}" aria-label="Удалить">${ico('trash')}<span>Удалить</span></button>
     <div class="gl-card ${big ? 'main' : ''} ${g.doneAt ? 'done' : ''}" data-action="g-open" data-id="${g.id}">
@@ -1375,7 +1583,7 @@ function renderGoals() {
     ${rest.length ? `<div class="section-title">Мои цели <span class="sec-count">${rest.length}</span></div><div class="gl-list">${rest.map((g) => goalCardHtml(g)).join('')}</div>`
       : !main ? `<div class="card empty"><div class="e">${ico('target')}</div>Поставьте большую цель: выучить язык, прочитать 12 книг, сбросить вес.<br>За выполненную цель +${GOAL_BONUS} ★.
         <button class="btn primary" data-action="g-new">Новая цель</button></div>` : ''}
-    <button class="gal-open" data-action="g-gallery"><span class="t-ic">${ico('list')}</span><span class="gal-t"><b>Выбрать из шаблонов</b><span>${GOAL_TPL.length} готовых целей: здоровье, спорт, учёба, деньги, дом</span></span><span class="chev">›</span></button>
+    <button class="gal-open" data-action="g-gallery"><span class="t-ic">${ico('list')}</span><span class="gal-t"><b>Выбрать из шаблонов</b><span>${GOAL_TPL.length} ${plural(GOAL_TPL.length, 'готовая цель', 'готовые цели', 'готовых целей')}: здоровье, спорт, учёба, деньги, дом, отношения</span></span><span class="chev">›</span></button>
     ${done.length ? `<button class="done-toggle" data-action="g-done-toggle">${ico('trophy', 'sm')} Достигнуто · ${done.length}<span class="chev">${ui.showDoneGoals ? '⌃' : '⌄'}</span></button>
       ${ui.showDoneGoals ? `<div class="gl-list">${done.map((g) => goalCardHtml(g)).join('')}</div>` : ''}` : ''}`;
 }
@@ -1594,9 +1802,25 @@ function goalViewHtml() {
           <div class="g-big">${fmtNum(pr.cur)}<span>из ${fmtNum(pr.target)} ${esc(g.unit || '')}</span></div>
           <button class="g-btn on" data-action="g-inc" data-id="${g.id}" data-n="1" aria-label="Плюс один">+1</button></div>
         <div class="group" style="margin-top:10px;display:flex;align-items:center">
-          <input id="g-addn" class="field" inputmode="decimal" placeholder="Прибавить сразу, например 500" style="flex:1">
+          <input id="g-addn" class="field" inputmode="decimal" placeholder="Например, 500" style="flex:1">
           <button class="link strong" data-action="g-inc-n" data-id="${g.id}" style="padding:0 16px">Прибавить</button></div>
         <div class="hint">Когда дойдёте до ${fmtNum(pr.target)} — цель будет достигнута, +${GOAL_BONUS} ★.</div>`);
+  }
+  if (kind === 'clean') {
+    return head + (g.doneAt ? '' : `<div class="g-days"><b>${fmtNum(pr.cur)}</b><span>${plural(pr.cur, 'день', 'дня', 'дней')} без перерыва</span></div>
+      <div class="hint" style="text-align:center">Счёт идёт сам с ${fmtDeadline(g.since || g.created)}. Когда дойдёте до ${fmtNum(pr.target)}, цель будет достигнута, +${GOAL_BONUS} ★.</div>
+      <button class="btn plain" data-action="g-reset" data-id="${g.id}">Начать заново</button>`);
+  }
+  if (kind === 'monthly') {
+    const bm = Object.entries(g.byMonth || {}).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 12);
+    return head + (g.doneAt ? '' : `<div class="g-count"><button class="g-btn" data-action="g-inc" data-id="${g.id}" data-n="-1" aria-label="Минус один">−1</button>
+        <div class="g-big">${fmtNum(pr.cur)}<span>из ${fmtNum(pr.target)} ${esc(g.unit || '')} в ${MONTHS_IN[new Date().getMonth()]}</span></div>
+        <button class="g-btn on" data-action="g-inc" data-id="${g.id}" data-n="1" aria-label="Плюс один">+1</button></div>
+      <div class="group" style="margin-top:10px;display:flex;align-items:center">
+        <input id="g-addn" class="field" inputmode="decimal" placeholder="Например, 500" style="flex:1">
+        <button class="link strong" data-action="g-inc-n" data-id="${g.id}" style="padding:0 16px">Прибавить</button></div>`)
+      + (bm.length ? `<div class="group-title">По месяцам</div><div class="group">${bm.map(([m, v]) => `<div class="cell">${MONTH_TITLES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}<span class="${v >= pr.target ? 'plus' : 'g-mv'}">${v >= pr.target ? '✓ ' : ''}${fmtNum(v)} из ${fmtNum(pr.target)}</span></div>`).join('')}</div>` : '')
+      + `<div class="hint">Когда выполните план за ${pr.months} мес., цель будет достигнута, +${GOAL_BONUS} ★. Месяцы могут идти не подряд.</div>`;
   }
   if (kind === 'streak') {
     const h = findHabit(g.habitId);
@@ -1644,7 +1868,7 @@ function goalEditorHtml() {
     const w = wSorted()[0];
     fields = `<div class="group" style="margin-top:12px"><label class="cell">Целевой вес, кг<input id="g-target" inputmode="decimal" placeholder="80" value="${g.target ? fmtKg(g.target) : ''}"></label></div>
       <div class="hint">${w ? `Сейчас ${fmtKg(w.kg)} кг (последняя запись).` : 'Записей веса пока нет — добавьте во вкладке «Здоровье».'}</div>`;
-  }
+  } else if (selfTimed(kind)) fields = selfTimedFields('g', kind, g);
   return `<div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button>
       <div class="sheet-title">${g.id ? 'Изменить цель' : 'Новая цель'}</div>
       <button class="link strong" data-action="g-save">Готово</button></div>
@@ -1655,8 +1879,8 @@ function goalEditorHtml() {
     <div class="group" style="margin-top:12px"><button class="set-row" data-action="g-edit-main"><span class="ic">${ico('star')}</span><span class="lbl">Цель года</span><span class="switch ${g.main ? 'on' : ''}"></span></button></div>
     <div class="group-title">Значок</div>
     <div class="emoji-grid">${EMOJIS.map((e) => `<button class="em ${e === g.emoji ? 'sel' : ''}" data-action="g-emoji" data-e="${e}">${glyph(e)}</button>`).join('')}</div>
-    <div class="group" style="margin-top:18px"><label class="cell">Срок<input id="g-deadline" type="date" value="${g.deadline || ''}"></label></div>
-    <div class="hint">Срок можно не ставить.</div>
+    ${selfTimed(kind) ? '' : `<div class="group" style="margin-top:18px"><label class="cell">Срок<input id="g-deadline" type="date" value="${g.deadline || ''}"></label></div>
+    <div class="hint">Срок можно не ставить.</div>`}
     ${g.id || kind !== 'steps' ? '' : `<div class="group-title">Шаги — каждый с новой строки</div>
       <div class="group"><textarea id="g-steps" class="field" rows="5" placeholder="Пробежать 1 км&#10;Пробежать 2 км&#10;Пробежать 3 км">${esc(g.stepsText || '')}</textarea></div>
       <div class="hint">Шаги можно добавить и потом.</div>`}
@@ -1671,10 +1895,12 @@ function syncGoalFields() {
   if (v('#g-target') != null) g.target = v('#g-target');
   if (v('#g-unit') != null) g.unit = v('#g-unit');
   if (v('#g-habit') != null) g.habitId = v('#g-habit');
+  if (v('#g-since') != null) g.since = v('#g-since');
+  if (v('#g-months') != null) g.months = v('#g-months');
 }
 function openGoalEditor(id) {
   const g = id ? findGoal(id) : null;
-  ui.gEdit = g ? { id: g.id, main: !!g.main, name: g.name, emoji: g.emoji, deadline: g.deadline, kind: g.kind || 'steps', target: g.target || '', unit: g.unit || '', habitId: g.habitId || '', source: g.source || '' }
+  ui.gEdit = g ? { id: g.id, main: !!g.main, name: g.name, emoji: g.emoji, deadline: g.deadline, kind: g.kind || 'steps', target: g.target || '', unit: g.unit || '', habitId: g.habitId || '', source: g.source || '', since: g.since || g.created, months: String(g.months || 12), doneAt: g.doneAt }
     : { id: '', main: !S.goals.some((x) => x.main && !x.doneAt), name: '', emoji: 'target', deadline: '', stepsText: '', kind: 'steps', target: '', unit: '', habitId: '', source: '' };
   if (g) updateSheet(goalEditorHtml()); else openSheet(goalEditorHtml());
 }
@@ -1697,6 +1923,9 @@ function saveGoal() {
     if (!w) { toast('Сначала запишите вес во вкладке «Здоровье»'); return; }
     Object.assign(extra, { target: Math.round(num * 10) / 10 });
     if (!e.id) extra.start = w.kg;
+  } else if (selfTimed(kind) && !(e.doneAt && kind === 'clean')) { // у достигнутой цели «Без перерыва» числа не меняем
+    const x = readSelfTimed(kind, e); if (!x) return;
+    Object.assign(extra, x);
   }
   if (e.main) S.goals.forEach((x) => { if (x.id !== e.id) x.main = false; });
   extra.main = !!e.main;
@@ -2340,11 +2569,11 @@ function skipHtml(h) {
 }
 
 /* ----- Редактор дела ----- */
-function openHabitEditor(id) {
+function openHabitEditor(id, part) {
   const h = id ? findHabit(id) : null;
   ui.edit = h ? JSON.parse(JSON.stringify(h)) : {
     id: null, name: '', emoji: 'star', type: 'check', target: 1, unit: '', days: [1, 2, 3, 4, 5, 6, 7],
-    part: 'any', points: 5, remind: '',
+    part: partOr(part || 'any'), points: 5, remind: '',
   };
   openSheet(habitEditorHtml());
 }
@@ -2372,8 +2601,8 @@ function habitEditorHtml() {
     ${h.type === 'timer' ? `<div class="group"><label class="cell">Сколько минут<input id="f-min" type="number" inputmode="numeric" min="1" max="240" value="${Math.max(1, Math.round(h.target / 60))}"></label></div>
       <div class="hint">Запускаете таймер — когда время выйдет, дело отметится само.</div>` : ''}
 
-    <div class="group-title">Время суток</div>
-    ${seg('part', PARTS.map((p) => [p.id, p.short]), h.part)}
+    <div class="group-title">Плитка</div>
+    <div class="chips">${S.parts.map((p) => `<button class="chip ${h.part === p.id ? 'on' : ''}" data-action="seg" data-name="part" data-v="${p.id}">${esc(p.name)}</button>`).join('')}</div>
 
     <div class="group-title">Дни недели</div>
     <div class="days">${DAY_NAMES.map((n, i) => `<button class="day ${h.days.includes(i + 1) ? 'on' : ''}" data-action="toggle-day" data-d="${i + 1}">${n}</button>`).join('')}</div>
@@ -2654,6 +2883,40 @@ function importData(file) {
   }, true);
 })();
 
+/* Долгое нажатие на плитку открывает её настройку. Сдвинули палец — это прокрутка, нажатие отменяется. */
+(function longPressTile() {
+  let timer = null, tile = null, x0 = 0, y0 = 0, fired = false, block = 0;
+  const cancel = () => { clearTimeout(timer); timer = null; if (tile) tile.classList.remove('press'); tile = null; };
+  const open = (el) => { fired = true; block = Date.now(); openPartMenu(el.dataset.v); };
+  document.addEventListener('touchstart', (e) => {
+    cancel(); fired = false;
+    const el = e.target.closest('.pt');
+    if (!el || e.touches.length > 1) return;
+    tile = el; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+    el.classList.add('press');
+    timer = setTimeout(() => { cancel(); open(el); }, 500);
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (tile && Math.hypot(e.touches[0].clientX - x0, e.touches[0].clientY - y0) > 10) cancel();
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    cancel();
+    if (fired) { fired = false; block = Date.now(); if (e.cancelable) e.preventDefault(); }
+  }, { passive: false });
+  document.addEventListener('touchcancel', () => { cancel(); fired = false; });
+  // на компьютере — правая кнопка мыши
+  document.addEventListener('contextmenu', (e) => {
+    const el = e.target.closest('.pt');
+    if (!el && !fired) return;
+    e.preventDefault();
+    if (el && !fired && !timer) { openPartMenu(el.dataset.v); }
+  });
+  // отпустили палец после долгого нажатия — это не обычное нажатие
+  document.addEventListener('click', (e) => {
+    if (fired || Date.now() - block < 350) { if (e.isTrusted) { e.stopPropagation(); e.preventDefault(); } }
+  }, true);
+})();
+
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-action]');
   if (!el || el.disabled) return;
@@ -2668,6 +2931,37 @@ document.addEventListener('click', (ev) => {
       if (ui.tab === 'bp') { ui.tab = 'health'; ui.healthView = 'bp'; } else if (ui.tab === 'health') ui.healthView = 'main'; if (ui.tab === 'today') { ui.day = todayKey(); ui.part = null; } ui.spPicking = false; ui.sportView = 'main'; render(); window.scrollTo(0, 0); break;
     case 'pick-day': ui.day = el.dataset.day; ui.part = null; closeSheet(); render(); break;
     case 'part-pick': ui.part = el.dataset.v; render(); break;
+    case 'pt-add': openHabitEditor(null, ui.pm); break;
+    case 'pt-rename': openPartForm('name'); break;
+    case 'pt-time': openPartForm('time'); break;
+    case 'pt-new': openPartForm('new'); break;
+    case 'pt-timed': syncPartForm(); ui.pe.timed = !ui.pe.timed; updateSheet(partFormHtml()); break;
+    case 'pt-save': savePartForm(); break;
+    case 'pt-move': {
+      const i = S.parts.findIndex((x) => x.id === ui.pm), j = i + Number(el.dataset.dir);
+      if (i < 0 || j < 0 || j >= S.parts.length) break;
+      [S.parts[i], S.parts[j]] = [S.parts[j], S.parts[i]];
+      commit(); updateSheet(partMenuHtml()); break;
+    }
+    case 'pt-all': {
+      const p = findPart(ui.pm), list = partChecks(ui.pm, k); if (!p || !list.length) break;
+      confirmSheet({ emoji: 'checkcircle', title: `Отметить ${nDel(list.length)}?`,
+        text: `«${esc(partFull(p))}», ${fmtDayFull(k)}. За дела: +${fmtNum(list.reduce((x, y) => x + y.points, 0))} ★. Счётчики и таймеры не изменятся.`, ok: 'Отметить' }, () => {
+        list.forEach((x) => markDone(x, k, true)); commit(lv); toast(`Отмечено: ${nDel(list.length)}`);
+      });
+      break;
+    }
+    case 'pt-del': {
+      const p = findPart(ui.pm); if (!p) break;
+      const n = activeHabits().filter((x) => x.part === p.id).length;
+      if (!n) { deletePart(p.id); break; }
+      openSheet(`<div class="sheet-title big" style="text-align:center">Куда перенести ${nDel(n)}?</div>
+        <div class="hint" style="text-align:center">Дела из плитки «${esc(p.name)}» не удалятся.</div>
+        <div class="menu-list">${S.parts.filter((x) => x.id !== p.id).map((x) => `<button class="menu-item" data-action="pt-del-to" data-v="${x.id}">${esc(partFull(x))}</button>`).join('')}</div>
+        <button class="btn plain" data-action="close-sheet">Отмена</button>`);
+      break;
+    }
+    case 'pt-del-to': deletePart(ui.pm, el.dataset.v); break;
     case 'day-open': ui.cal = ui.day.slice(0, 8) + '01'; openSheet(dayPickHtml()); break;
     case 'cal-month': {
       const m = parseKey(ui.cal);
@@ -2793,13 +3087,14 @@ document.addEventListener('click', (ev) => {
     case 'quick-add': openSheet(`<div class="sheet-head"><span style="width:60px"></span><div class="sheet-title">Добавить</div><button class="link" data-action="close-sheet" style="width:60px;text-align:right">Закрыть</button></div>
       <div class="qa-grid">
         <button class="qa" data-action="qa-go" data-v="new-habit"><span class="t-ic">${ico('plussquare')}</span>Новое дело</button>
+        <button class="qa" data-action="qa-go" data-v="pt-new"><span class="t-ic">${ico('table')}</span>Новая плитка</button>
         <button class="qa" data-action="qa-go" data-v="bp-new"><span class="t-ic red">${ico('heartpulse')}</span>Давление</button>
         <button class="qa" data-action="qa-go" data-v="w-new"><span class="t-ic blue">${ico('scale')}</span>Вес</button>
         <button class="qa" data-action="qa-go" data-v="z5"><span class="t-ic">${ico('sun')}</span>Зарядка 5 мин</button>
       </div>`); break;
     case 'qa-go': {
       const v = el.dataset.v; closeSheet();
-      setTimeout(() => { if (v === 'new-habit') openHabitEditor(null); else if (v === 'bp-new') openBpEditor(null); else if (v === 'w-new') openWeightEditor(null); else startWorkout('z5'); }, 330);
+      setTimeout(() => { if (v === 'new-habit') openHabitEditor(null); else if (v === 'pt-new') openPartForm('new'); else if (v === 'bp-new') openBpEditor(null); else if (v === 'w-new') openWeightEditor(null); else startWorkout('z5'); }, 330);
       break;
     }
     case 'open-settings': ui.prevTab = ui.tab; ui.tab = 'settings'; render(); window.scrollTo(0, 0); break;
@@ -2875,10 +3170,22 @@ document.addEventListener('click', (ev) => {
       const g = findGoal(id); if (!g) break;
       const n = a === 'g-inc' ? Number(el.dataset.n || 1) : parseKg(($('#g-addn') || {}).value || '');
       if (!n || isNaN(n)) { toast('Введите число'); break; }
-      g.value = Math.max(0, Math.round(((g.value || 0) + n) * 100) / 100);
+      const add = (v) => Math.max(0, Math.round(((v || 0) + n) * 100) / 100);
+      if (g.kind === 'monthly') {
+        const mk = todayKey().slice(0, 7), bm = g.byMonth || (g.byMonth = {});
+        bm[mk] = add(bm[mk]);
+        if (!bm[mk]) delete bm[mk];
+      } else g.value = add(g.value);
       commit(lv);
       if (g.doneAt) closeSheet(); else if ($('#sheet-root.open')) updateSheet(goalViewHtml());
       if (!g.doneAt) toast(`${n > 0 ? '+' : ''}${fmtNum(n)} · ${goalProg(g).text}`);
+      break;
+    }
+    case 'g-reset': {
+      const g = findGoal(id); if (!g || g.doneAt) break;
+      confirmSheet({ emoji: 'timer', title: 'Начать заново?', text: `Счёт цели «${esc(g.name)}» начнётся с нуля, с сегодняшнего дня. Очки не изменятся.`, ok: 'Начать заново' }, () => {
+        g.since = todayKey(); commit(); toast('Счёт начат заново');
+      });
       break;
     }
     case 'g-main': { const g = findGoal(id); if (!g) break; const on = !g.main; S.goals.forEach((x) => { x.main = false; }); g.main = on; commit(); updateSheet(goalViewHtml()); break; }
@@ -2996,7 +3303,7 @@ function checkNewDay() {
   if (t !== ui.lastToday) {
     if (ui.day === ui.lastToday) { ui.day = t; ui.part = null; }
     ui.lastToday = t;
-    render();
+    commit();
   }
   if (ui.timer) timerTick();
   if (ui.wk) wkTick();
@@ -3014,6 +3321,7 @@ document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.prev
 
 /* ---------- Запуск ---------- */
 load();
+{ const n = S.ledger.length; checkGoals(); if (S.ledger.length !== n) save(); }
 render();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 /* ---------- Обновление приложения ----------

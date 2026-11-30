@@ -896,3 +896,24 @@ html[data-theme="night"] #view :is(.part-head+.list,.list.hist-list){background:
 .day-head h1{font-size:clamp(26px,8vw,34px)}
 html[data-theme="night"] .icon-btn.gray{color:var(--accent)}
 #toast:not(.show){box-shadow:none}
+
+/* ---------- версия 25: значок ссылки, настройка плиток, новые цели ---------- */
+.fact-text{margin-bottom:2px}
+.nw{white-space:nowrap}
+.fact-link{width:17px;height:17px;margin-left:6px;vertical-align:-2px;color:var(--accent);stroke-width:2.2}
+.about-src{text-align:center;font-size:12px;line-height:1.45;color:var(--text2);margin:10px 16px 0}
+.about-src a{color:var(--accent)}
+.parts{grid-template-columns:repeat(var(--cols,4),minmax(0,1fr))}
+.pt{-webkit-touch-callout:none;transition:transform .2s}
+.pt.press{transform:scale(.95)}
+.pt-n{max-width:100%;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.part-head b{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.part-head span{flex:none}
+.pt-move{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.pt-move button{height:48px;border-radius:14px;background:var(--glass1);color:var(--accent);font-size:17px}
+.pt-move button:disabled{color:var(--text3);opacity:.5}
+.g-days{text-align:center;margin:18px 0 4px}
+.g-days b{display:block;font-size:56px;line-height:1.1;font-variant-numeric:tabular-nums}
+.g-days span{font-size:15px;color:var(--text2)}
+.g-mv{color:var(--text2)}
+html[data-skin="light"] .g-mainbtn:not(.on){color:#8A5A00;border-color:rgba(138,90,0,.4)}
