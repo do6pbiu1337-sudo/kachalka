@@ -501,7 +501,45 @@ function render() {
   const v = $('#view');
   v.innerHTML = { today: renderToday, goals: renderGoals, sport: renderSport, health: renderHealth, rewards: () => renderRewards(false), settings: renderSettings }[ui.tab]();
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
+  shownPage = pageNow();
 }
+/* Переход на другую страницу: открываем её сверху и мягко показываем.
+   Прокручивается только блок #scroll, меню в этом не участвует. */
+const PAGE_ORDER = ['today', 'goals', 'health', 'sport', 'rewards', 'settings'];
+let shownPage = null, pageFade = null, pageFadeEnd = 0;
+function pageNow() {
+  const sub = { goals: ui.progView, health: ui.healthView, sport: ui.sportView }[ui.tab] || 'main';
+  return { tab: ui.tab, sub };
+}
+function stopFade() {
+  clearTimeout(pageFadeEnd);
+  if (pageFade) pageFade.cancel();
+  pageFade = null;
+}
+function showPage() {
+  const sc = $('#scroll'), was = shownPage;
+  stopFade();
+  // на время отключаем прокрутку: так должно остановиться движение по инерции от прошлой страницы
+  sc.style.overflowY = 'hidden';
+  sc.scrollTop = 0;
+  render();
+  sc.style.overflowY = '';
+  const now = shownPage;
+  if (was.tab === now.tab && was.sub === now.sub) return;
+  const v = $('#view');
+  if (!v.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  // сдвиг только вбок: высота страницы во время анимации не меняется
+  const back = was.tab === now.tab ? now.sub === 'main' : PAGE_ORDER.indexOf(now.tab) < PAGE_ORDER.indexOf(was.tab);
+  pageFade = v.animate([{ opacity: 0.35, transform: `translateX(${back ? -12 : 12}px)` }, { opacity: 1, transform: 'none' }],
+    { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  pageFadeEnd = setTimeout(stopFade, 350); // если телефон приостановил анимацию, страница всё равно станет видна полностью
+}
+// После клавиатуры айфон может оставить весь экран сдвинутым — возвращаем его на место
+document.addEventListener('focusout', () => setTimeout(() => {
+  const el = document.activeElement;
+  if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+  if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+}, 100));
 
 function greeting() {
   const h = new Date().getHours();
@@ -886,7 +924,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 36</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 37</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
     <div class="about-src">Ролики упражнений сделаны на основе моделей <a href="https://github.com/Z-Anatomy/The-blend" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0) и <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science (<a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" target="_blank" rel="noopener">CC BY-SA 2.1 Japan</a>). Изменения: части тела объединены, добавлены скелет, движения и цвет. Лицензия роликов — <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>`;
 }
@@ -2844,12 +2882,15 @@ function celebrate(emoji, title, text) {
 /* =========================================================
    ТЕМА
    ========================================================= */
+let themeNow = ''; // что уже применено: без перемен цвета заново не записываем
 function applyTheme() {
   const s = S.settings, root = document.documentElement;
   const sk = THEMES[s.skin] ? s.skin : 'night';
+  const ac = ACCENTS[s.accent] || ACCENTS.aqua;
+  if (themeNow === sk + ac) return;
+  themeNow = sk + ac;
   root.dataset.theme = 'night';
   root.dataset.skin = sk;
-  const ac = ACCENTS[s.accent] || ACCENTS.aqua;
   root.style.setProperty('--accent', ac);
   // текст на кнопке цвета акцента: тёмный на светлых цветах, белый на тёмных
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(ac.slice(i, i + 2), 16) / 255);
@@ -3495,7 +3536,7 @@ document.addEventListener('click', (ev) => {
   switch (a) {
     /* навигация */
     case 'tab': ui.tab = el.dataset.tab; if (ui.tab === 'progress') ui.tab = 'goals';
-      if (ui.tab === 'bp') { ui.tab = 'health'; ui.healthView = 'bp'; } else if (ui.tab === 'health') ui.healthView = 'main'; if (ui.tab === 'today') { ui.day = todayKey(); ui.part = null; } ui.spPicking = false; ui.sportView = 'main'; render(); window.scrollTo(0, 0); break;
+      if (ui.tab === 'bp') { ui.tab = 'health'; ui.healthView = 'bp'; } else if (ui.tab === 'health') ui.healthView = 'main'; if (ui.tab === 'today') { ui.day = todayKey(); ui.part = null; } ui.spPicking = false; ui.sportView = 'main'; showPage(); break;
     case 'pick-day': ui.day = el.dataset.day; ui.part = null; closeSheet(); render(); break;
     case 'part-pick': ui.part = el.dataset.v; render(); break;
     case 'pt-add': openHabitEditor(null, ui.pm); break;
@@ -3675,8 +3716,8 @@ document.addEventListener('click', (ev) => {
     case 'acc-logout': accLogout(); break;
     case 'export': exportData(); break;
     case 'import': $('#import-file').click(); break;
-    case 'prog-view': ui.progView = el.dataset.v; render(); window.scrollTo(0, 0); break;
-    case 'health-view': ui.tab = 'health'; ui.healthView = el.dataset.v; render(); window.scrollTo(0, 0); break;
+    case 'prog-view': ui.progView = el.dataset.v; showPage(); break;
+    case 'health-view': ui.tab = 'health'; ui.healthView = el.dataset.v; showPage(); break;
     case 'quick-add': openSheet(`<div class="sheet-head"><span style="width:60px"></span><div class="sheet-title">Добавить</div><button class="link" data-action="close-sheet" style="width:60px;text-align:right">Закрыть</button></div>
       <div class="qa-grid">
         <button class="qa" data-action="qa-go" data-v="new-habit"><span class="t-ic">${ico('plussquare')}</span>Новое дело</button>
@@ -3690,14 +3731,14 @@ document.addEventListener('click', (ev) => {
       setTimeout(() => { if (v === 'new-habit') openHabitEditor(null); else if (v === 'pt-new') openPartForm('new'); else if (v === 'bp-new') openBpEditor(null); else if (v === 'w-new') openWeightEditor(null); else startWorkout('z5'); }, 330);
       break;
     }
-    case 'open-settings': ui.prevTab = ui.tab; ui.tab = 'settings'; render(); window.scrollTo(0, 0); break;
-    case 'close-settings': ui.tab = ui.prevTab || 'today'; render(); window.scrollTo(0, 0); break;
+    case 'open-settings': ui.prevTab = ui.tab; ui.tab = 'settings'; showPage(); break;
+    case 'close-settings': ui.tab = ui.prevTab || 'today'; showPage(); break;
     case 'sp-start': closeSheet(); startWorkout(el.dataset.p); break;
     case 'sp-change': ui.spPicking = true; render(); break;
     case 'sp-change-cancel': ui.spPicking = false; render(); break;
     case 'sp-prog': openSheet(progSheetHtml(el.dataset.p)); break;
-    case 'sp-exlist': ui.sportView = 'ex'; render(); window.scrollTo(0, 0); break;
-    case 'sp-back': ui.sportView = 'main'; render(); window.scrollTo(0, 0); break;
+    case 'sp-exlist': ui.sportView = 'ex'; showPage(); break;
+    case 'sp-back': ui.sportView = 'main'; showPage(); break;
     case 'sp-group': ui.exFilter = el.dataset.v; render(); filterExSearch(); break;
     case 'sp-settings': openSheet(sportSettingsHtml()); break;
     case 'sp-journal': openSheet(journalHtml()); break;
@@ -3709,7 +3750,7 @@ document.addEventListener('click', (ev) => {
         if (slot.prog) was[slot.prog] = { done: slot.done, started: slot.started };
         slot.prog = pid; slot.done = back ? back.done : 0; slot.started = back ? back.started : todayKey();
       }
-      ui.spPicking = false; ui.sportView = 'main'; closeSheet(); save(); render(); window.scrollTo(0, 0);
+      ui.spPicking = false; ui.sportView = 'main'; closeSheet(); save(); showPage();
       toast('Программа выбрана'); break;
     }
     case 'sp-ex': mqStop('sheet'); openSheet(exSheetHtml(id, el.dataset.from)); mqShow('sheet', $('#mq-sheet'), id); break;
