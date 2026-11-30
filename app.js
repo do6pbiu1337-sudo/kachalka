@@ -251,6 +251,7 @@ function normalize(data) {
   data.habits = Array.isArray(data.habits) ? data.habits : [];
   data.log = data.log && typeof data.log === 'object' ? data.log : {};
   data.ledger = Array.isArray(data.ledger) ? data.ledger : [];
+  data.ledger.forEach((l) => { if (l && !l.id) l.id = uid(); });
   data.rewards = Array.isArray(data.rewards) ? data.rewards : [];
   data.ach = Array.isArray(data.ach) ? data.ach : [];
   data.bp = Array.isArray(data.bp) ? data.bp : [];
@@ -535,63 +536,76 @@ function factCardHtml() {
 setInterval(() => { if (ui.tab === 'today' && factShown !== null && factShown !== factSlot()) ensureFact(); }, 60000);
 
 /* ----- Сегодня ----- */
+const habitClosed = (h, k) => { const e = entry(k, h.id) || {}; return !!(e.done || e.skip); };
+const partHabits = (id, k) => activeHabits().filter((h) => h.part === id && isScheduled(h, k));
+// Какую часть дня открыть: сегодня — текущую, а если в ней всё сделано — ту, где остались дела
+function pickPart(k) {
+  const order = ['morning', 'day', 'evening'];
+  const now = k === todayKey() ? partNow() : 'morning', n = order.indexOf(now);
+  const seq = [...order.slice(n), 'any', ...order.slice(0, n)];
+  return seq.find((id) => partHabits(id, k).some((h) => !habitClosed(h, k)))
+    || seq.find((id) => partHabits(id, k).length) || now;
+}
 function renderToday() {
-  const k = ui.day, t = todayKey(), st = dayStats(k), isToday = k === t;
-  const dayPts = S.ledger.filter((l) => l.date === k && l.amount > 0).reduce((s2, l) => s2 + l.amount, 0);
-  const monday = addDays(k, -(weekday(k) - 1));
-  let week = '';
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(monday, i), fut = d > t, ds = dayStats(d);
-    week += `<button class="wd ${d === k ? 'sel' : ''} ${d === t ? 'today' : ''}" data-action="pick-day" data-day="${d}" ${fut ? 'disabled' : ''}>
-      <span class="wd-num">${parseKey(d).getDate()}</span><span class="wd-name">${DAY_NAMES[i]}</span>
-      <span class="wd-bar"><i style="width:${fut ? 0 : Math.round(ds.pct * 100)}%"></i></span></button>`;
-  }
+  const k = ui.day, t = todayKey(), isToday = k === t;
+  if (!ui.part) { ui.part = pickPart(k); ui.partClock = partNow(); }
   const install = !isStandalone() && !S.settings.hideInstall ? `
     <div class="card banner"><div class="b-ico">${ico('plussquare')}</div><div style="flex:1"><b>Установите на экран «Домой»</b>
       <div class="row-sub">В Safari нажмите «Поделиться» (квадрат со стрелкой), затем «На экран "Домой"». Качалка откроется как обычное приложение.</div></div>
       <button class="x" data-action="install-hide" aria-label="Скрыть">✕</button></div>` : '';
 
-  const best = activeHabits().reduce((m, h) => Math.max(m, streak(h, k)), 0);
+  const tiles = PARTS.map((p) => {
+    const list = partHabits(p.id, k), left = list.filter((h) => !habitClosed(h, k)).length;
+    const done = list.filter((h) => isDone(h, k)).length;
+    const total = list.length - list.filter((h) => habitClosed(h, k) && !isDone(h, k)).length; // пропущенные не считаем
+    const state = !list.length ? '–' : !left ? `<span class="pt-ok">${ICON_CHECK}</span>` : `${done} из ${total}`;
+    const say = !list.length ? 'дел нет' : !left ? 'всё сделано' : `сделано ${done} из ${total}`;
+    return `<button class="pt ${ui.part === p.id ? 'on' : ''}" data-action="part-pick" data-v="${p.id}" aria-pressed="${ui.part === p.id}" aria-label="${p.name}: ${say}">
+      <span class="pt-n">${p.short}</span><span class="pt-c">${state}</span></button>`;
+  }).join('');
 
-  // дела: сегодня — только несделанные, сделанные свёрнуты
-  const isClosed = (h) => { const e = entry(k, h.id) || {}; return e.done || e.skip; };
-  let sections = '';
-  PARTS.forEach((p) => {
-    const list = activeHabits().filter((h) => h.part === p.id && isScheduled(h, k) && (!isToday || !isClosed(h)));
-    list.sort((a, b) => (a.remind || '99').localeCompare(b.remind || '99'));
-    if (!list.length) return;
-    const shut = !!(S.settings.collapsed || {})[p.id];
-    sections += `<button class="section-title sec-toggle" data-action="part-toggle" data-v="${p.id}" aria-expanded="${!shut}">${ico(p.icon, 'st')} ${p.name}
-      <span class="sec-count">${list.length}</span><span class="sec-chev ${shut ? 'shut' : ''}">${ICON_CHEV}</span></button>
-      ${shut ? '' : `<div class="list">${list.map((h) => habitRow(h, k)).join('')}</div>`}`;
-  });
-  if (isToday) {
-    const closed = activeHabits().filter((h) => isScheduled(h, k) && isClosed(h))
-      .sort((a, b) => PARTS.findIndex((x) => x.id === a.part) - PARTS.findIndex((x) => x.id === b.part));
-    if (closed.length) {
-      sections += `<button class="done-toggle" data-action="today-done-toggle">${ico('checkcircle', 'sm')} Сделано · ${closed.length}<span class="chev">${ui.showDone ? '⌃' : '⌄'}</span></button>
-        ${ui.showDone ? `<div class="list">${closed.map((h) => habitRow(h, k)).join('')}</div>` : ''}`;
-    }
-  }
-  if (!activeHabits().filter((h) => isScheduled(h, k)).length) {
-    sections = `<div class="card empty" style="margin-top:20px"><div class="e">${ico('cloudsun')}</div>${activeHabits().length ? 'На этот день дел нет' : 'Пока нет ни одного дела'}</div>`;
-  }
+  const part = PARTS.find((p) => p.id === ui.part);
+  const all = partHabits(part.id, k).sort((a, b) => (a.remind || '99').localeCompare(b.remind || '99'));
+  const open = all.filter((h) => !habitClosed(h, k)), closed = all.filter((h) => habitClosed(h, k));
+  const note = open.length ? `${open.length} ${plural(open.length, 'дело', 'дела', 'дел')}`
+    : !all.length ? '' : closed.some((h) => isDone(h, k)) ? 'Всё сделано' : 'Пропущено';
+  const anyToday = activeHabits().some((h) => isScheduled(h, k));
+  const empty = !activeHabits().length ? 'Пока нет ни одного дела' : !anyToday ? 'На этот день дел нет' : 'В этой части дня дел нет';
+  const wd = WEEKDAYS[weekday(k) - 1];
+  const title = isToday || k === addDays(t, -1) ? fmtDayTitle(k) : wd[0].toUpperCase() + wd.slice(1);
+  const dt = parseKey(k);
 
   return `
     <div class="hello">${avatarBtn()}<span class="hello-t">${esc(greeting())}</span>
       <button class="pill" data-action="tab" data-tab="rewards"><span class="star">★</span>${fmtNum(balance())}</button></div>
-    <header class="lg-header">
-      <div style="min-width:0"><div class="eyebrow">${fmtDayFull(k)}</div><h1>${isToday ? 'Мои дела' : fmtDayTitle(k)}</h1></div>
-    </header>
-    ${install}
-    <div class="weekbar">
-      <button class="arrow" data-action="week" data-dir="-1" aria-label="Прошлая неделя">‹</button>
-      <div class="week">${week}</div>
-      <button class="arrow" data-action="week" data-dir="1" aria-label="Следующая неделя" ${addDays(monday, 7) > t ? 'disabled' : ''}>›</button>
-    </div>
-    ${!isToday ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
     <div id="fact-slot">${factCardHtml()}</div>
-    ${sections}`;
+    ${install}
+    <header class="lg-header day-head"><h1>${title}</h1>
+      <button class="pill day-btn" data-action="day-open" aria-label="Выбрать день: ${fmtDayFull(k)}">${dt.getDate()} ${MONTHS[dt.getMonth()]}${ICON_CHEV}</button></header>
+    ${!isToday ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
+    <div class="parts">${tiles}</div>
+    <div class="part-head"><b>${part.name}</b><span>${note}</span></div>
+    ${all.length ? `<div class="list">${[...open, ...closed].map((h) => habitRow(h, k)).join('')}</div>`
+      : `<div class="card empty"><div class="e">${ico('cloudsun')}</div>${empty}</div>`}`;
+}
+
+// Окошко выбора дня: месяц, будущие дни недоступны
+const MONTH_TITLES = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+function dayPickHtml() {
+  const t = todayKey(), first = ui.cal, m = parseKey(first);
+  const days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+  let cells = '<span></span>'.repeat(weekday(first) - 1);
+  for (let i = 0; i < days; i++) {
+    const d = addDays(first, i), fut = d > t, pct = fut ? 0 : Math.round(dayStats(d).pct * 100);
+    cells += `<button class="cd ${d === ui.day ? 'sel' : ''} ${d === t ? 'today' : ''}" data-action="pick-day" data-day="${d}" ${fut ? 'disabled' : ''} aria-label="${fmtDayFull(d)}">
+      ${i + 1}<span class="cd-bar"><i style="width:${pct}%"></i></span></button>`;
+  }
+  return `<div class="sheet-head"><span style="width:70px"></span><div class="sheet-title">Выберите день</div><button class="link" data-action="close-sheet" style="width:70px;text-align:right">Закрыть</button></div>
+    <div class="cal-nav"><button data-action="cal-month" data-dir="-1" aria-label="Прошлый месяц">‹</button>
+      <b>${MONTH_TITLES[m.getMonth()]} ${m.getFullYear()}</b>
+      <button data-action="cal-month" data-dir="1" aria-label="Следующий месяц" ${first.slice(0, 7) >= t.slice(0, 7) ? 'disabled' : ''}>›</button></div>
+    <div class="cal">${DAY_NAMES.map((n) => `<span class="cal-n">${n}</span>`).join('')}${cells}</div>
+    <div class="hint">Полоска под числом показывает, сколько дел сделано в этот день.</div>`;
 }
 
 function habitCtrl(h, k) {
@@ -670,7 +684,7 @@ function statsHtml() {
 function renderRewards(embedded) {
   const bal = balance(), L = levelInfo();
   const rewards = S.rewards.slice().sort((a, b) => a.price - b.price);
-  const hist = S.ledger.slice().sort((a, b) => b.ts - a.ts).slice(0, 40);
+  const histAll = S.ledger.slice().sort((a, b) => b.ts - a.ts), hist = histAll.slice(0, ui.histN || 40);
   return `
     ${embedded ? '' : `<header class="lg-header"><div><div class="eyebrow">Копите и тратьте</div><h1>Награды</h1></div>
       <div class="hdr-actions"><button class="icon-btn" data-action="reward-new" aria-label="Новая награда">${ICON_PLUS}</button></div></header>`}
@@ -684,7 +698,7 @@ function renderRewards(embedded) {
       return `<div class="reward" data-action="reward-edit" data-id="${r.id}">
         <div class="re">${glyph(r.emoji)}</div>
         <div class="rm"><div class="rn">${esc(r.name)}</div><div class="rp">★ ${fmtNum(r.price)}</div>
-          <div class="bar"><i style="width:${Math.min(100, Math.round(bal / r.price * 100))}%"></i></div></div>
+          <div class="bar"><i style="width:${Math.max(0, Math.min(100, Math.round(bal / r.price * 100)))}%"></i></div></div>
         ${can ? `<button class="get" data-action="reward-get" data-id="${r.id}">Получить</button>`
               : `<button class="get wait" data-action="reward-edit" data-id="${r.id}">ещё ${fmtNum(r.price - bal)}</button>`}
       </div>`;
@@ -692,11 +706,14 @@ function renderRewards(embedded) {
     </div>
     <button class="btn plain" data-action="reward-new">Добавить награду</button>
     <div class="section-title">История</div>
-    <div class="list">${hist.length ? hist.map((l) => `
+    ${hist.length ? '<div class="hint" style="margin-top:0;margin-bottom:10px">Чтобы удалить запись, сдвиньте её влево.</div>' : ''}
+    <div class="list hist-list">${hist.length ? hist.map((l) => `
+      <div class="sw"><button class="sw-del" data-action="led-del" data-id="${l.id}" aria-label="Удалить: ${esc(noEmoji(l.note))}">${ico('trash')}<span>Удалить</span></button>
       <div class="hist"><div class="hm"><div class="hn">${esc(noEmoji(l.note))}</div><div class="hd">${l.kind === 'spend' ? fmtStamp(l.ts) : fmtDayTitle(l.date)}</div></div>
-        <div class="ha ${l.amount >= 0 ? 'plus' : 'minus'}">${l.amount >= 0 ? '+' : '−'}${fmtNum(Math.abs(l.amount))}</div></div>`).join('')
+        <div class="ha ${l.amount >= 0 ? 'plus' : 'minus'}">${l.amount >= 0 ? '+' : '−'}${fmtNum(Math.abs(l.amount))}</div></div></div>`).join('')
       : '<div class="empty">Здесь появятся заработанные и потраченные очки</div>'}
-    </div>`;
+    </div>
+    ${histAll.length > hist.length ? `<button class="btn plain" data-action="led-more">Показать ещё (${fmtNum(histAll.length - hist.length)})</button>` : ''}`;
 }
 
 /* ----- Настройки ----- */
@@ -732,7 +749,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 23</div>`;
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 24</div>`;
 }
 
 /* ----- Настройки: напоминания ----- */
@@ -2396,6 +2413,7 @@ function saveHabit() {
     S.habits.push({ ...h, id: uid(), created: todayKey(), archived: false });
   }
   ui.edit = null;
+  ui.part = h.part;
   closeSheet();
   commit();
   toast('Сохранено');
@@ -2581,7 +2599,7 @@ function importData(file) {
     try { data = JSON.parse(reader.result); } catch (e) { toast('Это не файл копии Качалки'); return; }
     if (!data || !Array.isArray(data.habits) || !data.log) { toast('Это не файл копии Качалки'); return; }
     confirmSheet({ emoji: 'download', title: 'Загрузить копию?', text: 'Текущие данные в приложении заменятся данными из файла.', ok: 'Загрузить' }, () => {
-      S = normalize(data); save(); ui.day = todayKey(); render(); toast('Копия загружена');
+      S = normalize(data); save(); ui.day = todayKey(); ui.part = null; render(); toast('Копия загружена');
     });
   };
   reader.readAsText(file);
@@ -2647,9 +2665,16 @@ document.addEventListener('click', (ev) => {
   switch (a) {
     /* навигация */
     case 'tab': ui.tab = el.dataset.tab; if (ui.tab === 'progress') ui.tab = 'goals';
-      if (ui.tab === 'bp') { ui.tab = 'health'; ui.healthView = 'bp'; } else if (ui.tab === 'health') ui.healthView = 'main'; if (ui.tab === 'today') ui.day = todayKey(); ui.spPicking = false; ui.sportView = 'main'; render(); window.scrollTo(0, 0); break;
-    case 'pick-day': ui.day = el.dataset.day; render(); break;
-    case 'go-today': ui.day = todayKey(); render(); break;
+      if (ui.tab === 'bp') { ui.tab = 'health'; ui.healthView = 'bp'; } else if (ui.tab === 'health') ui.healthView = 'main'; if (ui.tab === 'today') { ui.day = todayKey(); ui.part = null; } ui.spPicking = false; ui.sportView = 'main'; render(); window.scrollTo(0, 0); break;
+    case 'pick-day': ui.day = el.dataset.day; ui.part = null; closeSheet(); render(); break;
+    case 'part-pick': ui.part = el.dataset.v; render(); break;
+    case 'day-open': ui.cal = ui.day.slice(0, 8) + '01'; openSheet(dayPickHtml()); break;
+    case 'cal-month': {
+      const m = parseKey(ui.cal);
+      ui.cal = dkey(new Date(m.getFullYear(), m.getMonth() + Number(el.dataset.dir), 1));
+      updateSheet(dayPickHtml()); break;
+    }
+    case 'go-today': ui.day = todayKey(); ui.part = null; render(); break;
     case 'week': {
       const d = addDays(ui.day, 7 * Number(el.dataset.dir));
       ui.day = d > todayKey() ? todayKey() : d; render(); break;
@@ -2732,6 +2757,17 @@ document.addEventListener('click', (ev) => {
       const r = ui.redit; if (!r || !r.id) break;
       confirmSheet({ emoji: 'trash', title: `Удалить «${esc(r.name)}»?`, text: 'Награда пропадёт из магазина. Очки останутся на счету.', ok: 'Удалить', danger: true }, () => {
         S.rewards = S.rewards.filter((x) => x.id !== r.id); ui.redit = null; commit();
+      });
+      break;
+    }
+    case 'led-more': ui.histN = (ui.histN || 40) + 40; render(); break;
+    case 'led-del': {
+      const l = S.ledger.find((x) => x.id === id); if (!l) break;
+      const spend = l.kind === 'spend', after = balance() - l.amount, name = esc(noEmoji(l.note)), sum = fmtNum(Math.abs(l.amount));
+      confirmSheet({ emoji: 'trash', title: spend ? `Удалить покупку «${name}»?` : `Удалить ${l.amount < 0 ? '−' : '+'}${sum} ★?`,
+        text: `${spend ? `На счёт вернётся ★ ${sum}.` : `«${name}». Удалятся только очки, сама отметка или запись останется.`} На счету будет ★ ${fmtNum(after)}.${after < 0 ? ' Счёт уйдёт в минус: часть очков уже потрачена.' : ''}`,
+        ok: 'Удалить', danger: true }, () => {
+        S.ledger = S.ledger.filter((x) => x.id !== id); commit(); toast(spend ? 'Покупка удалена, очки вернулись' : 'Начисление удалено');
       });
       break;
     }
@@ -2958,14 +2994,14 @@ document.addEventListener('keydown', (ev) => {
 function checkNewDay() {
   const t = todayKey();
   if (t !== ui.lastToday) {
-    if (ui.day === ui.lastToday) ui.day = t;
+    if (ui.day === ui.lastToday) { ui.day = t; ui.part = null; }
     ui.lastToday = t;
     render();
   }
   if (ui.timer) timerTick();
   if (ui.wk) wkTick();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewDay(); pushSync(); checkUpdate(); if (ui.wk) keepAwake(true); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewDay(); if (ui.part && ui.day === todayKey() && ui.partClock !== partNow()) { ui.part = null; if (ui.tab === 'today') render(); } pushSync(); checkUpdate(); if (ui.wk) keepAwake(true); } });
 window.addEventListener('online', () => pushSync());
 setInterval(checkNewDay, 60000);
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
