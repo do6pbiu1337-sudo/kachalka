@@ -4,7 +4,7 @@
 // Стратегия: сначала пробуем сеть (свежая версия), если её нет — берём из памяти.
 // Запрос в сеть идёт мимо кэша браузера (cache: 'no-cache'), чтобы новая версия
 // с GitHub приходила сразу, а не через 10 минут.
-const CACHE = 'kachalka-v43';
+const CACHE = 'kachalka-v44';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'
@@ -41,7 +41,10 @@ self.addEventListener('fetch', (e) => {
         }
         return res;
       })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('./index.html')))
+      .catch(() => (/\/exercises\//.test(req.url)
+        // Картинку упражнения берём только нужной версии: в старой может быть неверная поза
+        ? caches.match(req).then((r) => r || Response.error())
+        : caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('./index.html'))))
   );
 });
 
