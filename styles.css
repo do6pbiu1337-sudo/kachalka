@@ -994,3 +994,13 @@ html[data-skin="light"] .g-mainbtn:not(.on){color:#8A5A00;border-color:rgba(138,
 }
 /* капсула и так почти непрозрачная, а размытие под ней нагружает телефон */
 .tab-pill{-webkit-backdrop-filter:none;backdrop-filter:none}
+
+/* ---------- версия 38: двухцветные значки и меню ниже ---------- */
+/* старые правила для .avatar, .h-ic, .t-ic и .chip отключали заливку и меняли толщину линий */
+svg.ico{fill:currentColor!important;stroke:currentColor!important;stroke-width:4!important}
+.tab .ico{width:25px;height:25px}
+/* --bar-b — расстояние от края экрана до меню. На айфонах с полоской внизу это примерно 20 точек */
+:root{--bar-b:max(8px,calc(var(--safe-b) - 14px))}
+.tabbar{bottom:var(--bar-b)}
+html[data-theme="night"] body::after{height:calc(120px + var(--bar-b))}
+#view{padding-bottom:calc(140px + var(--bar-b))}
