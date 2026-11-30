@@ -999,8 +999,27 @@ html[data-skin="light"] .g-mainbtn:not(.on){color:#8A5A00;border-color:rgba(138,
 /* старые правила для .avatar, .h-ic, .t-ic и .chip отключали заливку и меняли толщину линий */
 svg.ico{fill:currentColor!important;stroke:currentColor!important;stroke-width:4!important}
 .tab .ico{width:25px;height:25px}
-/* --bar-b — расстояние от края экрана до меню. На айфонах с полоской внизу это примерно 20 точек */
-:root{--bar-b:max(8px,calc(var(--safe-b) - 14px))}
+/* --bar-b — расстояние от края экрана до меню: 60 точек на айфонах с полоской внизу (--safe-b = 34), 8 — без неё */
+:root{--bar-b:calc(8px + var(--safe-b) * 1.53)}
 .tabbar{bottom:var(--bar-b)}
 html[data-theme="night"] body::after{height:calc(120px + var(--bar-b))}
 #view{padding-bottom:calc(140px + var(--bar-b))}
+
+/* ---------- версия 39: полная высота экрана, меню шире, значки крупнее ---------- */
+.tabbar{width:calc(100% - 28px);max-width:400px}
+.tab-pill{flex:1;min-width:0}
+.tab{flex:1;width:auto;min-width:0;height:50px;border-radius:25px}
+.tab .ico{width:30px;height:30px}
+.tab-add{flex:none;width:62px;height:62px;border-radius:31px}
+.tab-add svg{width:30px;height:30px}
+/* Айфон в приложении с домашнего экрана может считать окно ниже экрана на высоту верхней зоны (WebKit 236445, 237961).
+   Поэтому документ и всё закреплённое привязано к верху и к 100vh — полной высоте экрана. */
+@media screen{
+  html.ios-app,html.ios-app body{height:100vh}
+  html.ios-app :is(#scroll,#sheet-root,#timer,#workout,#celebrate){bottom:auto;height:100vh}
+  html.ios-app[data-theme="night"] body::before{bottom:auto;height:100vh}
+  html.ios-app[data-theme="night"] body::after{bottom:auto;top:calc(100vh - 120px - var(--bar-b))}
+  html.ios-app .tabbar{bottom:auto;top:calc(100vh - var(--bar-b));transform:translate(-50%,-100%)}
+}
+/* Спрятанное уведомление уезжало не до конца и торчало в верхней зоне айфона */
+#toast:not(.show){transform:translate(-50%,calc(-100% - var(--safe-t) - 20px));visibility:hidden;transition:transform .35s cubic-bezier(.2,.8,.2,1),visibility 0s .35s}

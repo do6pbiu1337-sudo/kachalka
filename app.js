@@ -554,6 +554,23 @@ function avatarBtn() {
   return `<button class="avatar" data-action="open-settings" aria-label="Профиль и настройки">${ico('person')}</button>`;
 }
 const isStandalone = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+// Приложение открыто с домашнего экрана айфона: стили «версия 39» берут полную высоту экрана
+document.documentElement.classList.toggle('ios-app', window.navigator.standalone === true);
+// Временная строка в настройках: по ней видно, какие размеры экрана сообщает телефон. Никуда не отправляется
+function screenInfo() {
+  const box = (css) => {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;top:0;left:0;width:0;visibility:hidden;pointer-events:none;' + css;
+    document.body.appendChild(d);
+    const r = d.getBoundingClientRect().height;
+    d.remove();
+    return Math.round(r);
+  };
+  const bar = $('.tabbar').getBoundingClientRect();
+  return `Размеры: экран ${screen.width}×${screen.height} · окно ${window.innerWidth}×${window.innerHeight} · vh ${box('height:100vh')} · `
+    + `блок ${box('bottom:0')} · верх ${box('height:var(--safe-t)')} · низ ${box('height:var(--safe-b)')} · `
+    + `меню ${Math.round(bar.top)}–${Math.round(bar.bottom)} · сдвиг ${Math.round(window.scrollY)}`;
+}
 
 /* ----- Интересный факт (рубрика «Знаете ли вы?» русской Википедии) -----
    Новый факт каждые полчаса по часам. Фактов 28 тысяч, поэтому за год ни один не повторится.
@@ -922,7 +939,8 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 38</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 39</div>
+    <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
     <div class="about-src">Ролики упражнений сделаны на основе моделей <a href="https://github.com/Z-Anatomy/The-blend" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0) и <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science (<a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" target="_blank" rel="noopener">CC BY-SA 2.1 Japan</a>). Изменения: части тела объединены, добавлены скелет, движения и цвет. Лицензия роликов — <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>`;
@@ -1816,7 +1834,7 @@ function saveWeight(lvBefore) {
     if (!S.ledger.some((l) => l.kind === 'weight' && l.date === day)) addLedger({ kind: 'weight', ref: 'w|' + rec.id, date: day, amount: W_POINTS, note: '⚖️ Взвешивание' });
     if (S.settings.weight.goal && !S.settings.weight.goalStart) S.settings.weight.goalStart = kg;
   } else Object.assign(S.weight.find((x) => x.id === rec.id), rec);
-  ui.wEdit = null; closeSheet(); commit(lvBefore); toast(`⚖️ ${fmtKg(kg)} кг записано`);
+  ui.wEdit = null; closeSheet(); commit(lvBefore);
 }
 function setWeightGoal(raw) {
   const ws = S.settings.weight, g = Math.round(parseKg(raw) * 10) / 10;
