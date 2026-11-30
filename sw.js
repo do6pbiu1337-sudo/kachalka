@@ -1,14 +1,14 @@
 // Сервис-воркер: сохраняет файлы приложения в телефоне,
-// чтобы «Качалка» открывалась и без интернета, и показывает уведомления,
+// чтобы «Ежедневник» открывался и без интернета, и показывает уведомления,
 // даже когда приложение закрыто.
 // Стратегия: сначала пробуем сеть (свежая версия), если её нет — берём из памяти.
 // Запрос в сеть идёт мимо кэша браузера (cache: 'no-cache'), чтобы новая версия
 // с GitHub приходила сразу, а не через 10 минут.
-const CACHE = 'kachalka-v28';
+const CACHE = 'kachalka-v30';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
-  './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
-  './mannequin.js', './vendor/three-lite.js', './vendor/human.glb'
+  './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'
+
 ];
 
 self.addEventListener('install', (e) => {
@@ -20,7 +20,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && !k.startsWith('kachalka-thumbs') && k !== 'kachalka-facts').map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== 'kachalka-media' && k !== 'kachalka-facts').map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -28,6 +28,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  // Ролики упражнений скачивает и хранит само приложение
+  if (/\/exercises\/.*\.mp4/.test(req.url)) return;
   // Запрос открытия страницы нельзя копировать с настройками — для него берём просто адрес
   const fresh = req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req, { cache: 'no-cache' });
   e.respondWith(
@@ -35,7 +37,7 @@ self.addEventListener('fetch', (e) => {
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
-          caches.open(/\/facts\//.test(req.url) ? 'kachalka-facts' : CACHE).then((c) => c.put(req, copy));
+          caches.open(/\/facts\//.test(req.url) ? 'kachalka-facts' : /\/exercises\//.test(req.url) ? 'kachalka-media' : CACHE).then((c) => c.put(req, copy));
         }
         return res;
       })
@@ -46,8 +48,8 @@ self.addEventListener('fetch', (e) => {
 // Пришло уведомление от сервера — показать его
 self.addEventListener('push', (e) => {
   let d = {};
-  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'Качалка', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Качалка', {
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'Ежедневник', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Ежедневник', {
     body: d.body || '',
     tag: d.tag || undefined,
     icon: './icons/icon-192.png',
