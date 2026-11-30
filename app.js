@@ -233,6 +233,7 @@ function defaultState() {
     bp: [],
     weight: [],
     goals: [],
+    tasks: [],
     workouts: [],
     sport: { home: { prog: '', done: 0 }, db: { prog: '', done: 0 }, finished: 0, push: {} },
     rewards: [
@@ -266,6 +267,7 @@ function normalize(data) {
   data.bp = Array.isArray(data.bp) ? data.bp : [];
   data.weight = Array.isArray(data.weight) ? data.weight : [];
   data.goals = Array.isArray(data.goals) ? data.goals : [];
+  data.tasks = cleanTasks(data.tasks);
   data.workouts = Array.isArray(data.workouts) ? data.workouts : [];
   const sp = data.sport || {};
   data.sport = { home: { prog: '', done: 0 }, db: { prog: '', done: 0 }, finished: sp.finished || 0, push: sp.push && typeof sp.push === 'object' ? sp.push : {}, was: sp.was && typeof sp.was === 'object' ? sp.was : {}, my: cleanMy(sp.my), ...(sp.home ? { home: sp.home } : {}), ...(sp.db ? { db: sp.db } : {}) };
@@ -497,7 +499,7 @@ function ring(pct, size, stroke, cls = '') {
 function render() {
   applyTheme();
   const v = $('#view');
-  v.innerHTML = { today: renderToday, goals: renderGoals, sport: renderSport, health: renderHealth, rewards: () => renderRewards(false), settings: renderSettings }[ui.tab]();
+  v.innerHTML = { today: renderToday, goals: renderPlans, sport: renderSport, health: renderHealth, rewards: () => renderRewards(false), settings: renderSettings }[ui.tab]();
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
   shownPage = pageNow();
 }
@@ -506,7 +508,7 @@ function render() {
 const PAGE_ORDER = ['today', 'goals', 'health', 'sport', 'rewards', 'settings'];
 let shownPage = null, pageFade = null, pageFadeEnd = 0;
 function pageNow() {
-  const sub = { goals: ui.progView, health: ui.healthView, sport: ui.sportView }[ui.tab] || 'main';
+  const sub = { goals: ui.planView === 'goals' ? 'goals' : 'main', health: ui.healthView, sport: ui.sportView }[ui.tab] || 'main';
   return { tab: ui.tab, sub };
 }
 function stopFade() {
@@ -652,8 +654,6 @@ function renderToday() {
   const part = findPart(ui.part), np = S.parts.length, cols = np <= 4 ? np : np <= 6 ? 3 : 4;
   const all = partHabits(part.id, k).sort((a, b) => (a.remind || '99').localeCompare(b.remind || '99'));
   const open = all.filter((h) => !habitClosed(h, k)), closed = all.filter((h) => habitClosed(h, k));
-  const note = open.length ? `${open.length} ${plural(open.length, 'дело', 'дела', 'дел')}`
-    : !all.length ? '' : closed.some((h) => isDone(h, k)) ? 'Всё сделано' : 'Пропущено';
   const anyToday = activeHabits().some((h) => isScheduled(h, k));
   const empty = !activeHabits().length ? 'Пока нет ни одного дела' : !anyToday ? 'На этот день дел нет' : 'В этой плитке дел нет';
   const wd = WEEKDAYS[weekday(k) - 1];
@@ -670,7 +670,7 @@ function renderToday() {
       <button class="pill day-btn" data-action="day-open" aria-label="Выбрать день: ${fmtDayFull(k)}">${dt.getDate()} ${MONTHS[dt.getMonth()]}${ICON_CHEV}</button></header>
     ${!isToday ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
     <div class="parts" style="--cols:${cols}">${tiles}</div>
-    <div class="part-head"><b>${esc(partFull(part))}</b><span>${note}</span></div>
+    <div class="part-head"><b>${esc(partFull(part))}</b></div>
     ${all.length ? `<div class="list">${[...open, ...closed].map((h) => habitRow(h, k)).join('')}</div>`
       : `<div class="card empty"><div class="e">${ico('cloudsun')}</div>${empty}</div>`}`;
 }
@@ -907,7 +907,7 @@ function renderSettings() {
   const s = S.settings;
   const habits = activeHabits();
   return `
-    <header class="sub-header"><button class="link back" data-action="close-settings">‹ ${{ today: 'Сегодня', goals: 'Цели', rewards: 'Награды', health: 'Здоровье', sport: 'Спорт' }[ui.prevTab] || 'Назад'}</button></header>
+    <header class="sub-header"><button class="link back" data-action="close-settings">‹ ${{ today: 'Сегодня', goals: 'Мои планы', rewards: 'Награды', health: 'Здоровье', sport: 'Спорт' }[ui.prevTab] || 'Назад'}</button></header>
     <h1 class="sub-title">Настройки</h1>
     <div class="group-title">Профиль</div>
     <div class="group"><label class="cell">Обращение<input id="s-name" class="name-input" value="${esc(s.name)}" maxlength="20" placeholder="Имя"></label></div>
@@ -939,7 +939,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 43</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 44</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -1676,12 +1676,86 @@ function goalCardHtml(g, big) {
         : `<div class="bar"><i style="width:${Math.round(pr.pct * 100)}%"></i></div>
       <div class="gl-sub">${pr.text}${pace ? ' · ' + pace : g.deadline ? ' · до ' + fmtDeadline(g.deadline) : ''}</div>`}</div></div>`;
 }
-function renderGoals() {
+/* ----- Задания: разовые задачи, которые не повторяются -----
+   S.tasks = [{ id, name, note, due: 'ГГГГ-ММ-ДД' или '', imp: важное, created, doneAt: когда выполнено или null }]
+   Звёзд и уведомлений у заданий нет. */
+const TASK_NAME = 100, TASK_NOTE = 1000;
+const goodDay = (k) => typeof k === 'string' && /^\d{4}-\d\d-\d\d$/.test(k) && dkey(parseKey(k)) === k;
+function cleanTasks(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object' && String(x.name || '').trim()).map((x) => {
+    const id = /^[\w-]+$/.test(String(x.id || '')) && !seen.has(String(x.id)) ? String(x.id) : uid();
+    seen.add(id);
+    return { id, name: String(x.name).trim().slice(0, TASK_NAME), note: String(x.note || '').slice(0, TASK_NOTE), due: goodDay(x.due) ? x.due : '',
+      imp: !!x.imp, created: Number(x.created) || 0, doneAt: Number(x.doneAt) || null };
+  });
+}
+const findTask = (id) => S.tasks.find((x) => x.id === id);
+// Сначала просроченные, потом важные, с ближайшим сроком и остальные
+function tasksOpen() {
+  const t = todayKey(), rank = (x) => (x.due && x.due < t ? 0 : x.imp ? 1 : x.due ? 2 : 3);
+  return S.tasks.filter((x) => !x.doneAt).sort((a, b) => rank(a) - rank(b) || (a.due || '9999').localeCompare(b.due || '9999') || a.created - b.created);
+}
+function taskDue(x) {
+  if (!x.due) return '';
+  const t = todayKey();
+  if (!x.doneAt && x.due < t) return `<span class="tk-late">Просрочено: ${fmtDeadline(x.due)}</span>`;
+  return `<span>${x.due === t ? 'Сегодня' : x.due === addDays(t, 1) ? 'Завтра' : 'До ' + fmtDeadline(x.due)}</span>`;
+}
+function taskRow(x) {
+  const done = !!x.doneAt, name = esc(x.name);
+  const sub = [x.imp && !done ? `<span class="tk-imp">${ico('flag', 'sm')}Важное</span>` : '', taskDue(x)].filter(Boolean).join('');
+  return `<div class="tk ${done ? 'done' : ''}"><button class="tk-c" role="checkbox" aria-checked="${done}" aria-label="${name}" data-action="tk-done" data-id="${x.id}"><span class="check ${done ? 'on' : ''}">${ICON_CHECK}</span></button>
+    <button class="tk-b" data-action="tk-edit" data-id="${x.id}"><b>${name}</b>${x.note ? `<span class="tk-note">${esc(x.note)}</span>` : ''}${sub ? `<span class="tk-sub">${sub}</span>` : ''}</button></div>`;
+}
+function tasksHtml() {
+  const open = tasksOpen(), done = S.tasks.filter((x) => x.doneAt).sort((a, b) => b.doneAt - a.doneAt);
+  return `${open.length ? `<div class="tk-list">${open.map(taskRow).join('')}</div>`
+    : `<div class="card empty"><div class="e">${ico('list')}</div>${done.length ? 'Все задания выполнены' : 'Записывайте сюда разовые задачи: позвонить, купить, починить. Они не повторяются и не попадают в «Сегодня».'}</div>`}
+    <button class="btn ${open.length ? 'plain' : 'primary'}" data-action="tk-new">Новое задание</button>
+    ${done.length ? `<button class="done-toggle" data-action="tk-done-toggle" aria-expanded="${!!ui.showDoneTasks}">${ico('checkcircle', 'sm')} Выполнено · ${done.length}<span class="chev">${ui.showDoneTasks ? '⌃' : '⌄'}</span></button>
+      ${ui.showDoneTasks ? `<div class="tk-list">${done.map(taskRow).join('')}</div>` : ''}` : ''}`;
+}
+function openTask(id) {
+  const x = id ? findTask(id) : null;
+  ui.tk = x ? { ...x } : { id: '', name: '', note: '', due: '', imp: false };
+  openSheet(taskFormHtml());
+}
+function taskFormHtml() {
+  const x = ui.tk;
+  return `<div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button>
+      <div class="sheet-title">${x.id ? 'Задание' : 'Новое задание'}</div><button class="link strong" data-action="tk-save">Готово</button></div>
+    <div class="group"><input id="tk-name" class="field" placeholder="Например: Записаться к врачу" aria-label="Название" value="${esc(x.name)}" maxlength="${TASK_NAME}"></div>
+    <div class="group"><textarea id="tk-note" class="field" rows="3" placeholder="Заметка, если нужна" aria-label="Заметка" maxlength="${TASK_NOTE}">${esc(x.note)}</textarea></div>
+    <div class="group"><label class="cell">Срок<input id="tk-due" type="date" value="${x.due}"></label>
+      <button class="set-row" data-action="tk-imp" role="switch" aria-checked="${!!x.imp}"><span class="ic">${ico('flag')}</span><span class="lbl">Важное</span><span class="switch ${x.imp ? 'on' : ''}"></span></button></div>
+    <div class="hint">Срок можно не ставить. <button class="pg-link" id="tk-nodue" data-action="tk-nodue" ${x.due ? '' : 'hidden'}>Убрать срок</button></div>
+    ${x.id ? '<button class="danger-btn" data-action="tk-delete">Удалить задание</button>' : ''}`;
+}
+function saveTask() {
+  const x = ui.tk; if (!x) return;
+  const name = $('#tk-name').value.trim(), due = $('#tk-due').value;
+  if (!name) { toast('Напишите, что нужно сделать'); $('#tk-name').focus(); return; }
+  const data = { name: name.slice(0, TASK_NAME), note: $('#tk-note').value.trim().slice(0, TASK_NOTE), due: goodDay(due) ? due : '', imp: !!x.imp };
+  const old = x.id ? findTask(x.id) : null;
+  if (old) Object.assign(old, data);
+  else S.tasks.push({ id: uid(), ...data, created: Date.now(), doneAt: null });
+  ui.tk = null; closeSheet(); commit();
+  if (!old && !(ui.tab === 'goals' && ui.planView !== 'goals')) toast('Задание добавлено в «Мои планы»');
+}
+// Раздел «Мои планы»: задания и большие цели
+function renderPlans() {
+  const goals = ui.planView === 'goals';
+  return `<header class="lg-header"><div><div class="eyebrow">${goals ? `Цели на ${new Date().getFullYear()} год` : 'Разовые задачи'}</div><h1>Мои планы</h1></div>
+      <div class="hdr-actions"><button class="icon-btn" data-action="${goals ? 'g-new' : 'tk-new'}" aria-label="${goals ? 'Новая цель' : 'Новое задание'}">${ICON_PLUS}</button></div></header>
+    <div class="seg plan-seg"><button class="${goals ? '' : 'on'}" data-action="plan-view" data-v="tasks" aria-pressed="${!goals}">Задания</button>
+      <button class="${goals ? 'on' : ''}" data-action="plan-view" data-v="goals" aria-pressed="${goals}">Цели</button></div>
+    ${goals ? planGoalsHtml() : tasksHtml()}`;
+}
+function planGoalsHtml() {
   const active = S.goals.filter((g) => !g.doneAt), done = S.goals.filter((g) => g.doneAt).sort((a, b) => b.doneAt - a.doneAt);
   const main = active.find((g) => g.main), rest = active.filter((g) => g !== main);
-  return `<header class="lg-header"><div><div class="eyebrow">${new Date().getFullYear()} год</div><h1>Глобальные цели</h1></div>
-      <div class="hdr-actions"><button class="icon-btn" data-action="g-new" aria-label="Новая цель">${ICON_PLUS}</button></div></header>
-    ${main ? goalCardHtml(main, true) : active.length ? `<button class="gl-card main gl-empty" data-action="g-pick-main">
+  return `${main ? goalCardHtml(main, true) : active.length ? `<button class="gl-card main gl-empty" data-action="g-pick-main">
         <div class="gl-eyebrow">Цель года</div>
         <div class="gl-top"><span class="t-ic">${ico('star')}</span><span class="gl-name">Выберите цель года</span><span class="chev">›</span></div>
         <div class="gl-sub">Главная цель будет крупно здесь, сверху.</div></button>` : ''}
@@ -2404,72 +2478,66 @@ function sportStreak() {
   return n;
 }
 
-function renderSport() {
-  if (ui.sportView === 'ex') return renderExercises();
-  const lastBp = bpSorted()[0];
-  const bpWarn = bpCrisisNow() ? bpCrisisCard() : lastBp && dkey(new Date(lastBp.ts)) === todayKey() && bpLevel(lastBp.sys, lastBp.dia).id === 'vhigh'
-    ? `<div class="card banner warn-card"><div class="b-ico">${ico('stethoscope')}</div><div style="flex:1"><b>Давление сегодня ${lastBp.sys}/${lastBp.dia}</b>
+/* Главная страница «Спорта» и четыре раздела: ui.sportView = main, morning, progs, ex или journal */
+const spBack = (title) => `<header class="sub-header"><button class="link back" data-action="sp-back">‹ Спорт</button></header><h1 class="sub-title">${title}</h1>`;
+const spRow = (action, p, img, title, sub, extra = '') => `<button class="sp-prow" data-action="${action}" data-p="${p}">${thumbImg(img, 'sp-pimg')}
+    <span class="sp-pt"><b>${title}</b><span>${sub}</span></span>${extra}<span class="chev">›</span></button>`;
+function bpWarnHtml() {
+  if (bpCrisisNow()) return bpCrisisCard();
+  const e = bpSorted()[0];
+  return e && dkey(new Date(e.ts)) === todayKey() && bpLevel(e.sys, e.dia).id === 'vhigh'
+    ? `<div class="card banner warn-card"><div class="b-ico">${ico('stethoscope')}</div><div style="flex:1"><b>Давление сегодня ${e.sys}/${e.dia}</b>
        <div class="row-sub">Сегодня отложите тренировку и посоветуйтесь с врачом.</div></div></div>` : '';
-  const weekAgo = Date.now() - 7 * 86400000;
-  const wk = S.workouts.filter((w) => w.ts >= weekAgo);
-  const wkMin = Math.round(wk.reduce((s, w) => s + w.sec, 0) / 60);
-  const d = new Date();
-
-  // главная карточка: следующая тренировка выбранной программы
+}
+function renderSport() {
+  return ({ ex: renderExercises, morning: renderMorning, progs: renderProgs, journal: renderJournal }[ui.sportView] || renderSportHome)();
+}
+function renderSportHome() {
+  const weekN = S.workouts.filter((w) => w.ts >= Date.now() - 7 * 86400000).length;
   const slot = S.sport.home, p = findProg(slot.prog);
   let hero;
-  if (p) {
-    const total = progTotal(p), next = buildWorkout(p, slot.done, nextDay(p));
-    const ex = [...new Set(next.steps.filter((x) => x.k === 'ex').map((x) => x.ex))];
-    const face = next.steps.find((x) => x.k === 'ex' && x.n);
-    hero = `<div class="sp-hero" data-action="${p.type === 'sets' ? 'sp-prog' : 'sp-plan'}" data-p="${p.id}">
-      ${thumbImg(face ? face.ex : ex[0], 'sp-hero-img')}
-      <div class="sp-hero-b"><div class="hero-eyebrow">Тренировка ${Math.min(slot.done + 1, total)} из ${total}</div>
-        <div class="sp-hero-t">${esc(next.title)}</div>
-        <div class="hero-sub">≈ ${Math.round(next.sec / 60)} мин · ${ex.length} ${plural(ex.length, 'упражнение', 'упражнения', 'упражнений')}</div>
-        <div class="hero-bar"><i style="width:${Math.round(slot.done / total * 100)}%"></i></div>
-        <button class="btn primary sp-go" data-action="sp-start" data-p="${p.id}">Начать</button>
-        ${p.type === 'sets' ? `<button class="pg-link" data-action="sp-prog" data-p="${p.id}">Выбрать или настроить</button>` : ''}</div></div>`;
+  if (p) { // следующая тренировка выбранной программы
+    const total = progTotal(p), next = buildWorkout(p, slot.done, nextDay(p)), sets = p.type === 'sets';
+    const face = next.steps.find((x) => x.k === 'ex' && x.n) || next.steps.find((x) => x.k === 'ex');
+    hero = `<div class="sp-next"><button class="sp-next-t" data-action="${sets ? 'sp-prog' : 'sp-plan'}" data-p="${p.id}">${thumbImg(face.ex, 'sp-pimg')}
+        <span class="sp-pt"><span class="hero-eyebrow">Следующая · ${Math.min(slot.done + 1, total)} из ${total}</span><b>${esc(p.name.split(' · ')[0])}${progDays(p).length > 1 ? ' · ' + LETTERS[next.day] : ''}</b><span>Неделя ${next.week} · ≈ ${Math.round(next.sec / 60)} мин</span></span><span class="chev">›</span></button>
+      <div class="hero-bar"><i style="width:${Math.round(slot.done / total * 100)}%"></i></div>
+      <div class="sp-btns"><button class="btn primary" data-action="sp-start" data-p="${p.id}">Начать</button>
+        <button class="btn plain" data-action="${sets ? 'sp-prog' : 'sp-view'}" data-p="${p.id}" data-v="progs">Выбрать другую</button></div></div>`;
   } else {
-    hero = `<div class="sp-hero" data-action="sp-prog" data-p="full">
-      ${thumbImg('pushup', 'sp-hero-img')}
-      <div class="sp-hero-b"><div class="hero-eyebrow">Для начинающих</div><div class="sp-hero-t">Всё тело дома</div>
-        <div class="hero-sub">3 раза в неделю, без инвентаря</div>
-        <button class="btn primary sp-go" data-action="sp-prog" data-p="full">Посмотреть программу</button></div></div>`;
+    hero = `<div class="sp-next"><button class="sp-next-t" data-action="sp-view" data-v="progs">${thumbImg('pushup', 'sp-pimg')}
+        <span class="sp-pt"><b>Программа не выбрана</b><span>Новичкам подойдёт «Всё тело дома»</span></span><span class="chev">›</span></button>
+      <button class="btn primary" data-action="sp-view" data-v="progs">Выбрать программу</button></div>`;
   }
-
-  const zCards = PROGRAMS.filter((x) => x.sec === 'morning').map((x) => {
-    const min = Math.round(buildWorkout(x, 0).sec / 60);
-    return `<button class="z-tile" data-action="sp-plan" data-p="${x.id}"><b>${min}</b><span>мин</span><small>${esc(x.name.split(' · ')[0])}</small></button>`;
-  }).join('');
-
-  const progTiles = PROGRAMS.filter((x) => x.sec !== 'morning').map((x) => `<button class="sp-prow" data-action="sp-prog" data-p="${x.id}">
-      ${thumbImg(PROG_POSE[x.id] || 'squat', 'sp-pimg')}
-      <span class="sp-pt"><b>${esc(x.name.split(' · ')[0])}</b><span>${x.weeks} нед. · ${x.per} раза в неделю</span></span>
-      ${slot.prog === x.id ? '<span class="sp-cur">Текущая</span>' : ''}<span class="chev">›</span></button>`).join('');
-
-  return `<header class="lg-header"><div><div class="eyebrow">${WEEKDAYS[weekday(todayKey()) - 1]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>Спорт</h1></div>
+  const tile = (v, icon, title, sub) => `<button class="sp-tile" data-action="sp-view" data-v="${v}"><span class="t-ic">${ico(icon)}</span><b>${title}</b><span>${sub}</span></button>`;
+  return `<header class="lg-header"><div><div class="eyebrow">${esc(greeting())}</div><h1>Чем займёмся?</h1></div>
       <div class="hdr-actions"><button class="icon-btn gray" data-action="sp-settings" aria-label="Напоминание">${ico('bell')}</button></div></header>
-    ${bpWarn}
+    ${bpWarnHtml()}
     ${hero}
-    <div class="section-title">Зарядка <span class="more" style="color:var(--text2)">всё стоя</span></div>
-    <div class="z-row">${zCards}</div>
-    <div class="section-title">Программы</div>
-    <div class="sp-progs">${progTiles}</div>
-    <div class="group" style="margin-top:22px">
-      <button class="set-row" data-action="sp-exlist"><span class="ic">${ico('list')}</span><span class="lbl">Все упражнения</span><span class="val">${Object.keys(EX).length}</span><span class="chev">›</span></button>
-      <button class="set-row" data-action="sp-journal"><span class="ic">${ico('calcheck')}</span><span class="lbl">История тренировок</span><span class="val">${wk.length ? `${wk.length} за неделю · ${wkMin} мин` : ''}</span><span class="chev">›</span></button>
+    <div class="sp-tiles">
+      ${tile('morning', 'sun', 'Зарядка', '5, 10 или 15 минут')}
+      ${tile('progs', 'dumbbell', 'Программы', '3 программы для дома')}
+      ${tile('ex', 'list', 'Упражнения', `${Object.keys(EX).length} с роликами`)}
+      ${tile('journal', 'calcheck', 'История', weekN ? `${weekN} ${plural(weekN, 'тренировка', 'тренировки', 'тренировок')} за 7 дней` : 'Прошлые тренировки')}
     </div>
     <div class="sp-tip">${ico('bulb', 'sm')} ${esc(tipOfDay())}</div>
     <div class="hint">До начала тренировок посоветуйтесь с врачом, если бывает повышенное давление, боль в груди или обмороки, есть болезни сердца, травмы или боль в спине и суставах. ${HEART_SOS}</div>`;
+}
+function renderMorning() {
+  return `${spBack('Зарядка')}${bpWarnHtml()}<div class="sp-progs">${PROGRAMS.filter((x) => x.sec === 'morning').map((x) =>
+    spRow('sp-plan', x.id, PROG_POSE[x.id] || 'reach', esc(x.name), esc(x.desc))).join('')}</div>`;
+}
+function renderProgs() {
+  return `${spBack('Программы')}${bpWarnHtml()}<div class="sp-progs">${PROGRAMS.filter((x) => x.sec !== 'morning').map((x) =>
+    spRow('sp-prog', x.id, PROG_POSE[x.id] || 'squat', esc(x.name.split(' · ')[0]), `${x.weeks} нед. · ${x.per} раза в неделю`,
+      S.sport.home.prog === x.id ? '<span class="sp-cur">Текущая</span>' : '')).join('')}</div>`;
 }
 
 // Отдельный экран: все упражнения с поиском и фильтром
 function renderExercises() {
   const f = ui.exFilter || 'all';
   const list = Object.entries(EX).filter(([, x]) => f === 'all' || exGroup(x) === f);
-  return `<header class="sub-header"><button class="link back" data-action="sp-back">‹ Спорт</button></header>
-    <h1 class="sub-title">Упражнения</h1>
+  return `${spBack('Упражнения')}
     <div class="search">${ico('search', 'sm')}<input id="ex-search" type="search" placeholder="Найти упражнение" autocomplete="off" value="${esc(ui.exQuery || '')}"></div>
     <div class="chips-row">${EX_GROUPS.map(([v, l]) => `<button class="chip ${f === v ? 'on' : ''}" data-action="sp-group" data-v="${v}">${l}</button>`).join('')}</div>
     <div class="ex-grid">${list.map(([id, x]) => `<button class="ex-tile" data-action="sp-ex" data-id="${id}" data-name="${esc(x.n.toLowerCase())}">
@@ -2492,15 +2560,14 @@ function sportSettingsHtml() {
     <div class="hint">${sr.rTime ? 'Если в этот день тренировка или зарядка уже сделана — напоминание не придёт. Чтобы выключить, сотрите время.' : 'Выключено. Укажите время и дни, чтобы Ежедневник напоминал о тренировке.'}
     ${S.settings.push.on ? '' : ' Нужны включённые уведомления: профиль (кружок вверху справа) → «Напоминания».'}</div>`;
 }
-function journalHtml() {
+function renderJournal() {
   const list = S.workouts.slice().sort((a, b) => b.ts - a.ts).slice(0, 40);
-  return `<div class="sheet-head"><span></span><div class="sheet-title">Журнал тренировок</div><button class="link strong" data-action="close-sheet">Готово</button></div>
-    <div class="list" style="margin-top:8px">${list.length ? list.map((w) => `
-      <div class="row"><div class="row-emoji">${ico((findProg(w.prog) || {}).e || 'dumbbell')}</div>
+  return `${spBack('История')}${list.length ? `<div class="list">${list.map((w) => `
+      <div class="row" style="cursor:default"><div class="row-emoji">${ico((findProg(w.prog) || {}).e || 'dumbbell')}</div>
         <div class="row-main"><div class="row-title"><span class="t">${esc(w.title)}</span></div>
-          <div class="row-sub">${fmtStamp(w.ts)} · ${Math.max(1, Math.round(w.sec / 60))} мин</div></div></div>`).join('')
-      : '<div class="empty">Здесь появятся ваши тренировки</div>'}</div>
-    <div class="hint">Всего тренировок: ${S.workouts.length}.</div>`;
+          <div class="row-sub">${fmtStamp(w.ts)} · ${Math.max(1, Math.round(w.sec / 60))} мин</div></div></div>`).join('')}</div>
+    <div class="hint">Всего тренировок: ${S.workouts.length}.${S.workouts.length > list.length ? ` Здесь последние ${list.length}.` : ''}</div>`
+    : `<div class="card empty"><div class="e">${ico('calcheck')}</div>Здесь появятся ваши тренировки</div>`}`;
 }
 
 /* ----- Ролики упражнений -----
@@ -2598,7 +2665,6 @@ function pgHtml() {
     <div class="sheet-title big" style="text-align:center">${esc(p.name)}</div>
     <div class="hint" style="text-align:center">Неделя ${progWeek(p, done) + 1} · сделано ${done} из ${progTotal(p)}<br>${esc(p.desc)}</div>
     ${progDays(p).map((_, n) => pgDayHtml(p, n)).join('')}
-    ${loadHtml(p)}
     ${cur ? '<div class="hint" style="text-align:center">Это ваша текущая программа</div>' : `<button class="btn plain" data-action="sp-choose" data-p="${p.id}">Выбрать эту программу</button>`}`;
 }
 // Список для замены или добавления: сначала похожие. «Супермена», разминки и растяжек здесь нет
@@ -2689,19 +2755,17 @@ function swapItem(p, n, o, to) {
   if (was.s) Object.assign(items[o], { s: was.s, v: autoV(to, loadOf(p, progDone(p))) });
   setDay(p, n, { list: items });
 }
-const loadHtml = (p) => (p.weeks ? `<div class="group-title">Как растёт нагрузка</div><div class="card" style="line-height:1.5">${p.load.map((L, i) => `Неделя ${i + 1}: ${p.type === 'circuit' ? `${L.rounds} ${plural(L.rounds, 'круг', 'круга', 'кругов')}, ${L.work} сек работа / ${L.rest} сек отдых` : `${L.sets} подхода${L.plus ? `, +${L.plus} повторения (планки +${Math.round(L.plus * 2.5)} сек)` : ''}, отдых ${L.rest} сек`}`).join('<br>')}${p.type === 'sets' ? '<br><br>Если вы сами изменили подходы, повторения или время, у этого упражнения они не растут. Свой отдых тоже не меняется.' : ''}</div>` : '');
 function progSheetHtml(id) {
   const p = findProg(id), w = buildWorkout(p, 0);
   const days = progDays(p).map((d, i, list) => `<div class="group-title">${list.length > 1 ? 'Тренировка ' + LETTERS[i] : 'Упражнения'}</div>
     <div class="pl-list">${d.map((x) => { const ex = Array.isArray(x) ? x[0] : x; return `<div class="pl-row">${thumbImg(ex, 'pl-img')}<span class="sp-pt"><b>${EX[ex].n}</b>${Array.isArray(x) ? `<span>${x[1]}${EX[ex].t === 'time' ? ' сек' : ''}${EX[ex].side ? ' на каждую сторону' : ''}</span>` : ''}</span></div>`; }).join('')}</div>`).join('');
-  const load = loadHtml(p);
   return `<div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button><div class="sheet-title">Программа</div><span></span></div>
     <div class="emoji-big">${ico(p.e)}</div><div class="sheet-title big" style="text-align:center">${esc(p.name)}</div>
     <div class="hint" style="text-align:center">${esc(p.desc)}</div>
     ${p.back ? BACK_NOTE : ''}
     ${FIXING.size ? '<div class="card safe-card">Часть роликов исправляется, поэтому упражнения временно изменены.</div>' : ''}
     <div class="hint" style="text-align:center">Первая тренировка ≈ ${Math.round(w.sec / 60)} мин · ${p.eq.includes('mat') ? 'часть упражнений на полу' : 'без инвентаря'}</div>
-    ${days}${load}
+    ${days}
     ${(S.sport[p.sec] || {}).prog === p.id
       ? `<button class="btn primary" data-action="sp-start" data-p="${p.id}">Начать тренировку</button><div class="hint" style="text-align:center">Это ваша текущая программа</div>`
       : `<button class="btn primary" data-action="sp-choose" data-p="${p.id}">Выбрать эту программу</button>`}`;
@@ -3513,7 +3577,7 @@ function replaceState(data) {
 // В приложении ещё ничего не делали? Сравниваем с тем, что бывает при первом запуске
 function accEmpty() {
   const d = defaultState(), names = (a) => JSON.stringify(a.map((x) => [x.name, x.points, x.price, x.part, x.remind]));
-  return !S.ledger.length && !S.bp.length && !S.weight.length && !S.workouts.length && !S.goals.length && !Object.keys(S.log).length
+  return !S.ledger.length && !S.bp.length && !S.weight.length && !S.workouts.length && !S.goals.length && !S.tasks.length && !Object.keys(S.log).length
     && names(S.habits) === names(d.habits) && names(S.rewards) === names(d.rewards);
 }
 
@@ -4033,7 +4097,7 @@ document.addEventListener('click', (ev) => {
   switch (a) {
     /* навигация */
     case 'tab': ui.tab = el.dataset.tab; if (ui.tab === 'progress') ui.tab = 'goals';
-      if (ui.tab === 'bp') { ui.tab = 'health'; ui.healthView = 'bp'; } else if (ui.tab === 'health') ui.healthView = 'main'; if (ui.tab === 'today') { ui.day = todayKey(); ui.part = null; } ui.spPicking = false; ui.sportView = 'main'; showPage(); break;
+      if (ui.tab === 'bp') { ui.tab = 'health'; ui.healthView = 'bp'; } else if (ui.tab === 'health') ui.healthView = 'main'; if (ui.tab === 'today') { ui.day = todayKey(); ui.part = null; } ui.spPicking = false; ui.sportView = 'main'; ui.planView = 'tasks'; showPage(); break;
     case 'pick-day': ui.day = el.dataset.day; ui.part = null; closeSheet(); render(); break;
     case 'part-pick': ui.part = el.dataset.v; render(); break;
     case 'pt-add': openHabitEditor(null, ui.pm); break;
@@ -4215,9 +4279,25 @@ document.addEventListener('click', (ev) => {
     case 'import': $('#import-file').click(); break;
     case 'prog-view': ui.progView = el.dataset.v; showPage(); break;
     case 'health-view': ui.tab = 'health'; ui.healthView = el.dataset.v; showPage(); break;
+    case 'plan-view': ui.planView = el.dataset.v; showPage(); break;
+    case 'tk-new': openTask(null); break;
+    case 'tk-edit': if (findTask(id)) openTask(id); break;
+    case 'tk-done': { const x = findTask(id); if (x) { x.doneAt = x.doneAt ? null : Date.now(); commit(); } break; }
+    case 'tk-done-toggle': ui.showDoneTasks = !ui.showDoneTasks; render(); break;
+    case 'tk-imp': if (ui.tk) { ui.tk.imp = !ui.tk.imp; el.setAttribute('aria-checked', ui.tk.imp); el.querySelector('.switch').classList.toggle('on', ui.tk.imp); } break;
+    case 'tk-nodue': $('#tk-due').value = ''; el.hidden = true; break;
+    case 'tk-save': saveTask(); break;
+    case 'tk-delete': {
+      const x = ui.tk && findTask(ui.tk.id); if (!x) break;
+      confirmSheet({ emoji: 'trash', title: `Удалить «${esc(x.name)}»?`, text: 'Задание и заметка к нему пропадут. Вернуть их не получится.', ok: 'Удалить', danger: true }, () => {
+        S.tasks = S.tasks.filter((y) => y.id !== x.id); ui.tk = null; commit();
+      });
+      break;
+    }
     case 'quick-add': openSheet(`<div class="sheet-head"><span style="width:60px"></span><div class="sheet-title">Добавить</div><button class="link" data-action="close-sheet" style="width:60px;text-align:right">Закрыть</button></div>
       <div class="qa-grid">
         <button class="qa" data-action="qa-go" data-v="new-habit"><span class="t-ic">${ico('plussquare')}</span>Новое дело</button>
+        <button class="qa" data-action="qa-go" data-v="tk-new"><span class="t-ic">${ico('list')}</span>Новое задание</button>
         <button class="qa" data-action="qa-go" data-v="pt-new"><span class="t-ic">${ico('table')}</span>Новая плитка</button>
         <button class="qa" data-action="qa-go" data-v="bp-new"><span class="t-ic red">${ico('heartpulse')}</span>Давление</button>
         <button class="qa" data-action="qa-go" data-v="w-new"><span class="t-ic blue">${ico('scale')}</span>Вес</button>
@@ -4225,7 +4305,7 @@ document.addEventListener('click', (ev) => {
       </div>`); break;
     case 'qa-go': {
       const v = el.dataset.v; closeSheet();
-      setTimeout(() => { if (v === 'new-habit') openHabitEditor(null); else if (v === 'pt-new') openPartForm('new'); else if (v === 'bp-new') openBpEditor(null); else if (v === 'w-new') openWeightEditor(null); else goWorkout('z5'); }, 330);
+      setTimeout(() => { if (v === 'new-habit') openHabitEditor(null); else if (v === 'tk-new') openTask(null); else if (v === 'pt-new') openPartForm('new'); else if (v === 'bp-new') openBpEditor(null); else if (v === 'w-new') openWeightEditor(null); else goWorkout('z5'); }, 330);
       break;
     }
     case 'open-settings': ui.prevTab = ui.tab; ui.tab = 'settings'; showPage(); break;
@@ -4241,11 +4321,10 @@ document.addEventListener('click', (ev) => {
     case 'wk-swap-pick': openSheet(wkSwapAskHtml(el.dataset.e)); break;
     case 'wk-swap-go': closeSheet(); wkSwap(el.dataset.e, el.dataset.v === 'keep'); break;
     case 'wk-keep': { const f = ui.wkAsk; ui.wkAsk = null; closeSheet(); if (f) f(true); break; }
-    case 'sp-exlist': ui.sportView = 'ex'; showPage(); break;
+    case 'sp-view': ui.sportView = el.dataset.v; showPage(); break;
     case 'sp-back': ui.sportView = 'main'; showPage(); break;
     case 'sp-group': ui.exFilter = el.dataset.v; render(); filterExSearch(); break;
     case 'sp-settings': openSheet(sportSettingsHtml()); break;
-    case 'sp-journal': openSheet(journalHtml()); break;
     case 'sp-scroll-progs': { const t = $('#sp-progs'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); break; }
     case 'sp-choose': {
       chooseProg(el.dataset.p);
@@ -4418,6 +4497,7 @@ document.addEventListener('click', (ev) => {
 document.addEventListener('input', (ev) => { if (ev.target.id === 'ex-search') { ui.exQuery = ev.target.value; filterExSearch(); } });
 
 document.addEventListener('change', (ev) => {
+  if (ev.target.id === 'tk-due') { const b = $('#tk-nodue'); if (b) b.hidden = !ev.target.value; }
   if (ev.target.id === 's-name') { S.settings.name = ev.target.value.trim().slice(0, 20); save(); }
   if (ev.target.id === 'import-file' && ev.target.files[0]) { importData(ev.target.files[0]); ev.target.value = ''; }
   const pp = S.settings.push;
@@ -4435,6 +4515,7 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Enter') return;
   if (ev.target.id === 'f-name') { ev.preventDefault(); saveHabit(); }
   if (ev.target.id === 'g-newstep') { ev.preventDefault(); const b = $('[data-action="g-step-add"]'); if (b) b.click(); }
+  if (ev.target.id === 'tk-name') { ev.preventDefault(); saveTask(); }
   if (ev.target.id === 'g-name') { ev.preventDefault(); saveGoal(); }
   if (ev.target.id === 'w-kg') { ev.preventDefault(); $('[data-action="w-save"]').click(); }
   if (ev.target.id === 'w-goal') { ev.preventDefault(); ev.target.blur(); }
