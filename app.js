@@ -878,7 +878,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 30</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 31</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
     <div class="about-src">Ролики упражнений сделаны на основе моделей <a href="https://github.com/Z-Anatomy/The-blend" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0) и <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science (<a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" target="_blank" rel="noopener">CC BY-SA 2.1 Japan</a>). Изменения: части тела объединены, добавлены скелет, движения и цвет. Лицензия роликов — <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>`;
 }
@@ -3168,8 +3168,8 @@ function accFormHtml(mode) {
       <button class="btn primary" id="acc-go" type="submit">${T[1]}</button>
     </form>
     ${mode === 'in' ? '<button class="btn plain" data-action="acc-form" data-v="reset">Забыли пароль?</button>' : ''}
-    <div class="hint">${mode === 'new' ? 'Пароль — не короче 6 символов, не только цифры, хотя бы 4 разных символа. Лучше тот, что предложит айфон. Почта и телефон не нужны.'
-      : mode === 'reset' ? 'Пароль — не короче 6 символов, не только цифры, хотя бы 4 разных символа. После смены пароля на других устройствах нужно будет войти заново.' : 'Данные расшифруются только на этом телефоне.'}</div>`;
+    <div class="hint">${mode === 'new' ? 'Пароль — от 6 знаков, можно только цифры. Почта и телефон не нужны.'
+      : mode === 'reset' ? 'Пароль — от 6 знаков, можно только цифры. После смены пароля на других устройствах нужно будет войти заново.' : 'Данные расшифруются только на этом телефоне.'}</div>`;
 }
 function accMsg(text, busy) {
   const e = $('#acc-err'), b = $('#acc-go');
@@ -3177,8 +3177,7 @@ function accMsg(text, busy) {
   if (b) { b.disabled = !!busy; if (busy) { b.dataset.t = b.dataset.t || b.textContent; b.textContent = busy; } else if (b.dataset.t) { b.textContent = b.dataset.t; delete b.dataset.t; } }
 }
 function accBadPw(pw, pw2) {
-  if (pw.length < 6) return 'Пароль слишком короткий: нужно не меньше 6 символов';
-  if (/^\d+$/.test(pw) || new Set(pw).size < 4) return 'Пароль слишком простой. Добавьте разные буквы, цифры или слова';
+  if (pw.length < 6) return 'Пароль слишком короткий: нужно не меньше 6 знаков';
   return pw !== pw2 ? 'Пароли не совпадают' : '';
 }
 async function accPwPart(pw, key) {
