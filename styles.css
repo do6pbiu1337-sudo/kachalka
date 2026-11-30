@@ -1023,3 +1023,10 @@ html[data-theme="night"] body::after{height:calc(120px + var(--bar-b))}
 }
 /* Спрятанное уведомление уезжало не до конца и торчало в верхней зоне айфона */
 #toast:not(.show){transform:translate(-50%,calc(-100% - var(--safe-t) - 20px));visibility:hidden;transition:transform .35s cubic-bezier(.2,.8,.2,1),visibility 0s .35s}
+
+/* ---------- версия 40: описание упражнения по шагам ---------- */
+.ex-steps{margin:0;padding:0 0 0 1.35em;text-align:left}
+.ex-steps li+li{margin-top:6px}
+.ex-steps li::marker{color:var(--accent);font-weight:700}
+.ex-feel{margin-top:10px;text-align:left;color:var(--text2)}
+.ex-hold{margin-top:10px;padding:10px 12px;border-radius:14px;text-align:left;font-weight:600;color:var(--text);background:color-mix(in srgb,var(--accent) 16%,transparent)}
