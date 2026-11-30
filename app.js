@@ -268,7 +268,7 @@ function normalize(data) {
   data.goals = Array.isArray(data.goals) ? data.goals : [];
   data.workouts = Array.isArray(data.workouts) ? data.workouts : [];
   const sp = data.sport || {};
-  data.sport = { home: { prog: '', done: 0 }, db: { prog: '', done: 0 }, finished: sp.finished || 0, push: sp.push && typeof sp.push === 'object' ? sp.push : {}, was: sp.was && typeof sp.was === 'object' ? sp.was : {}, ...(sp.home ? { home: sp.home } : {}), ...(sp.db ? { db: sp.db } : {}) };
+  data.sport = { home: { prog: '', done: 0 }, db: { prog: '', done: 0 }, finished: sp.finished || 0, push: sp.push && typeof sp.push === 'object' ? sp.push : {}, was: sp.was && typeof sp.was === 'object' ? sp.was : {}, my: cleanMy(sp.my), ...(sp.home ? { home: sp.home } : {}), ...(sp.db ? { db: sp.db } : {}) };
   if (sp.prog && !sp.home) { // старый формат: одна программа на всё
     const sec = { fat: 'home', body: 'home', back: 'home', mass: 'db' }[sp.prog];
     if (sec) data.sport[sec] = { prog: sp.prog, done: sp.done || 0 };
@@ -939,7 +939,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 42</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 43</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -2063,8 +2063,10 @@ function toggleStep(g, sid, lvBefore) {
 
 /* =========================================================
    СПОРТ ДОМА (часть 6)
-   S.workouts = [{ id, ts, prog, title, sec, steps }]  — журнал тренировок
-   S.sport    = { prog: id программы или '', done: сколько тренировок программы сделано, started }
+   S.workouts = [{ id, ts, prog, title, sec, steps, day, ex }]  — журнал тренировок.
+     day — номер тренировки в программе (А = 0), ex = [{ e: упражнение, r: [повторения или секунды по подходам] }]
+   S.sport.home = { prog: id программы или '', done: сколько тренировок сделано, started, nx: какая тренировка следующая }
+   S.sport.my   = { full: [день или null, …] } — свои настройки тренировок А, Б и В (см. «Свои настройки»)
    ========================================================= */
 const WORKOUT_POINTS = 30;      // за тренировку (не больше 2 в день)
 const PROGRAM_BONUS = 200;      // за всю программу
@@ -2130,7 +2132,7 @@ const PROGRAMS = [
   // Дома: без инвентаря
   {
     id: 'full', sec: 'home', name: 'Всё тело дома', e: 'pushup', per: 3, weeks: 4, eq: ['mat'],
-    desc: 'Для начинающих: ноги, грудь, спина и пресс. 3 раза в неделю, между тренировками — хотя бы день отдыха. Тренировки A, Б и В идут по очереди.',
+    desc: 'Для начинающих: ноги, грудь, спина и пресс. 3 раза в неделю, между тренировками — хотя бы день отдыха. Тренировки А, Б и В можно делать по очереди или выбирать самому.',
     type: 'sets',
     days: [
       [['squat', 10], ['kneepush', 6], ['bridge', 12], ['birddog', 6], ['plank', 15]],
@@ -2174,6 +2176,98 @@ const PUSH = ['wallpush', 'kneepush', 'pushup'];
 const pushOk = () => PUSH.filter((x) => !FIXING.has(x));
 const pushPick = (ex) => (PUSH.includes(ex) && PUSH.includes((S.sport.push || {})[ex]) ? S.sport.push[ex] : ex);
 const findProg = (id) => PROGRAMS.find((p) => p.id === id);
+
+/* ----- Свои настройки тренировок «Всё тело дома» -----
+   S.sport.my.full[день] = { rest: отдых, list: [{ e, x, s, v }] } или null — всё как в программе.
+   s и v (подходы и повторения или секунды) есть, только если их задал сам пользователь: тогда они не растут по неделям.
+   x — вариант отжиманий выбран вручную, «Легче» и «Сложнее» из других тренировок на него не действуют. */
+const LETTERS = 'АБВГ';
+const EX_START = { ...Object.fromEntries(findProg('full').days.flat()), crunch: 8, climber: 15, pushup: 4 }; // с чего начинать
+const SET_EX = ['squat', 'sumo', 'lunge', 'bridge', 'calf', 'wallpush', 'kneepush', 'pushup', 'birddog', 'deadbug', 'plank', 'sideplank', 'crunch', 'climber'];
+const SIMILAR = {
+  squat: ['sumo', 'lunge', 'bridge'], sumo: ['squat', 'lunge', 'bridge'], lunge: ['squat', 'sumo', 'bridge'], bridge: ['squat', 'sumo', 'birddog'], calf: [],
+  wallpush: ['kneepush', 'pushup'], kneepush: ['wallpush', 'pushup'], pushup: ['kneepush', 'wallpush'],
+  birddog: ['deadbug', 'bridge'], deadbug: ['birddog', 'crunch', 'plank'], plank: ['deadbug', 'sideplank', 'crunch'], sideplank: ['plank', 'deadbug'],
+  crunch: ['deadbug', 'plank'], climber: ['plank', 'deadbug'],
+};
+const MAX_SETS = 4, MAX_EX = 8;
+const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const isTimed = (e) => EX[e].t === 'time';
+const vLim = (e) => (isTimed(e) ? [5, 45, 5] : [4, 20, 1]); // меньше, больше, шаг
+const REST_LIM = [30, 120, 15];
+function cleanDay(d) {
+  if (!d || typeof d !== 'object') return null;
+  const out = {}, seen = new Set(), num = (x) => Number.isFinite(x) && x > 0;
+  if (num(d.rest)) out.rest = clampN(Math.round(d.rest / 15) * 15, REST_LIM[0], REST_LIM[1]);
+  const list = (Array.isArray(d.list) ? d.list : []).filter((x) => x && SET_EX.includes(x.e) && !seen.has(x.e) && seen.add(x.e)).slice(0, MAX_EX).map((x) => {
+    const it = { e: x.e }, [lo, hi, st] = vLim(x.e);
+    if (x.x && PUSH.includes(x.e)) it.x = 1;
+    if (num(x.s) && num(x.v)) { it.s = clampN(Math.round(x.s), 1, MAX_SETS); it.v = clampN(Math.round(x.v / st) * st, lo, hi); }
+    return it;
+  });
+  if (list.length) out.list = list;
+  return out.rest || out.list ? out : null;
+}
+function cleanMy(my) {
+  const days = my && Array.isArray(my.full) ? findProg('full').days.map((_, n) => cleanDay(my.full[n])) : [];
+  return days.some(Boolean) ? { full: days } : {};
+}
+const myDay = (p, n) => (((S.sport.my || {})[p.id] || [])[n]) || null;
+const stdItems = (p, n) => progDays(p)[n].map((x) => ({ e: exOf(x) }));
+const dayItems = (p, n) => { const m = myDay(p, n); return (m && m.list ? m.list : stdItems(p, n)).map((x) => ({ ...x })); };
+// Сохранить настройки дня. Если список стал обычным, отдельно его не храним
+function setDay(p, n, patch) {
+  const d = cleanDay({ ...(myDay(p, n) || {}), ...patch });
+  if (d && d.list && JSON.stringify(d.list) === JSON.stringify(stdItems(p, n))) delete d.list;
+  const all = findProg(p.id).days.map((_, i) => (i === n ? (d && (d.rest || d.list) ? d : null) : myDay(p, i)));
+  S.sport.my = { ...(S.sport.my || {}), [p.id]: all };
+  if (!all.some(Boolean)) delete S.sport.my[p.id];
+  ui.sportDirty = true;
+  save();
+}
+const progWeek = (p, index) => (p.weeks ? Math.min(p.weeks - 1, Math.floor(index / p.per)) : 0);
+const loadOf = (p, index) => p.load[Math.min(progWeek(p, index), p.load.length - 1)];
+const autoV = (e, L) => EX_START[e] + (isTimed(e) ? Math.round(L.plus * 2.5) : L.plus);
+const dayRest = (p, index, n) => (myDay(p, n) || {}).rest || loadOf(p, index).rest;
+/* План тренировки. o — место в настройках дня, base — исходное упражнение для «Легче» и «Сложнее»,
+   s — подходы в этой части, from — сколько подходов сделано до неё, of — всего (части появляются после замены посреди подходов) */
+function dayPlan(p, index, n) {
+  const L = loadOf(p, index);
+  return dayItems(p, n).map((x, o, list) => {
+    const own = !!x.s, hand = own || !!x.x, sets = own ? x.s : L.sets, push = pushPick(x.e);
+    // выбранный вариант отжиманий уже стоит в этой тренировке — второй раз его не ставим
+    return { o, e: hand || list.some((y) => y !== x && y.e === push) ? x.e : push, base: hand ? '' : x.e, v: own ? x.v : autoV(x.e, L), s: sets, from: 0, of: sets, own };
+  }).filter((x) => !FIXING.has(x.e));
+}
+// Место программы, даже если сейчас выбрана другая: сколько сделано и какая тренировка следующая
+const progPos = (p) => { const slot = S.sport[p.sec] || {}; return slot.prog === p.id ? slot : (S.sport.was || {})[p.id] || {}; };
+const progDone = (p) => progPos(p).done || 0;
+function nextDay(p) {
+  const len = progDays(p).length, nx = progPos(p).nx;
+  return p.type === 'sets' && Number.isInteger(nx) && nx >= 0 && nx < len ? nx : progDone(p) % len;
+}
+const setsText = (e, sets, v) => `${sets} ${plural(sets, 'подход', 'подхода', 'подходов')} по ${v}${isTimed(e) ? ' сек' : ''}${EX[e].side ? ' на сторону' : ''}`;
+// Прошлый результат упражнения. Подробности записываются с 43-й версии
+function lastText(e) {
+  let best = null;
+  S.workouts.forEach((w) => { if (Array.isArray(w.ex) && (!best || w.ts > best.ts) && w.ex.some((x) => x && x.e === e && Array.isArray(x.r))) best = w; });
+  if (!best) return '';
+  const r = best.ex.filter((x) => x && x.e === e && Array.isArray(x.r)).flatMap((x) => x.r).map(Number).filter((x) => x > 0);
+  if (!r.length) return '';
+  return 'В прошлый раз: ' + (r.every((x) => x === r[0]) ? setsText(e, r.length, r[0])
+    : `${r.join(', ')}${isTimed(e) ? ' сек' : ''}${EX[e].side ? ' на сторону' : ''}`);
+}
+// Когда в последний раз делали тренировку. В старых записях букву берём из названия
+function dayLast(p, n) {
+  let ts = 0;
+  S.workouts.forEach((w) => {
+    const d = Number.isInteger(w.day) ? w.day : LETTERS.indexOf((/ · ([АБВГ])$/.exec(String(w.title || '')) || [])[1] || '-');
+    if (w.prog === p.id && d === n && w.ts > ts) ts = w.ts;
+  });
+  if (!ts) return 'Ещё не делали';
+  const k = dkey(new Date(ts)), t = todayKey(), d = new Date(ts);
+  return 'В последний раз: ' + (k === t ? 'сегодня' : k === addDays(t, -1) ? 'вчера' : `${d.getDate()} ${MONTHS[d.getMonth()]}`);
+}
 // Значок упражнения по группе мышц
 const EX_IC = { 'Разминка': 'walk', 'Ноги': 'squat', 'Ягодицы': 'squat', 'Икры': 'walk', 'Грудь, руки': 'pushup', 'Грудь': 'pushup', 'Руки': 'dumbbell',
   'Пресс': 'plank', 'Всё тело': 'run', 'Кардио': 'run', 'Спина': 'back', 'Плечи': 'dumbbell', 'Плечи, осанка': 'stretch',
@@ -2220,10 +2314,28 @@ const tipOfDay = () => { const d = new Date(), start = new Date(d.getFullYear(),
 
 /* ----- Сборка тренировки в список шагов ----- */
 // Шаг: { k: 'ex', ex, mode: 'time'|'reps', v, label } или { k: 'rest', sec, label }
-function buildWorkout(p, index) {
-  const week = p.weeks ? Math.min(p.weeks - 1, Math.floor(index / p.per)) : 0;
-  const L = p.load[Math.min(week, p.load.length - 1)];
-  const days = progDays(p), dayN = index % days.length;
+// Подходы по плану: шаги основной части для программ с подходами. it — номер в плане, sd — сторона
+function setSteps(plan, rest) {
+  const steps = [];
+  plan.forEach((x, it) => {
+    const isTime = isTimed(x.e);
+    for (let k = 1; k <= x.s; k++) {
+      const n = x.from + k, label = `Подход ${n} из ${x.of}`;
+      const one = (text, sd) => steps.push({ k: 'ex', ex: x.e, base: x.base, mode: isTime ? 'time' : 'reps', v: x.v, label: text, rest, n, of: x.of, it, sd });
+      if (isTime && EX[x.e].side) { // на время и на обе стороны — два отрезка подряд
+        one(`${label} · первая сторона`, 1);
+        steps.push({ k: 'rest', sec: 8, label: 'Смените сторону' });
+        one(`${label} · вторая сторона`, 2);
+      } else one(label, 0);
+      if (!(it === plan.length - 1 && k === x.s)) steps.push({ k: 'rest', sec: rest, label: 'Отдых' });
+    }
+  });
+  return steps;
+}
+function buildWorkout(p, index, dayPick) {
+  const week = progWeek(p, index), L = loadOf(p, index);
+  const days = progDays(p), dayN = Number.isInteger(dayPick) && days[dayPick] ? dayPick : index % days.length;
+  let plan = null, pre = 0, post = 0, rest = 0;
   const steps = [];
   const pick = (ex) => (p.sec === 'home' ? pushPick(ex) : ex);
   // выбранный вариант отжиманий тоже может быть на исправлении: тогда пропускаем, а не ставим более трудный
@@ -2251,24 +2363,14 @@ function buildWorkout(p, index) {
       });
     }
   } else {
-    day.forEach(([ex, reps], i) => {
-      for (let s = 1; s <= L.sets; s++) {
-        const isTime = EX[ex].t === 'time', v = isTime ? reps + Math.round(L.plus * 2.5) : reps + L.plus;
-        const one = (label, quiet) => steps.push({ k: 'ex', ex: pick(ex), base: ex, mode: isTime ? 'time' : 'reps', v, label, rest: L.rest, n: s, of: L.sets, half: quiet });
-        if (isTime && EX[ex].side) { // на время и на обе стороны — два отрезка подряд
-          one(`Подход ${s} из ${L.sets} · первая сторона`, true);
-          steps.push({ k: 'rest', sec: 8, label: 'Смените сторону' });
-          one(`Подход ${s} из ${L.sets} · вторая сторона`);
-        } else one(`Подход ${s} из ${L.sets}`);
-        if (!(i === day.length - 1 && s === L.sets)) steps.push({ k: 'rest', sec: L.rest, label: 'Отдых' });
-      }
-    });
+    plan = dayPlan(p, index, dayN); rest = dayRest(p, index, dayN); pre = steps.length;
+    steps.push(...setSteps(plan, rest)); post = steps.length;
   }
   if (!p.noWarm) { steps.push({ k: 'rest', sec: 15, label: 'Переход к заминке' }); all(COOL); }
-  const letter = days.length > 1 ? ' · ' + 'АБВГ'[dayN] : '';
+  const letter = days.length > 1 ? ' · ' + LETTERS[dayN] : '';
   const title = p.weeks ? `${p.name}: неделя ${week + 1}${letter}` : p.name;
   const sec = steps.reduce((s, x) => s + (x.k === 'rest' ? x.sec : x.mode === 'time' ? x.v : x.v * 4 * (EX[x.ex].side ? 2 : 1)), 0);
-  return { steps, title, week: week + 1, sec };
+  return { steps, title, week: week + 1, sec, day: dayN, plan, rest, pre: steps.slice(0, pre), post: steps.slice(post) };
 }
 const progTotal = (p) => p.per * p.weeks;
 
@@ -2317,16 +2419,17 @@ function renderSport() {
   const slot = S.sport.home, p = findProg(slot.prog);
   let hero;
   if (p) {
-    const total = progTotal(p), next = buildWorkout(p, slot.done);
+    const total = progTotal(p), next = buildWorkout(p, slot.done, nextDay(p));
     const ex = [...new Set(next.steps.filter((x) => x.k === 'ex').map((x) => x.ex))];
     const face = next.steps.find((x) => x.k === 'ex' && x.n);
-    hero = `<div class="sp-hero" data-action="sp-plan" data-p="${p.id}">
+    hero = `<div class="sp-hero" data-action="${p.type === 'sets' ? 'sp-prog' : 'sp-plan'}" data-p="${p.id}">
       ${thumbImg(face ? face.ex : ex[0], 'sp-hero-img')}
       <div class="sp-hero-b"><div class="hero-eyebrow">Тренировка ${Math.min(slot.done + 1, total)} из ${total}</div>
         <div class="sp-hero-t">${esc(next.title)}</div>
         <div class="hero-sub">≈ ${Math.round(next.sec / 60)} мин · ${ex.length} ${plural(ex.length, 'упражнение', 'упражнения', 'упражнений')}</div>
         <div class="hero-bar"><i style="width:${Math.round(slot.done / total * 100)}%"></i></div>
-        <button class="btn primary sp-go" data-action="sp-start" data-p="${p.id}">Начать</button></div></div>`;
+        <button class="btn primary sp-go" data-action="sp-start" data-p="${p.id}">Начать</button>
+        ${p.type === 'sets' ? `<button class="pg-link" data-action="sp-prog" data-p="${p.id}">Выбрать или настроить</button>` : ''}</div></div>`;
   } else {
     hero = `<div class="sp-hero" data-action="sp-prog" data-p="full">
       ${thumbImg('pushup', 'sp-hero-img')}
@@ -2434,20 +2537,164 @@ async function preloadMedia(ids) {
   for (const id of ids) { try { await loadMedia(id); } catch (e) { return; } }
 }
 
-function exSheetHtml(id, from) {
+function exSheetHtml(id, from, back) {
   const x = EX[id];
-  return `<div class="sheet-head">${from ? `<button class="link" data-action="sp-plan" data-p="${from}">‹ Тренировка</button>` : '<span></span>'}<div class="sheet-title">Упражнение</div><button class="link" data-action="close-sheet">Закрыть</button></div>
+  return `<div class="sheet-head">${back === 'pg' ? '<button class="link" data-action="pg-back">‹ Программа</button>' : from ? `<button class="link" data-action="sp-plan" data-p="${from}"${/^\d$/.test(back || '') ? ` data-day="${back}"` : ''}>‹ Тренировка</button>` : '<span></span>'}<div class="sheet-title">Упражнение</div><button class="link" data-action="close-sheet">Закрыть</button></div>
     <div class="mq-box" id="mq-sheet"></div>
     ${FIXING.has(id) ? '' : `<div class="mq-legend"><i></i>${x.m === 'Растяжка' ? 'растягиваются больше' : 'работают больше'}<i class="soft"></i>${x.m === 'Растяжка' ? 'растягиваются меньше' : 'помогают'}</div>`}
     <div class="sheet-title big" style="text-align:center">${esc(x.n)}</div>
     <div class="hint" style="text-align:center">${esc(x.m)} · ${EQUIP[x.eq].toLowerCase()} · ${x.t === 'time' ? 'на время' : 'на повторения'}${x.side ? ' · на обе стороны' : ''}</div>
     <div class="card" style="margin-top:14px;line-height:1.45">${exDesc(x)}</div>`;
 }
+/* ----- Программа с тренировками А, Б и В: открыть, выбрать, настроить ----- */
+// ui.pg = { open: открытая тренировка или -1, edit: идёт ли настройка, pick: что заменяем ('add' — добавляем) }
+function openProg(pid) {
+  const p = findProg(pid);
+  if (p.type !== 'sets') { openSheet(progSheetHtml(pid)); return; }
+  ui.pg = { pid, open: nextDay(p), edit: false, pick: null };
+  openSheet(pgHtml());
+}
+const pgBtn = (label, f, i, d, off) => `<button data-action="pg-num" data-f="${f}" data-i="${i}" data-d="${d}" aria-label="${label}: ${d < 0 ? 'меньше' : 'больше'}" ${off ? 'disabled' : ''}>${d < 0 ? '−' : '+'}</button>`;
+const pgNum = (label, f, i, v, [lo, hi]) => `<div class="pg-num"><span>${label}</span><span class="pg-st">${pgBtn(label, f, i, -1, v <= lo)}<b>${v}</b>${pgBtn(label, f, i, 1, v >= hi)}</span></div>`;
+function pgEditRow(x, i, n) {
+  const name = esc(EX[x.e].n);
+  return `<div class="pg-ed"><div class="pg-ex">${thumbImg(x.e, 'pl-img')}<b>${name}</b>
+      <button class="pg-mv" data-action="pg-move" data-i="${i}" data-d="-1" aria-label="${name}: выше" ${i ? '' : 'disabled'}>↑</button>
+      <button class="pg-mv" data-action="pg-move" data-i="${i}" data-d="1" aria-label="${name}: ниже" ${i < n - 1 ? '' : 'disabled'}>↓</button></div>
+    ${pgNum('Подходы', 's', i, x.s, [1, MAX_SETS])}
+    ${pgNum((isTimed(x.e) ? 'Секунды' : 'Повторения') + (EX[x.e].side ? ' на сторону' : ''), 'v', i, x.v, vLim(x.e))}
+    ${x.s >= MAX_SETS ? `<div class="pg-note">${SETS_NOTE}</div>` : ''}
+    <div class="pg-load">${x.own ? `Ваша нагрузка, по неделям не растёт. <button class="pg-link" data-action="pg-auto" data-i="${i}">Вернуть рост</button>` : 'Нагрузка растёт по неделям'}</div>
+    <div class="pg-acts"><button data-action="pg-pick" data-i="${i}">Заменить</button><button data-action="pg-del" data-i="${i}" ${n > 1 ? '' : 'disabled'}>Убрать</button></div></div>`;
+}
+const SETS_NOTE = '4 подхода — это много для начала. Увеличивайте нагрузку постепенно.';
+function pgDayHtml(p, n) {
+  const index = progDone(p), w = buildWorkout(p, index, n), open = ui.pg.open === n, edit = open && ui.pg.edit;
+  const cnt = w.plan.length, L = LETTERS[n];
+  let body = '';
+  if (edit) {
+    body = `${w.plan.map((x, i) => pgEditRow(x, x.o, cnt)).join('')}
+      ${cnt < MAX_EX ? '<button class="btn plain" data-action="pg-pick" data-i="add">Добавить упражнение</button>' : `<div class="hint">Больше ${MAX_EX} упражнений добавить нельзя.</div>`}
+      <div class="pg-ed">${pgNum('Отдых, сек', 'r', 0, w.rest, REST_LIM)}<div class="pg-load">Между подходами, один на всю тренировку</div></div>
+      <div class="hint">Разминка и заминка остаются всегда. Изменения сохраняются сразу.</div>
+      ${myDay(p, n) ? '<button class="btn plain" data-action="pg-reset">Вернуть как было</button>' : ''}
+      <button class="btn primary" data-action="pg-edit">Готово</button>`;
+  } else if (open) {
+    body = `<div class="pl-list">${w.plan.map((x) => { const last = lastText(x.e); return `<button class="pl-row" data-action="sp-ex" data-id="${x.e}" data-from="${p.id}" data-back="pg">${thumbImg(x.e, 'pl-img')}
+        <span class="sp-pt"><b>${esc(EX[x.e].n)}</b><span>${setsText(x.e, x.s, x.v)}</span>${last ? `<span>${last}</span>` : ''}</span><span class="chev">›</span></button>`; }).join('')}</div>
+      <div class="hint">Отдых между подходами — ${w.rest} сек. <button class="pg-link" data-action="sp-plan" data-p="${p.id}" data-day="${n}">Список с разминкой и заминкой</button></div>
+      <button class="btn primary" data-action="sp-start" data-p="${p.id}" data-day="${n}">Начать тренировку ${L}</button>
+      <button class="btn plain" data-action="pg-edit">Настроить</button>`;
+  }
+  return `<section class="pg-card ${open ? 'open' : ''}"><button class="pg-head" data-action="pg-open" data-d="${n}" aria-expanded="${open}">
+      <span class="pg-l">${L}</span>
+      <span class="sp-pt"><b>Тренировка ${L}</b>${nextDay(p) === n || myDay(p, n) ? `<span class="pg-tags">${nextDay(p) === n ? '<i class="sp-cur">Следующая</i>' : ''}${myDay(p, n) ? '<i class="pg-my">Настроена</i>' : ''}</span>` : ''}
+        <span>${cnt} ${plural(cnt, 'упражнение', 'упражнения', 'упражнений')} · ≈ ${Math.round(w.sec / 60)} мин</span><span>${dayLast(p, n)}</span></span>
+      <span class="pg-chev">›</span></button>${body ? `<div class="pg-body">${body}</div>` : ''}</section>`;
+}
+function pgHtml() {
+  const p = findProg(ui.pg.pid), cur = S.sport[p.sec].prog === p.id, done = progDone(p);
+  return `<div class="sheet-head"><button class="link" data-action="close-sheet">Закрыть</button><div class="sheet-title">Программа</div><span style="width:70px"></span></div>
+    <div class="sheet-title big" style="text-align:center">${esc(p.name)}</div>
+    <div class="hint" style="text-align:center">Неделя ${progWeek(p, done) + 1} · сделано ${done} из ${progTotal(p)}<br>${esc(p.desc)}</div>
+    ${progDays(p).map((_, n) => pgDayHtml(p, n)).join('')}
+    ${loadHtml(p)}
+    ${cur ? '<div class="hint" style="text-align:center">Это ваша текущая программа</div>' : `<button class="btn plain" data-action="sp-choose" data-p="${p.id}">Выбрать эту программу</button>`}`;
+}
+// Список для замены или добавления: сначала похожие. «Супермена», разминки и растяжек здесь нет
+function pickHtml({ e, skip, L, back, action, title, text = '' }) {
+  const free = SET_EX.filter((x) => !skip.includes(x) && !FIXING.has(x));
+  const near = e ? SIMILAR[e].filter((x) => free.includes(x)) : [];
+  const row = (x) => `<button class="pl-row" data-action="${action}" data-e="${x}">${thumbImg(x, 'pl-img')}
+      <span class="sp-pt"><b>${esc(EX[x].n)}</b><span>${esc(EX[x].m)}${EX[x].eq === 'mat' ? ' · на полу' : ''}</span><span>${autoV(x, L)} ${isTimed(x) ? 'сек' : plural(autoV(x, L), 'повторение', 'повторения', 'повторений')}${EX[x].side ? ' на сторону' : ''}</span></span><span class="chev">›</span></button>`;
+  const part = (t, l) => (l.length ? `<div class="group-title">${t}</div><div class="pl-list">${l.map(row).join('')}</div>` : '');
+  return `<div class="sheet-head"><button class="link" data-action="${back}">‹ Назад</button><div class="sheet-title">${title}</div><span style="width:70px"></span></div>
+    ${text ? `<div class="hint">${text}</div>` : ''}
+    ${part('Похожие', near)}${part(near.length ? 'Другие' : 'Упражнения', free.filter((x) => !near.includes(x)))}`;
+}
+const PAIN_NOTE = 'Если появилась боль, остановитесь. Другое упражнение не значит, что тренировку можно продолжать.';
+// Обновить окно программы: картинки оставляем те же, чтобы не мигали, и возвращаем фокус на нажатую кнопку
+function pgShow(html, top) {
+  const box = $('#sheet-root .sheet-content'); if (!box) return;
+  const old = {}; box.querySelectorAll('img').forEach((im) => { old[im.getAttribute('src')] = im; });
+  const f = document.activeElement, key = f && box.contains(f) ? { ...f.dataset } : null;
+  box.innerHTML = html || pgHtml();
+  box.querySelectorAll('img').forEach((im) => { const o = old[im.getAttribute('src')]; if (o && !o.isConnected) im.replaceWith(o); });
+  if (key && key.action) {
+    const same = [...box.querySelectorAll('button')].find((b) => Object.keys(key).every((k) => b.dataset[k] === key[k]));
+    if (same && !same.disabled) same.focus({ preventScroll: true });
+  }
+  if (top) $('#sheet-root .sheet').scrollTop = 0;
+}
+// Показать открытую тренировку с начала. Прокручиваем только само окно
+function pgTop() {
+  const sh = $('#sheet-root .sheet'), c = $('#sheet-root .pg-card.open');
+  if (sh && c) sh.scrollTop += c.getBoundingClientRect().top - sh.getBoundingClientRect().top - 56;
+}
+function pgAction(a, d) {
+  const G = ui.pg; if (!G) return;
+  const p = findProg(G.pid), n = G.open, i = Number(d.i);
+  const items = n >= 0 ? dayItems(p, n) : [], plan = n >= 0 ? dayPlan(p, progDone(p), n) : [];
+  const cur = plan.find((x) => x.o === i);
+  if (a === 'pg-open') {
+    const k = Number(d.d); G.open = G.open === k ? -1 : k; G.edit = false; pgShow(); pgTop();
+  } else if (a === 'pg-edit') {
+    G.edit = !G.edit; pgShow(); pgTop();
+  } else if (a === 'pg-back') { G.pick = null; mqStop('sheet'); pgShow(); pgTop();
+  } else if (a === 'pg-num') {
+    const dir = Number(d.d);
+    if (d.f === 'r') setDay(p, n, { rest: clampN(dayRest(p, progDone(p), n) + dir * REST_LIM[2], REST_LIM[0], REST_LIM[1]) });
+    else if (cur) {
+      const [lo, hi, st] = vLim(cur.e);
+      const sets = d.f === 's' ? clampN(cur.s + dir, 1, MAX_SETS) : cur.s, v = d.f === 'v' ? clampN(cur.v + dir * st, lo, hi) : cur.v;
+      ownLoad(p, n, i, cur.e, sets, v);
+    }
+    pgShow();
+  } else if (a === 'pg-auto' && items[i]) {
+    delete items[i].s; delete items[i].v; setDay(p, n, { list: items }); pgShow();
+  } else if (a === 'pg-move') {
+    const to = i + Number(d.d); if (!items[i] || !items[to]) return;
+    [items[i], items[to]] = [items[to], items[i]]; setDay(p, n, { list: items }); pgShow();
+  } else if (a === 'pg-del') {
+    if (items.length < 2 || !items[i]) return;
+    items.splice(i, 1); setDay(p, n, { list: items }); pgShow();
+  } else if (a === 'pg-pick') {
+    G.pick = d.i === 'add' ? 'add' : i;
+    pgShow(pickHtml({ e: cur ? cur.e : '', skip: [...plan.map((x) => x.e), ...items.map((x) => x.e)], L: loadOf(p, progDone(p)), back: 'pg-back', action: 'pg-set',
+      title: G.pick === 'add' ? 'Добавить' : 'Замена', text: cur ? `Вместо: ${esc(EX[cur.e].n)}. ${PAIN_NOTE}` : '' }), true);
+  } else if (a === 'pg-set') {
+    if (!SET_EX.includes(d.e)) return;
+    if (G.pick === 'add') { if (items.length < MAX_EX) setDay(p, n, { list: [...items, newItem(d.e)] }); }
+    else swapItem(p, n, G.pick, d.e);
+    G.pick = null; pgShow(); pgTop();
+  } else if (a === 'pg-reset') {
+    pgShow(`<div class="alert"><div class="alert-title">Вернуть тренировку ${LETTERS[n]} как было?</div>
+      <div class="alert-text">Ваши упражнения, подходы, повторения и отдых в тренировке ${LETTERS[n]} сбросятся. Другие тренировки и пройденные занятия останутся.</div>
+      <button class="btn danger" data-action="pg-reset-ok">Вернуть как было</button><button class="btn plain" data-action="pg-back">Отмена</button></div>`, true);
+  } else if (a === 'pg-reset-ok') {
+    setDay(p, n, { rest: undefined, list: undefined }); G.edit = false; pgShow(); pgTop();
+  }
+}
+const newItem = (e) => (PUSH.includes(e) ? { e, x: 1 } : { e });
+// Своя нагрузка: с этого момента у упражнения она не растёт по неделям
+function ownLoad(p, n, o, e, sets, v) {
+  const items = dayItems(p, n); if (!items[o]) return;
+  items[o] = { ...newItem(e), s: sets, v };
+  setDay(p, n, { list: items });
+}
+// Замена: повторения берём от нового упражнения, а своё число подходов оставляем
+function swapItem(p, n, o, to) {
+  const items = dayItems(p, n), was = items[o]; if (!was || items.some((x, k) => k !== o && x.e === to)) return;
+  items[o] = newItem(to);
+  if (was.s) Object.assign(items[o], { s: was.s, v: autoV(to, loadOf(p, progDone(p))) });
+  setDay(p, n, { list: items });
+}
+const loadHtml = (p) => (p.weeks ? `<div class="group-title">Как растёт нагрузка</div><div class="card" style="line-height:1.5">${p.load.map((L, i) => `Неделя ${i + 1}: ${p.type === 'circuit' ? `${L.rounds} ${plural(L.rounds, 'круг', 'круга', 'кругов')}, ${L.work} сек работа / ${L.rest} сек отдых` : `${L.sets} подхода${L.plus ? `, +${L.plus} повторения (планки +${Math.round(L.plus * 2.5)} сек)` : ''}, отдых ${L.rest} сек`}`).join('<br>')}${p.type === 'sets' ? '<br><br>Если вы сами изменили подходы, повторения или время, у этого упражнения они не растут. Свой отдых тоже не меняется.' : ''}</div>` : '');
 function progSheetHtml(id) {
   const p = findProg(id), w = buildWorkout(p, 0);
-  const days = progDays(p).map((d, i, list) => `<div class="group-title">${list.length > 1 ? 'Тренировка ' + 'АБВГ'[i] : 'Упражнения'}</div>
+  const days = progDays(p).map((d, i, list) => `<div class="group-title">${list.length > 1 ? 'Тренировка ' + LETTERS[i] : 'Упражнения'}</div>
     <div class="pl-list">${d.map((x) => { const ex = Array.isArray(x) ? x[0] : x; return `<div class="pl-row">${thumbImg(ex, 'pl-img')}<span class="sp-pt"><b>${EX[ex].n}</b>${Array.isArray(x) ? `<span>${x[1]}${EX[ex].t === 'time' ? ' сек' : ''}${EX[ex].side ? ' на каждую сторону' : ''}</span>` : ''}</span></div>`; }).join('')}</div>`).join('');
-  const load = p.weeks ? `<div class="group-title">Как растёт нагрузка</div><div class="card" style="line-height:1.5">${p.load.map((L, i) => `Неделя ${i + 1}: ${p.type === 'circuit' ? `${L.rounds} ${plural(L.rounds, 'круг', 'круга', 'кругов')}, ${L.work} сек работа / ${L.rest} сек отдых` : `${L.sets} подхода${L.plus ? `, +${L.plus} повторения (планки +${Math.round(L.plus * 2.5)} сек)` : ''}, отдых ${L.rest} сек`}`).join('<br>')}</div>` : '';
+  const load = loadHtml(p);
   return `<div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button><div class="sheet-title">Программа</div><span></span></div>
     <div class="emoji-big">${ico(p.e)}</div><div class="sheet-title big" style="text-align:center">${esc(p.name)}</div>
     <div class="hint" style="text-align:center">${esc(p.desc)}</div>
@@ -2492,9 +2739,9 @@ function mqPlay(slot) {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) Object.keys(mqLive).forEach(mqPlay); });
 
 /* ----- Список упражнений перед тренировкой ----- */
-function planHtml(pid) {
-  const p = findProg(pid), slot = S.sport[p.sec], mine = !!(slot && slot.prog === pid && p.weeks);
-  const w = buildWorkout(p, mine ? slot.done : 0);
+function planHtml(pid, day) {
+  const p = findProg(pid), slot = S.sport[p.sec], mine = !!(slot && slot.prog === pid && p.weeks), sets = p.type === 'sets';
+  const w = sets ? buildWorkout(p, progDone(p), Number.isInteger(day) ? day : nextDay(p)) : buildWorkout(p, mine ? slot.done : 0);
   const rows = [];
   w.steps.forEach((x) => {
     if (x.k !== 'ex') return;
@@ -2509,29 +2756,65 @@ function planHtml(pid) {
     if (r.round) return `${one}${r.of > 1 ? ` · ${r.of} ${plural(r.of, 'круг', 'круга', 'кругов')}` : r.c > 1 ? ` · ${r.c} ${plural(r.c, 'раз', 'раза', 'раз')}` : ''}`;
     return `${r.of} ${plural(r.of, 'подход', 'подхода', 'подходов')} по ${one}${side ? ' на сторону' : ''}`;
   };
-  const row = (r) => `<button class="pl-row" data-action="sp-ex" data-id="${r.ex}" data-from="${pid}">${thumbImg(r.ex, 'pl-img')}
+  const row = (r) => `<button class="pl-row" data-action="sp-ex" data-id="${r.ex}" data-from="${pid}"${sets ? ` data-back="${w.day}"` : ''}>${thumbImg(r.ex, 'pl-img')}
       <span class="sp-pt"><b>${esc(EX[r.ex].n)}</b><span>${line(r)}</span></span><span class="chev">›</span></button>`;
   // до основной части — разминка, после — заминка
   const first = rows.findIndex((r) => r.main), last = rows.map((r) => r.main).lastIndexOf(true);
   const parts = first < 0 || p.noWarm ? [['Упражнения', rows]] : [['Разминка', rows.slice(0, first)], ['Основная часть', rows.slice(first, last + 1)], ['Заминка', rows.slice(last + 1)]];
   return `<div class="sheet-head"><button class="link" data-action="close-sheet">Закрыть</button><div class="sheet-title">Тренировка</div>
-      ${p.weeks ? `<button class="link" data-action="sp-prog" data-p="${pid}">О программе</button>` : '<span style="width:70px"></span>'}</div>
+      ${sets ? '<button class="link" data-action="pg-back">О программе</button>' : p.weeks ? `<button class="link" data-action="sp-prog" data-p="${pid}">О программе</button>` : '<span style="width:70px"></span>'}</div>
     <div class="sheet-title big" style="text-align:center">${esc(w.title)}</div>
     <div class="hint" style="text-align:center">≈ ${Math.round(w.sec / 60)} мин</div>
     ${p.back ? BACK_NOTE : ''}${FIXING.size ? '<div class="card safe-card">Часть роликов исправляется, поэтому упражнения временно изменены. Растяжек пока меньше.</div>' : ''}
     ${parts.filter(([, l]) => l.length).map(([t, l]) => `${parts.length > 1 ? `<div class="group-title">${t}</div>` : ''}<div class="pl-list">${l.map(row).join('')}</div>`).join('')}
     <div class="hint">Не задерживайте дыхание. При боли или давлении в груди, сильной одышке или головокружении сразу остановитесь. ${HEART_SOS}</div>
-    <button class="btn primary pl-go" data-action="sp-start" data-p="${pid}">Начать</button>`;
+    <button class="btn primary pl-go" data-action="sp-start" data-p="${pid}"${sets ? ` data-day="${w.day}"` : ''}>Начать</button>`;
 }
 
 /* ----- Плеер тренировки ----- */
-function startWorkout(pid) {
+// Сделать программу текущей. Место в прежней запоминаем: к ней можно вернуться
+function chooseProg(pid) {
+  const slot = S.sport[findProg(pid).sec];
+  if (slot.prog === pid) return;
+  const was = S.sport.was || (S.sport.was = {}), back = was[pid];
+  if (slot.prog) was[slot.prog] = { done: slot.done, started: slot.started, nx: slot.nx };
+  slot.prog = pid; slot.done = back ? back.done : 0; slot.started = back ? back.started : todayKey(); slot.nx = back ? back.nx : undefined;
+}
+// Проверки перед запуском: опасное давление, смена программы, день отдыха. ok — на что уже согласились
+function goWorkout(pid, day, ok = {}) {
+  closeSheet();
+  if (bpCrisisNow()) { openBpCrisis(); return; }
+  const p = findProg(pid), slot = S.sport[p.sec];
+  if (p.type === 'sets' && slot.prog !== pid) {
+    const other = findProg(slot.prog);
+    if (other && !ok.sw) {
+      confirmSheet({ emoji: p.e, title: `Перейти на «${esc(p.name)}»?`, text: `Сейчас выбрана программа «${esc(other.name)}». Её место сохранится, к ней можно вернуться.`, ok: 'Перейти и начать' },
+        () => goWorkout(pid, day, { ...ok, sw: true }));
+      return;
+    }
+  }
+  if (p.sec === 'home' && !ok.rest) {
+    const t = todayKey(), y = addDays(t, -1);
+    const days = S.workouts.filter((w) => (findProg(w.prog) || {}).sec === 'home').map((w) => dkey(new Date(w.ts)));
+    const today = days.includes(t);
+    if (today || days.includes(y)) {
+      confirmSheet({ emoji: 'bed', title: 'Сделать день отдыха?', ok: 'Всё равно начать',
+        text: `${today ? 'Сегодня' : 'Вчера'} уже была домашняя тренировка. Мышцам нужен целый день отдыха, поэтому лучше продолжить ${today ? 'послезавтра' : 'завтра'}.` },
+      () => goWorkout(pid, day, { ...ok, rest: true }));
+      return;
+    }
+  }
+  if (p.type === 'sets' && slot.prog !== pid) { chooseProg(pid); save(); render(); }
+  startWorkout(pid, day);
+}
+function startWorkout(pid, day) {
   const p = findProg(pid);
   const slot = S.sport[p.sec];
   const isProg = !!(slot && slot.prog === pid && p.weeks);
-  const w = buildWorkout(p, isProg ? slot.done : 0);
+  const index = isProg ? slot.done : 0;
+  const w = buildWorkout(p, index, p.type === 'sets' ? (Number.isInteger(day) ? day : nextDay(p)) : undefined);
   unlockAudio();
-  ui.wk = { pid, isProg, title: w.title, steps: w.steps, i: 0, running: true, left: 0, endAt: 0, started: Date.now(), iv: null };
+  ui.wk = { pid, isProg, index, day: w.day, plan: w.plan, rest: w.rest, pre: w.pre, post: w.post, did: {}, title: w.title, steps: w.steps, i: 0, running: true, left: 0, endAt: 0, started: Date.now(), iv: null };
   const o = $('#workout');
   o.classList.add('show'); document.body.classList.add('noscroll');
   keepAwake(true);
@@ -2550,8 +2833,8 @@ function wkRender() {
   const next = W.steps.slice(W.i + 1).find((s) => s.k === 'ex');
   const exCount = W.steps.filter((s) => s.k === 'ex').length, exDone = W.steps.slice(0, W.i).filter((s) => s.k === 'ex').length;
   const top = `<div class="timer-top wk-top"><button class="link" data-action="wk-close">Закончить</button>
-      <div class="wk-progress">${exDone + (st.k === 'ex' ? 1 : 0)} / ${exCount}</div></div>
-      <div class="wk-bar"><i style="width:${Math.round(exDone / exCount * 100)}%"></i></div>`;
+      <div class="wk-progress" id="wk-prog">${exDone + (st.k === 'ex' ? 1 : 0)} / ${exCount}</div></div>
+      <div class="wk-bar"><i id="wk-bar" style="width:${Math.round(exDone / exCount * 100)}%"></i></div>`;
   let body;
   if (st.k === 'rest') {
     body = `<div class="timer-emoji">${ico('wind')}</div><div class="timer-name">${esc(st.label || 'Отдых')}</div>
@@ -2565,14 +2848,16 @@ function wkRender() {
     const cir = (b, l, cls = '') => `<div class="wk-c ${cls}"><b>${b}</b><span>${l}</span></div>`;
     const mmss = (t) => `${Math.floor(t / 60)}:${pad(t % 60)}`;
     const center = isTime ? `<div class="wk-time" id="wk-time"></div><div class="wk-tbar"><i id="wk-tfill"></i></div>`
-      : `<div class="wk-cs">${cir(st.v, `${plural(st.v, 'повторение', 'повторения', 'повторений')}${x.side ? '<br>на сторону' : ''}`)}${cir(mmss(st.rest || 60), 'отдых', 'big')}${cir(`${st.n - 1}/${st.of}`, 'подходов<br>сделано', 'soft')}</div>`;
+      : `<div class="wk-cs">${cir(st.v, `${plural(st.v, 'повторение', 'повторения', 'повторений')}${x.side ? '<br>на сторону' : ''}`)}${cir(mmss(st.rest || 60), 'отдых', 'big')}${cir(`<span id="wk-of">${st.n - 1}/${st.of}</span>`, 'подходов<br>сделано', 'soft')}</div>`;
     const lv = st.n && findProg(W.pid).sec === 'home' ? pushOk().indexOf(st.ex) : -1;
     const level = lv < 0 ? '' : `<div class="wk-lv"><button data-action="wk-level" data-d="-1" ${lv === 0 ? 'disabled' : ''}>Легче</button><button data-action="wk-level" data-d="1" ${lv === pushOk().length - 1 ? 'disabled' : ''}>Сложнее</button></div>`;
     body = `<div class="mq-box wk-mq" id="mq-wk"></div>
       <div class="timer-name wk-name">${esc(x.n)}</div>
-      <div class="wk-label">${esc(x.m)}${st.label ? ' · ' + esc(st.label) : ''}</div>
+      <div class="wk-label" id="wk-lab">${esc(x.m)}${st.label ? ' · ' + esc(st.label) : ''}</div>
+      ${W.plan && st.n && lastText(st.ex) ? `<div class="wk-last">${lastText(st.ex)}</div>` : ''}
       ${center}
       ${level}
+      ${W.plan && st.n ? `<div class="wk-tools" id="wk-tools">${wkToolsHtml()}</div>` : ''}
       <div class="wk-desc">${exDesc(x)}</div>
       <div class="timer-btns ${st.mode === 'time' ? '' : 'wk-wide'}">${st.mode === 'time'
         ? `<button class="round-lg gray" id="wk-pause" data-action="wk-pause">${W.running ? 'Пауза' : 'Дальше'}</button><button class="round-lg accent" data-action="wk-next">Готово</button>`
@@ -2590,12 +2875,123 @@ function wkLevel(dir) {
   const to = pushOk()[pushOk().indexOf(st.ex) + dir];
   if (!pushOk().includes(st.ex) || !to) return;
   const base = st.base;
-  W.steps.forEach((x, i) => { if (i >= W.i && x.k === 'ex' && x.base === base) x.ex = to; });
+  if (W.plan) {
+    if (W.plan.some((x) => x.o !== W.plan[st.it].o && x.e === to)) { toast('Это упражнение уже есть в тренировке'); return; }
+    if (!base) { // вариант выбран вручную — это обычная замена
+      wkHold(); openSheet(wkSwapAskHtml(to) || ''); return;
+    }
+    wkCut({ e: to });
+  } else W.steps.forEach((x, i) => { if (i >= W.i && x.k === 'ex' && x.base === base) x.ex = to; });
   S.sport.push = { ...(S.sport.push || {}), [base]: to };
   save();
   if (W.total) { if (W.running) W.left = Math.max(0, W.endAt - Date.now()); } // время упражнения не сбрасываем
   wkRender();
   preloadMedia([to]);
+}
+/* Изменения во время тренировки с подходами. Меняем план W.plan, а шаги собираем заново */
+function wkRebuild(it, n, sd) {
+  const W = ui.wk;
+  W.steps = [...W.pre, ...setSteps(W.plan, W.rest), ...W.post];
+  const i = W.steps.findIndex((x) => x.it === it && x.n === n && (sd === undefined || x.sd === sd));
+  if (i >= 0) W.i = i;
+}
+// Со сделанными подходами ничего не происходит, а текущий и следующие получают новые свойства
+function wkCut(props) {
+  const W = ui.wk, st = W.steps[W.i], cur = W.plan[st.it], n = st.n;
+  const next = { ...cur, ...props, from: n - 1, s: cur.of - (n - 1) };
+  const before = W.plan.slice(0, st.it), after = W.plan.slice(st.it + 1).filter((x) => x.o !== cur.o);
+  if (n - 1 > cur.from) before.push({ ...cur, s: n - 1 - cur.from });
+  W.plan = [...before, next, ...after];
+  Object.keys(W.did).forEach((k) => { const [o, m] = k.split('|').map(Number); if (o === cur.o && m >= n) delete W.did[k]; });
+  wkRebuild(before.length, n);
+}
+// Число подходов меняем в последней части упражнения. Меньше уже начатых сделать нельзя
+function wkSetsInfo() {
+  const W = ui.wk, st = W.steps[W.i], o = W.plan[st.it].o;
+  const last = W.plan.filter((x) => x.o === o).pop();
+  return { o, last, n: st.n, of: last.of, lo: Math.max(st.n, last.from + 1) };
+}
+function wkToolsHtml() {
+  const { of, lo } = wkSetsInfo();
+  return `<div class="pg-num"><span>Подходы</span><span class="pg-st"><button data-action="wk-sets" data-d="-1" aria-label="Подходы: меньше" ${of <= lo ? 'disabled' : ''}>−</button><b>${of}</b><button data-action="wk-sets" data-d="1" aria-label="Подходы: больше" ${of >= MAX_SETS ? 'disabled' : ''}>+</button></span></div>
+    ${of >= MAX_SETS ? `<div class="pg-note">${SETS_NOTE}</div>` : ''}
+    <button class="pg-link" data-action="wk-swap">Заменить упражнение</button>`;
+}
+function wkSets(dir) {
+  const W = ui.wk, st = W && W.steps[W.i];
+  if (!st || !W.plan || st.it === undefined) return;
+  const { o, last, of, lo } = wkSetsInfo(), to = clampN(of + dir, lo, MAX_SETS);
+  if (to === of) return;
+  last.s += to - of;
+  W.plan.forEach((x) => { if (x.o === o) x.of = to; });
+  wkRebuild(st.it, st.n, st.sd);
+  // обновляем только числа, чтобы ролик и время не сбивались
+  const now = W.steps[W.i], all = W.steps.filter((x) => x.k === 'ex').length, done = W.steps.slice(0, W.i).filter((x) => x.k === 'ex').length;
+  const set = (id, t) => { const el = $(id); if (el) el.textContent = t; };
+  set('#wk-lab', `${EX[now.ex].m} · ${now.label}`); set('#wk-of', `${now.n - 1}/${now.of}`); set('#wk-prog', `${done + 1} / ${all}`);
+  const bar = $('#wk-bar'); if (bar) bar.style.width = Math.round(done / all * 100) + '%';
+  const tools = $('#wk-tools'); if (tools) tools.innerHTML = wkToolsHtml();
+}
+// Пока открыт выбор упражнения, время стоит. Закрыли без замены — идёт дальше
+function wkHold() { const W = ui.wk; if (W && W.total && W.running) { wkPause(); W.hold = true; } }
+function wkUnhold() { const W = ui.wk; if (W && W.hold) { W.hold = false; if (!W.running) wkPause(); } }
+function wkSwapHtml() {
+  const W = ui.wk, st = W.steps[W.i], o = W.plan[st.it].o, p = findProg(W.pid);
+  const skip = [st.ex, ...W.plan.filter((x) => x.o !== o).map((x) => x.e), ...dayItems(p, W.day).filter((x, i) => i !== o).map((x) => x.e)];
+  return pickHtml({ e: st.ex, skip, L: loadOf(p, W.index), back: 'close-sheet', action: 'wk-swap-pick', title: 'Замена', text: `Вместо: ${esc(EX[st.ex].n)}. ${PAIN_NOTE}` });
+}
+function wkSwapAskHtml(to) {
+  const W = ui.wk, st = W.steps[W.i], p = findProg(W.pid);
+  return `<div class="alert"><div class="alert-title">${esc(EX[to].n)}</div>
+    <div class="alert-text">Вместо: ${esc(EX[st.ex].n)}. По ${autoV(to, loadOf(p, W.index))} ${isTimed(to) ? 'сек' : plural(autoV(to, loadOf(p, W.index)), 'повторению', 'повторения', 'повторений')}${EX[to].side ? ' на сторону' : ''} в подходе. Сделанные подходы не изменятся.<br><br>${PAIN_NOTE}</div>
+    <button class="btn primary" data-action="wk-swap-go" data-e="${to}" data-v="today">Только сегодня</button>
+    <button class="btn plain" data-action="wk-swap-go" data-e="${to}" data-v="keep">И в следующих тренировках</button>
+    <button class="btn plain" data-action="close-sheet">Отмена</button></div>`;
+}
+function wkSwap(to, keep) {
+  const W = ui.wk, st = W && W.steps[W.i];
+  if (!st || !W.plan || st.it === undefined || !SET_EX.includes(to)) return;
+  const p = findProg(W.pid), o = W.plan[st.it].o;
+  if (keep) swapItem(p, W.day, o, to);
+  // если это упражнение и так стоит в программе, берём его нагрузку оттуда
+  const std = dayPlan(p, W.index, W.day).find((x) => x.o === o);
+  const same = std && std.e === to;
+  wkCut(same ? { e: to, base: std.base, v: std.v, own: std.own, today: false } : { e: to, base: '', v: autoV(to, loadOf(p, W.index)), own: false, today: true });
+  W.hold = false; W.running = true;
+  wkEnterStep();
+  preloadMedia([to]);
+}
+// Записать сделанный подход. На время — сколько секунд прошло; если возвращались назад, оставляем лучший результат
+function wkMark() {
+  const W = ui.wk, st = W.steps[W.i];
+  if (!W.plan || st.k !== 'ex' || st.it === undefined) return;
+  const left = W.running ? Math.max(0, W.endAt - Date.now()) : W.left;
+  const v = st.mode === 'time' ? Math.min(st.v, Math.round((W.total - left) / 1000)) : st.v;
+  const key = `${W.plan[st.it].o}|${st.n}|${st.sd}`, was = W.did[key];
+  if (v > 0) W.did[key] = { e: st.ex, v: was && was.e === st.ex ? Math.max(was.v, v) : v };
+}
+function wkResult() {
+  const W = ui.wk, out = [];
+  if (!W.plan) return out;
+  W.plan.forEach((x) => {
+    const r = [];
+    for (let n = x.from + 1; n <= x.from + x.s; n++) {
+      const two = isTimed(x.e) && EX[x.e].side;
+      const got = (two ? [1, 2] : [0]).map((sd) => W.did[`${x.o}|${n}|${sd}`]);
+      if (got.every((g) => g && g.e === x.e)) r.push(Math.min(...got.map((g) => g.v)));
+    }
+    if (r.length) out.push({ e: x.e, r });
+  });
+  return out;
+}
+// Какие подходы изменили сегодня. Замены «только сегодня» сюда не входят
+function wkSetChanges() {
+  const W = ui.wk; if (!W.plan) return [];
+  const std = dayPlan(findProg(W.pid), W.index, W.day);
+  return std.map((x) => {
+    const last = W.plan.filter((y) => y.o === x.o).pop();
+    return last && !last.today && last.e === x.e && last.of !== x.s ? { o: x.o, e: x.e, v: last.v, was: x.s, s: last.of } : null;
+  }).filter(Boolean);
 }
 function wkTick() {
   const W = ui.wk; if (!W) return;
@@ -2613,6 +3009,7 @@ function wkTick() {
 }
 function wkNext() {
   const W = ui.wk; if (!W) return;
+  wkMark();
   if (W.i >= W.steps.length - 1) { wkFinish(); return; }
   W.i++; W.running = true; wkEnterStep();
 }
@@ -2640,6 +3037,9 @@ function wkFinish() {
   const lv = levelInfo().i, p = findProg(W.pid);
   const sec = Math.round((Date.now() - W.started) / 1000);
   const rec = { id: uid(), ts: Date.now(), prog: W.pid, title: W.title, sec, steps: W.steps.filter((s) => s.k === 'ex').length };
+  const res = wkResult(), changes = wkSetChanges();
+  if (W.plan) rec.day = W.day;
+  if (res.length) rec.ex = res;
   S.workouts.push(rec);
   const day = todayKey();
   const paid = S.ledger.filter((l) => l.kind === 'workout' && l.date === day).length;
@@ -2648,6 +3048,7 @@ function wkFinish() {
   if (W.isProg && p.weeks) {
     const slot = S.sport[p.sec];
     slot.done++;
+    if (W.plan) slot.nx = (W.day + 1) % progDays(p).length; // очередь продолжается с той, которую сделали
     if (slot.done >= progTotal(p)) {
       addLedger({ kind: 'workout', ref: 'prog|' + p.id + '|' + rec.id, date: day, amount: PROGRAM_BONUS, note: `🏆 Программа «${p.name}» пройдена` });
       bonusText = ` Программа пройдена целиком: +${PROGRAM_BONUS} ★!`;
@@ -2662,8 +3063,19 @@ function wkFinish() {
   }
   wkCloseUi();
   commit(lv);
-  celebrate(bonusText ? 'trophy' : 'dumbbell', bonusText ? 'Программа пройдена!' : 'Тренировка сделана!',
+  const party = () => celebrate(bonusText ? 'trophy' : 'dumbbell', bonusText ? 'Программа пройдена!' : 'Тренировка сделана!',
     `${Math.max(1, Math.round(sec / 60))} мин. ${paid < 2 ? `+${WORKOUT_POINTS} ★.` : ''}${bonusText}`);
+  if (!changes.length) { party(); return; }
+  // тренировка уже записана, осталось решить, что с подходами дальше
+  ui.wkAsk = (keep) => {
+    ui.wkAsk = null;
+    if (keep) changes.forEach((c) => ownLoad(p, W.day, c.o, c.e, c.s, c.v));
+    render(); party();
+  };
+  openSheet(`<div class="alert"><div class="alert-emoji">${ico('checkcircle')}</div><div class="alert-title">Сохранить новое число подходов?</div>
+    <div class="alert-text">${changes.map((c) => `${esc(EX[c.e].n)}: было ${c.was}, стало ${c.s}`).join('<br>')}<br><br>Если сохранить, нагрузка у ${changes.length > 1 ? 'этих упражнений' : 'этого упражнения'} не будет расти по неделям. Это можно изменить в настройках тренировки ${LETTERS[W.day]}.</div>
+    <button class="btn primary" data-action="wk-keep">Сохранить</button>
+    <button class="btn plain" data-action="close-sheet">Только сегодня</button></div>`);
 }
 
 // Короткий сигнал для обратного отсчёта 3-2-1
@@ -2702,8 +3114,11 @@ function closeSheet() {
   const root = $('#sheet-root');
   if (!root.classList.contains('open')) return;
   root.classList.remove('show');
-  document.body.classList.remove('noscroll');
+  if (!ui.wk) document.body.classList.remove('noscroll'); // под тренировкой страница не прокручивается
   setTimeout(() => { if (!root.classList.contains('show')) { root.classList.remove('open'); root.innerHTML = ''; } }, 300);
+  wkUnhold();
+  if (ui.sportDirty) { ui.sportDirty = false; if (ui.tab === 'sport') render(); }
+  if (ui.wkAsk) ui.wkAsk(false); // закрыли вопрос о подходах — значит, только сегодня
 }
 function confirmSheet({ emoji = '', title, text = '', ok = 'OK', danger = false }, onOk) {
   ui.confirmCb = onOk;
@@ -3810,15 +4225,22 @@ document.addEventListener('click', (ev) => {
       </div>`); break;
     case 'qa-go': {
       const v = el.dataset.v; closeSheet();
-      setTimeout(() => { if (v === 'new-habit') openHabitEditor(null); else if (v === 'pt-new') openPartForm('new'); else if (v === 'bp-new') openBpEditor(null); else if (v === 'w-new') openWeightEditor(null); else startWorkout('z5'); }, 330);
+      setTimeout(() => { if (v === 'new-habit') openHabitEditor(null); else if (v === 'pt-new') openPartForm('new'); else if (v === 'bp-new') openBpEditor(null); else if (v === 'w-new') openWeightEditor(null); else goWorkout('z5'); }, 330);
       break;
     }
     case 'open-settings': ui.prevTab = ui.tab; ui.tab = 'settings'; showPage(); break;
     case 'close-settings': ui.tab = ui.prevTab || 'today'; showPage(); break;
-    case 'sp-start': closeSheet(); if (bpCrisisNow()) openBpCrisis(); else startWorkout(el.dataset.p); break;
+    case 'sp-start': goWorkout(el.dataset.p, el.dataset.day === undefined ? undefined : Number(el.dataset.day)); break;
     case 'sp-change': ui.spPicking = true; render(); break;
     case 'sp-change-cancel': ui.spPicking = false; render(); break;
-    case 'sp-prog': openSheet(progSheetHtml(el.dataset.p)); break;
+    case 'sp-prog': openProg(el.dataset.p); break;
+    case 'pg-open': case 'pg-edit': case 'pg-back': case 'pg-num': case 'pg-auto': case 'pg-move': case 'pg-del': case 'pg-pick': case 'pg-set': case 'pg-reset': case 'pg-reset-ok':
+      pgAction(a, el.dataset); break;
+    case 'wk-sets': wkSets(Number(el.dataset.d)); break;
+    case 'wk-swap': wkHold(); openSheet(wkSwapHtml()); break;
+    case 'wk-swap-pick': openSheet(wkSwapAskHtml(el.dataset.e)); break;
+    case 'wk-swap-go': closeSheet(); wkSwap(el.dataset.e, el.dataset.v === 'keep'); break;
+    case 'wk-keep': { const f = ui.wkAsk; ui.wkAsk = null; closeSheet(); if (f) f(true); break; }
     case 'sp-exlist': ui.sportView = 'ex'; showPage(); break;
     case 'sp-back': ui.sportView = 'main'; showPage(); break;
     case 'sp-group': ui.exFilter = el.dataset.v; render(); filterExSearch(); break;
@@ -3826,17 +4248,15 @@ document.addEventListener('click', (ev) => {
     case 'sp-journal': openSheet(journalHtml()); break;
     case 'sp-scroll-progs': { const t = $('#sp-progs'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); break; }
     case 'sp-choose': {
-      const pid = el.dataset.p, slot = S.sport[findProg(pid).sec];
-      if (slot.prog !== pid) { // прогресс прежней программы запоминаем: к ней можно вернуться
-        const was = S.sport.was || (S.sport.was = {}), back = was[pid];
-        if (slot.prog) was[slot.prog] = { done: slot.done, started: slot.started };
-        slot.prog = pid; slot.done = back ? back.done : 0; slot.started = back ? back.started : todayKey();
-      }
+      chooseProg(el.dataset.p);
       ui.spPicking = false; ui.sportView = 'main'; closeSheet(); save(); showPage();
       toast('Программа выбрана'); break;
     }
-    case 'sp-ex': mqStop('sheet'); openSheet(exSheetHtml(id, el.dataset.from)); mqShow('sheet', $('#mq-sheet'), id); break;
-    case 'sp-plan': mqStop('sheet'); openSheet(planHtml(el.dataset.p)); break;
+    case 'sp-ex': mqStop('sheet'); openSheet(exSheetHtml(id, el.dataset.from, el.dataset.back)); mqShow('sheet', $('#mq-sheet'), id); break;
+    case 'sp-plan':
+      mqStop('sheet');
+      if (findProg(el.dataset.p).type === 'sets' && !ui.pg) ui.pg = { pid: el.dataset.p, open: nextDay(findProg(el.dataset.p)), edit: false, pick: null };
+      openSheet(planHtml(el.dataset.p, el.dataset.day === undefined ? undefined : Number(el.dataset.day))); break;
     case 'mq-play': mqPlay(el.dataset.slot); break;
     case 'wk-level': wkLevel(Number(el.dataset.d)); break;
     case 'sp-rday': {

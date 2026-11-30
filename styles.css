@@ -1044,3 +1044,34 @@ html[data-theme="night"] body::after{height:calc(120px + var(--bar-b))}
 .sos-card{border:2px solid var(--red)!important}
 .sos-card p,.alert.sos p{margin:8px 0 0;line-height:1.45}
 .alert.sos .alert-emoji{color:var(--red)}.alert.sos .alert-text{text-align:left;color:var(--text)}
+
+/* ---------- версия 43: тренировки А, Б и В ---------- */
+.pg-card{margin-top:10px;border-radius:20px;background:var(--glass1);border:1px solid var(--glass-b,transparent)}
+.pg-head{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:12px 14px;text-align:left}
+.pg-l{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:20px;font-weight:700;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.pg-tags{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0}
+.pg-tags i{font-style:normal}
+.pg-my{font-size:12px;font-weight:600;padding:3px 8px;border-radius:9px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--text)}
+.pg-chev{flex:none;color:var(--text2);font-size:22px;transform:rotate(90deg);transition:transform .2s}
+.pg-card.open .pg-chev{transform:rotate(-90deg)}
+.pg-body{padding:0 10px 12px}
+.pg-link{min-height:44px;color:var(--accent);font-size:15px;font-weight:600}
+.sp-hero .pg-link{display:block;width:100%;margin-top:2px}
+.pg-ed{padding:10px 12px;border-radius:16px;background:var(--glass1)}
+.pg-ed+.pg-ed,.pg-body .btn+.pg-ed{margin-top:10px}
+.pg-ex{display:flex;align-items:center;gap:8px}
+.pg-ex b{flex:1;min-width:0;font-size:16px;font-weight:600;line-height:1.25}
+.pg-mv{flex:none;width:44px;height:44px;border-radius:12px;background:var(--fill);color:var(--accent);font-size:20px}
+.pg-num{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;font-size:15px}
+.pg-st{flex:none;display:flex;align-items:center}
+.pg-st button{width:44px;height:44px;border-radius:12px;background:var(--fill);color:var(--accent);font-size:22px;line-height:1}
+.pg-st b{min-width:46px;text-align:center;font-size:17px;font-variant-numeric:tabular-nums}
+.pg-mv:disabled,.pg-st button:disabled,.pg-acts button:disabled{color:var(--text3);opacity:.5}
+.pg-note{margin-top:6px;font-size:14px;line-height:1.4;font-weight:600;text-align:left}
+.pg-load{margin-top:6px;font-size:13px;color:var(--text2)}
+.pg-load .pg-link{font-size:13px}
+.pg-acts{display:flex;gap:8px;margin-top:8px}
+.pg-acts button{flex:1;min-height:44px;border-radius:12px;background:var(--fill);color:var(--accent);font-size:15px;font-weight:600}
+.wk-last{margin:0 0 6px;color:var(--text2);font-size:14px;text-align:center}
+.wk-c.soft b span{font-size:inherit;line-height:inherit;color:inherit}
+.wk-tools{align-self:stretch;max-width:340px;width:100%;margin:8px auto 0;text-align:center}
