@@ -911,7 +911,7 @@ function renderSettings() {
     <header class="sub-header"><button class="link back" data-action="close-settings">‹ ${{ today: 'Сегодня', goals: 'Мои планы', rewards: 'Награды', health: 'Здоровье', sport: 'Спорт' }[ui.prevTab] || 'Назад'}</button></header>
     <h1 class="sub-title">Настройки</h1>
     <div class="group-title">Профиль</div>
-    <div class="group"><label class="cell">Обращение<input id="s-name" class="name-input" value="${esc(s.name)}" maxlength="20" placeholder="Имя"></label></div>
+    <div class="group"><label class="cell">Ваше имя:<input id="s-name" class="name-input" value="${esc(s.name)}" maxlength="20" placeholder="Имя"></label></div>
 
     <div class="group-title">Тема</div>
     <div class="skins">${Object.entries(THEMES).map(([k, t]) => `<button class="skin ${(s.skin || 'night') === k ? 'on' : ''}" data-action="skin" data-v="${k}">
@@ -927,20 +927,12 @@ function renderSettings() {
     <div class="group-title">Учётная запись</div>
     <div id="acc-box">${accBoxHtml()}</div>
 
-    <div class="group-title">Копия в файл</div>
-    <div class="group">
-      <button class="set-row" data-action="export"><span class="ic">${ico('share')}</span><span class="lbl">Сохранить копию данных</span><span class="chev">›</span></button>
-      <button class="set-row" data-action="import"><span class="ic">${ico('download')}</span><span class="lbl">Загрузить копию</span><span class="chev">›</span></button>
-    </div>
-    <div class="hint">${acc ? 'Запасной способ: файл можно хранить, например, в «Файлах». Он не зашифрован, никому его не отправляйте.'
-      : 'Сейчас все данные хранятся только в этом телефоне. Создайте учётную запись или время от времени сохраняйте копию в «Файлы». Файл не зашифрован, никому его не отправляйте.'}</div>
-
     <div class="group-title">Скоро в Ежедневнике</div>
     <div class="group">
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 46</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 47</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -3685,7 +3677,7 @@ function accChooseHtml(head) {
     <div class="alert-title">${acc.need === 'conflict' ? 'Данные менялись в двух местах' : 'На сервере есть копия'}</div>
     <div class="alert-text">Последняя копия сохранена: <b>${fmtStamp(head.at)}</b>. ${empty
       ? 'В этом приложении пока пусто, поэтому лучше вернуть копию.'
-      : 'На этом телефоне тоже есть данные. Выберите, какие оставить. Вторые не пропадут: они появятся в «Прошлых копиях».'}</div>
+      : 'На этом телефоне тоже есть данные. Выберите, какие оставить. Выбирайте внимательно: вернуть вторые через приложение не получится.'}</div>
     <button class="btn primary" data-action="acc-take">Вернуть копию с сервера</button>
     <button class="btn plain" data-action="acc-mine">Оставить данные телефона</button>
     <button class="btn plain" data-action="close-sheet">Решить позже</button></div>`;
@@ -3720,34 +3712,6 @@ async function accMine() {
     if (e.status === 409) { toast('Копия на сервере изменилась. Выберите ещё раз'); accBusy = false; accChoose(); return; }
     accFail(e);
   } finally { accBusy = false; accPaint(); if (acc && acc.dirty) accTouch(); }
-}
-
-/* ----- Прошлые копии ----- */
-async function accHistory() {
-  if (!acc) return;
-  if (acc.need) { accChoose(); return; }
-  openSheet('<div class="alert"><div class="alert-text">Загружаю список…</div></div>');
-  try {
-    const { list } = await accPost('/acc/list', { token: acc.token });
-    const day = (k) => { const [y, m, d] = k.slice(2).split('-').map(Number); return `${d} ${MONTHS[m - 1]}${y === new Date().getFullYear() ? '' : ' ' + y}`; };
-    openSheet(`<div class="sheet-head"><span></span><div class="sheet-title">Прошлые копии</div><button class="link strong" data-action="close-sheet">Готово</button></div>
-      <div class="group" style="margin-top:8px">${list.map((s) => `<button class="set-row" data-action="acc-snap" data-k="${esc(s.k)}" data-name="${esc(s.k[0] === 'd' ? day(s.k) : fmtStamp(s.at))}">
-        <span class="lbl">${esc(s.k[0] === 'd' ? day(s.k) : 'Перед заменой')}</span><span class="val">${esc(s.k[0] === 'd' ? 'в ' + fmtStamp(s.at).split(', ')[1] : fmtStamp(s.at))}</span><span class="chev">›</span></button>`).join('')
-        || '<div class="empty">Копий пока нет</div>'}</div>
-      <div class="hint">Хранятся копии за 30 последних дней, когда были изменения, и до 20 копий, сделанных перед заменой данных.</div>`);
-  } catch (e) { accFail(e); }
-}
-async function accRestore(k) {
-  if (!acc || acc.need || accBusy) { toast('Подождите пару секунд'); return; }
-  const me = acc; accBusy = true;
-  try {
-    const got = await accPost('/acc/snap', { token: me.token, k });
-    const d = await accUnpack(got.data);
-    const text = await accKeepLocal();
-    if (acc !== me) return;
-    if (accText() !== text) { toast('Данные только что изменились. Повторите'); return; }
-    replaceState(d); me.keepNext = true; accStore(); save(); render(); toast('Копия восстановлена');
-  } catch (e) { accFail(e); } finally { accBusy = false; accPaint(); }
 }
 
 /* ----- Создание, вход, новый пароль ----- */
@@ -3870,7 +3834,7 @@ function accLogout() {
 function accState() {
   if (acc.need === 'login') return ['warn', 'Нужно войти снова. Изменения не сохраняются на сервер'];
   if (acc.need) return ['warn', 'Выберите, какие данные оставить. Пока изменения не сохраняются на сервер'];
-  if (accErr === 'big') return ['warn', 'Данных слишком много для сервера. Сохраните копию вручную'];
+  if (accErr === 'big') return ['warn', 'Данных слишком много для сервера. Новые изменения хранятся только в телефоне'];
   if (accErr === 'store') return ['warn', 'В телефоне не хватает места. Освободите место'];
   if (accErr === 'server') return ['warn', 'Сервер не принял копию. Попробую ещё раз'];
   if (accErr === 'net' && acc.dirty) return ['warn', 'Нет связи. Сохраню, когда появится интернет'];
@@ -3886,9 +3850,7 @@ function accBoxHtml() {
   const [cls, text] = accState();
   return `<div class="group">
       <div class="set-row"><span class="ic">${ico('person')}</span><span class="lbl">${esc(acc.login)}</span></div>
-      ${acc.need ? `<button class="set-row accent" data-action="acc-fix"><span class="ic">${ico('warn')}</span><span class="lbl">${acc.need === 'login' ? 'Войти снова' : 'Выбрать данные'}</span><span class="chev">›</span></button>`
-        : `<button class="set-row" data-action="acc-now"><span class="ic">${ico('send')}</span><span class="lbl">Сохранить сейчас</span></button>`}
-      ${acc.need ? '' : `<button class="set-row" data-action="acc-history"><span class="ic">${ico('clock')}</span><span class="lbl">Прошлые копии</span><span class="chev">›</span></button>`}
+      ${acc.need ? `<button class="set-row accent" data-action="acc-fix"><span class="ic">${ico('warn')}</span><span class="lbl">${acc.need === 'login' ? 'Войти снова' : 'Выбрать данные'}</span><span class="chev">›</span></button>` : ''}
       <button class="set-row" data-action="acc-logout"><span class="ic">${ico('phoneoff')}</span><span class="lbl">Выйти</span></button>
     </div>
     <div class="hint push-status"><span class="dot ${cls}"></span><span>${esc(text)}</span></div>`;
@@ -3906,40 +3868,6 @@ function accPaint() {
   if (b) b.innerHTML = accBannerHtml();
 }
 document.addEventListener('submit', (ev) => { if (ev.target.id === 'acc-form') { ev.preventDefault(); accSubmit(); } });
-
-/* =========================================================
-   КОПИЯ ДАННЫХ
-   ========================================================= */
-async function exportData() {
-  const name = `ezhednevnik-${todayKey()}.json`;
-  const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
-  try {
-    const file = new File([blob], name, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'Копия Ежедневника' });
-      return;
-    }
-  } catch (e) {
-    if (e && e.name === 'AbortError') return;
-  }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name;
-  document.body.appendChild(a); a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-}
-function importData(file) {
-  const reader = new FileReader();
-  reader.onload = () => {
-    let data;
-    try { data = JSON.parse(reader.result); } catch (e) { toast('Это не файл копии Ежедневника'); return; }
-    if (!data || !Array.isArray(data.habits) || !data.log) { toast('Это не файл копии Ежедневника'); return; }
-    confirmSheet({ emoji: 'download', title: 'Загрузить копию?', text: 'Текущие данные в приложении заменятся данными из файла.', ok: 'Загрузить' }, () => {
-      replaceState(data); if (acc) { acc.keepNext = true; accStore(); }
-      save(); render(); toast('Копия загружена');
-    });
-  };
-  reader.readAsText(file);
-}
 
 /* =========================================================
    НАЖАТИЯ
@@ -4263,21 +4191,12 @@ document.addEventListener('click', (ev) => {
     case 'acc-create': accCreate(); break;
     case 'acc-copy': navigator.clipboard.writeText($('#acc-code').textContent).then(() => toast('Код скопирован'), () => toast('Не получилось. Запишите код')); break;
     case 'acc-fix': if (acc && acc.need) accChoose(); else accSync(); break;
-    case 'acc-now': accSync(); break;
     case 'acc-take': accTake(); break;
     case 'acc-mine':
       if (!accEmpty()) { accMine(); break; }
-      confirmSheet({ emoji: 'warn', title: 'Оставить пустые данные?', text: 'В этом приложении пока пусто. Прежняя копия уйдёт в «Прошлые копии», а последней станет пустая. Обычно это не нужно.', ok: 'Всё равно оставить', danger: true }, accMine);
+      confirmSheet({ emoji: 'warn', title: 'Оставить пустые данные?', text: 'В этом приложении пока пусто. Пустые данные заменят копию на сервере, и вернуть её через приложение не получится. Обычно это не нужно.', ok: 'Всё равно оставить', danger: true }, accMine);
       break;
-    case 'acc-history': accHistory(); break;
-    case 'acc-snap': {
-      const k = el.dataset.k;
-      confirmSheet({ emoji: 'clock', title: `Вернуть копию: ${esc(el.dataset.name)}?`, text: 'Данные станут такими, как в этой копии. Нынешние можно будет вернуть через «Прошлые копии».', ok: 'Вернуть' }, () => accRestore(k));
-      break;
-    }
     case 'acc-logout': accLogout(); break;
-    case 'export': exportData(); break;
-    case 'import': $('#import-file').click(); break;
     case 'prog-view': ui.progView = el.dataset.v; showPage(); break;
     case 'health-view': ui.tab = 'health'; ui.healthView = el.dataset.v; showPage(); break;
     case 'plan-view': ui.planView = el.dataset.v; showPage(); break;
@@ -4486,7 +4405,6 @@ document.addEventListener('input', (ev) => { if (ev.target.id === 'ex-search') {
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 'tk-due') { const b = $('#tk-nodue'); if (b) b.hidden = !ev.target.value; }
   if (ev.target.id === 's-name') { S.settings.name = ev.target.value.trim().slice(0, 20); save(); }
-  if (ev.target.id === 'import-file' && ev.target.files[0]) { importData(ev.target.files[0]); ev.target.value = ''; }
   const pp = S.settings.push;
   if (ev.target.id === 'p-summary') { pp.summary = ev.target.value || ''; save(); }
   if (ev.target.id === 'w-goal') setWeightGoal(ev.target.value || '');
