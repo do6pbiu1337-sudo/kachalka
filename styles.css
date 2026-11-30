@@ -698,14 +698,8 @@ html[data-theme="night"] .row-emoji{border-radius:50%;background:var(--glass2)}
 .tab svg{width:24px;height:24px}
 .tab .tab-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .tab.active{background:var(--accent);color:var(--on-accent)}
-.tab-add{width:64px;height:64px;border-radius:32px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;
-  box-shadow:0 6px 20px color-mix(in srgb,var(--accent) 35%,transparent);border:1px solid rgba(255,255,255,.25)}
-.tab-add svg{width:26px;height:26px}
 #view{padding-bottom:calc(110px + var(--safe-b))}
 
-/* окно «Добавить» */
-.qa-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 6px}
-.qa{background:var(--glass1);border:1px solid var(--glass-b);border-radius:20px;padding:16px 12px;display:flex;flex-direction:column;align-items:flex-start;gap:10px;font-weight:600;font-size:16px;text-align:left}
 
 /* ---------- версия 17: меню не смешивается со списком ---------- */
 /* плавное затемнение под меню: список «уходит в темноту» перед капсулой */
@@ -716,7 +710,6 @@ html[data-theme="night"] body::after{
 }
 /* капсула почти непрозрачная — сквозь неё ничего не читается */
 html[data-theme="night"] .tab-pill{background:var(--pill);box-shadow:0 8px 24px rgba(0,0,0,.45)}
-.tab-add{box-shadow:0 8px 24px rgba(0,0,0,.45),0 0 18px color-mix(in srgb,var(--accent) 30%,transparent)}
 /* запас внизу, чтобы последнее дело можно было докрутить выше меню */
 #view{padding-bottom:calc(150px + var(--safe-b))}
 
@@ -731,7 +724,6 @@ html[data-theme="night"] .tab-pill{background:var(--pill);box-shadow:0 8px 24px 
 /* ---------- версия 19: «Глобальные цели» и кнопка «Награды» ---------- */
 .tab{width:48px;height:48px;border-radius:24px}
 .tab svg{width:23px;height:23px}
-.tab-add{width:60px;height:60px;border-radius:30px}
 .gl-list{display:flex;flex-direction:column;gap:10px}
 .gl-card{background:var(--card);border:1px solid var(--glass-b,transparent);border-radius:22px;padding:13px 15px;cursor:pointer}
 .gl-card.main{background:color-mix(in srgb,var(--accent) 16%,transparent);margin-top:4px;padding:15px 16px}
@@ -848,7 +840,7 @@ html[data-theme="night"][data-skin="light"]{
     radial-gradient(90% 55% at 0% 45%,rgba(29,158,166,.15),transparent 65%),
     linear-gradient(180deg,#EEF0FA,#F4F5FC 50%,#EEF0FA);
 }
-html[data-skin="light"] .tab-pill,html[data-skin="light"] .tab-add{box-shadow:0 8px 24px rgba(20,26,51,.14)}
+html[data-skin="light"] .tab-pill{box-shadow:0 8px 24px rgba(20,26,51,.14)}
 html[data-skin="light"] .sw-del{color:#fff}
 
 /* выбор темы в настройках */
@@ -1010,8 +1002,6 @@ html[data-theme="night"] body::after{height:calc(120px + var(--bar-b))}
 .tab-pill{flex:1;min-width:0}
 .tab{flex:1;width:auto;min-width:0;height:50px;border-radius:25px}
 .tab .ico{width:30px;height:30px}
-.tab-add{flex:none;width:62px;height:62px;border-radius:31px}
-.tab-add svg{width:30px;height:30px}
 /* Айфон в приложении с домашнего экрана может считать окно ниже экрана на высоту верхней зоны (WebKit 236445, 237961).
    Поэтому документ и всё закреплённое привязано к верху и к 100vh — полной высоте экрана. */
 @media screen{
@@ -1106,8 +1096,6 @@ html[data-theme="night"] body::after{height:calc(120px + var(--bar-b))}
 .tk.done b{color:var(--text2);text-decoration:line-through}
 #tk-nodue[hidden]{display:none}
 
-/* ---------- версия 45: плюсик под списком дел и три кнопки в «+» ---------- */
-.list-add{display:grid;place-items:center;width:48px;height:48px;margin:16px auto 0;border-radius:50%;background:var(--accent);color:var(--on-accent)}
+/* ---------- версия 46: плюсик под списком дел, по центру кружочков (30px от края списка) ---------- */
+.list-add{display:grid;place-items:center;width:48px;height:48px;margin:16px 6px 0 auto;border-radius:50%;background:var(--accent);color:var(--on-accent)}
 .list-add svg{width:22px;height:22px}
-.qa-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-.qa{align-items:center;padding:16px 6px;font-size:15px;line-height:1.25;text-align:center}

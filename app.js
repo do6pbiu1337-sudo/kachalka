@@ -940,7 +940,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 45</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 46</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -4293,17 +4293,6 @@ document.addEventListener('click', (ev) => {
       confirmSheet({ emoji: 'trash', title: `Удалить «${esc(x.name)}»?`, text: 'Задание и заметка к нему пропадут. Вернуть их не получится.', ok: 'Удалить', danger: true }, () => {
         S.tasks = S.tasks.filter((y) => y.id !== x.id); ui.tk = null; commit();
       });
-      break;
-    }
-    case 'quick-add': openSheet(`<div class="sheet-head"><span style="width:60px"></span><div class="sheet-title">Добавить</div><button class="link" data-action="close-sheet" style="width:60px;text-align:right">Закрыть</button></div>
-      <div class="qa-grid">
-        <button class="qa" data-action="qa-go" data-v="tk-new"><span class="t-ic">${ico('list')}</span>Новое задание</button>
-        <button class="qa" data-action="qa-go" data-v="bp-new"><span class="t-ic red">${ico('heartpulse')}</span>Давление</button>
-        <button class="qa" data-action="qa-go" data-v="w-new"><span class="t-ic blue">${ico('scale')}</span>Вес</button>
-      </div>`); break;
-    case 'qa-go': {
-      const v = el.dataset.v; closeSheet();
-      setTimeout(() => { if (v === 'tk-new') openTask(null); else if (v === 'bp-new') openBpEditor(null); else if (v === 'w-new') openWeightEditor(null); }, 330);
       break;
     }
     case 'open-settings': ui.prevTab = ui.tab; ui.tab = 'settings'; showPage(); break;
