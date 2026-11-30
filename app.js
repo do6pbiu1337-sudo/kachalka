@@ -298,10 +298,14 @@ function normalize(data) {
 }
 
 function load() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(STORE_KEY);
+    raw = localStorage.getItem(STORE_KEY);
     if (raw) { S = normalize(JSON.parse(raw)); return; }
-  } catch (e) { /* испорченные данные — начнём заново */ }
+  } catch (e) { // испорченные данные: откладываем их в сторону и начинаем заново
+    try { if (raw && !localStorage.getItem(STORE_KEY + '.broken')) localStorage.setItem(STORE_KEY + '.broken', raw); } catch (e2) { /* нет места */ }
+  }
+  accDataLost();
   S = defaultState();
   save();
 }
@@ -309,6 +313,7 @@ function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast('⚠️ Не удалось сохранить'); }
   schedulePushSync();
+  accTouch();
 }
 
 /* ---------- Дела: логика ---------- */
@@ -597,6 +602,7 @@ function renderToday() {
   const dt = parseKey(k);
 
   return `
+    <div id="acc-slot">${accBannerHtml()}</div>
     <div class="hello">${avatarBtn()}<span class="hello-t">${esc(greeting())}</span>
       <button class="pill" data-action="tab" data-tab="rewards"><span class="star">★</span>${fmtNum(balance())}</button></div>
     <div id="fact-slot">${factCardHtml()}</div>
@@ -856,19 +862,23 @@ function renderSettings() {
 
     <div class="hint" style="margin-top:18px">Дела добавляются и удаляются прямо на экране «Сегодня».</div>
 
-    <div class="group-title">Данные</div>
+    <div class="group-title">Учётная запись</div>
+    <div id="acc-box">${accBoxHtml()}</div>
+
+    <div class="group-title">Копия в файл</div>
     <div class="group">
       <button class="set-row" data-action="export"><span class="ic">${ico('share')}</span><span class="lbl">Сохранить копию данных</span><span class="chev">›</span></button>
       <button class="set-row" data-action="import"><span class="ic">${ico('download')}</span><span class="lbl">Загрузить копию</span><span class="chev">›</span></button>
     </div>
-    <div class="hint">Все данные хранятся только в этом телефоне. Время от времени сохраняйте копию — например, в «Файлы» или себе в Telegram.</div>
+    <div class="hint">${acc ? 'Запасной способ: файл можно хранить, например, в «Файлах». Он не зашифрован, никому его не отправляйте.'
+      : 'Сейчас все данные хранятся только в этом телефоне. Создайте учётную запись или время от времени сохраняйте копию в «Файлы». Файл не зашифрован, никому его не отправляйте.'}</div>
 
     <div class="group-title">Скоро в Ежедневнике</div>
     <div class="group">
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 28</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 29</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
     <div class="about-src">Ролики упражнений сделаны на основе моделей <a href="https://github.com/Z-Anatomy/The-blend" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0) и <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science (<a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" target="_blank" rel="noopener">CC BY-SA 2.1 Japan</a>). Изменения: части тела объединены, добавлены скелет, движения и цвет. Лицензия роликов — <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>`;
 }
@@ -2840,6 +2850,453 @@ function applyTheme() {
 }
 
 /* =========================================================
+   УЧЁТНАЯ ЗАПИСЬ И КОПИЯ НА СЕРВЕРЕ (версия 29)
+   Данные шифруются в телефоне случайным ключом. Сам ключ хранится на сервере
+   только зашифрованным: отдельно паролем и отдельно кодом восстановления.
+   Пароль и код телефон никуда не отправляет.
+
+   acc (хранится отдельно от данных и в копии не попадает):
+     login, token — вход; key — ключ данных;
+     rev, at — какую копию сервера мы видели последней; sent — отпечаток данных из неё;
+     ops — отправки, на которые ещё не пришёл ответ (он мог потеряться);
+     dirty — есть несохранённое; keepNext — перед следующей записью отложить прежнюю копию;
+     need — нужно решение: 'choose' | 'conflict' | 'lost' | 'login'
+   ========================================================= */
+const ACC_KEY = 'kachalka.acc';
+const ACC_SERVER = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://localhost:8787' : PUSH_SERVER; // на компьютере — только тестовый сервер
+const ACC_ITER = 600000;
+const ACC_MAX = 1500000;
+const CODE_ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+let acc = null, accTimer = null, accBusy = false, accAgain = false, accErr = '', accChecked = 0;
+
+function accLoad() {
+  try { const a = JSON.parse(localStorage.getItem(ACC_KEY) || 'null'); if (a && a.login && a.key) acc = { ops: [], need: '', ...a }; } catch (e) { acc = null; }
+}
+// Данных в телефоне нет или они испорчены, а вход сохранился: ничего не отправляем, предлагаем копию
+function accDataLost() {
+  if (!acc) return;
+  Object.assign(acc, { rev: 0, at: 0, sent: '', ops: [], dirty: true, dirtyAt: Date.now() });
+  if (acc.need === 'login') acc.prev = 'lost'; else acc.need = 'lost';
+  accStore();
+}
+function accStore() {
+  try { if (acc) localStorage.setItem(ACC_KEY, JSON.stringify(acc)); else localStorage.removeItem(ACC_KEY); } catch (e) { accErr = 'store'; }
+}
+
+/* ----- Шифрование ----- */
+const accEnc = (s) => new TextEncoder().encode(s);
+function toB64u(buf) {
+  const b = new Uint8Array(buf); let s = '';
+  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function accHash(text) { return toB64u(await crypto.subtle.digest('SHA-256', accEnc(text))); }
+async function accHkdf(bytes, info) {
+  const k = await crypto.subtle.importKey('raw', bytes, 'HKDF', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: accEnc(info) }, k, 256));
+}
+// из пароля: kek — чем зашифрован ключ данных, auth — чем подтверждаем вход
+async function pwKeys(password, salt, iter) {
+  const k = await crypto.subtle.importKey('raw', accEnc(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const m = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: b64uToBytes(salt), iterations: iter }, k, 256));
+  return { kek: await accHkdf(m, 'ezh|kek|pw'), auth: toB64u(await accHkdf(m, 'ezh|auth|pw')) };
+}
+const normCode = (s) => String(s).toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z]/g, '');
+async function codeKeys(code) {
+  const m = accEnc(normCode(code));
+  return { kek: await accHkdf(m, 'ezh|kek|rc'), auth: toB64u(await accHkdf(m, 'ezh|auth|rc')) };
+}
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => CODE_ABC[b & 31]).join('').match(/.{4}/g).join('-');
+async function seal(key, bytes, label) {
+  const k = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: accEnc(label) }, k, bytes));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+  return toB64u(out);
+}
+async function unseal(key, text, label) {
+  const b = b64uToBytes(text);
+  const k = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['decrypt']);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12), additionalData: accEnc(label) }, k, b.slice(12)));
+}
+async function accPack(text) {
+  let bytes = accEnc(text), v = 'r1';
+  if (typeof CompressionStream === 'function') {
+    bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); v = 'g1';
+  }
+  return v + '.' + await seal(b64uToBytes(acc.key), bytes, 'ezh|data|' + v);
+}
+async function accUnpack(data) {
+  const v = data.slice(0, 2);
+  if (data[2] !== '.' || !['g1', 'r1'].includes(v)) throw new Error('формат');
+  const bytes = await unseal(b64uToBytes(acc.key), data.slice(3), 'ezh|data|' + v);
+  const text = v === 'r1' ? new TextDecoder().decode(bytes) : await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  const d = JSON.parse(text);
+  if (!d || !Array.isArray(d.habits) || !d.log) throw new Error('формат');
+  return d;
+}
+
+/* ----- Связь с сервером ----- */
+async function accPost(path, body) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 25000);
+  let res, data;
+  try {
+    res = await fetch(ACC_SERVER + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
+    data = await res.json();
+  } catch (e) { throw Object.assign(new Error('net'), { status: 0 }); } finally { clearTimeout(t); }
+  if (!res.ok) throw Object.assign(new Error(data.error || 'server'), { status: res.status, data });
+  return data;
+}
+const accSay = (e) => ({ wrong: 'Неверный логин или пароль', closed: 'Учётная запись уже создана. Нажмите «Войти»', 'too many': 'Слишком много попыток. Подождите 15 минут',
+  net: 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз', 'bad data': 'Проверьте логин: от 3 до 40 букв или цифр, без пробелов' })[e.message] || 'Не получилось. Попробуйте ещё раз';
+
+/* ----- Данные для копии ----- */
+// Ключи уведомлений этого телефона в копию не попадают
+function accText() {
+  const { id, token, on, ...push } = S.settings.push;
+  return JSON.stringify({ ...S, settings: { ...S.settings, push } });
+}
+// Заменить данные, а уведомления этого телефона оставить как есть
+function replaceState(data) {
+  const { id, token, on } = S.settings.push;
+  S = normalize(data);
+  Object.assign(S.settings.push, { id, token, on });
+  ui.day = todayKey(); ui.part = null; ui.gOpen = null; ui.edit = null;
+  applyTheme();
+}
+// В приложении ещё ничего не делали? Сравниваем с тем, что бывает при первом запуске
+function accEmpty() {
+  const d = defaultState(), names = (a) => JSON.stringify(a.map((x) => [x.name, x.points, x.price, x.part, x.remind]));
+  return !S.ledger.length && !S.bp.length && !S.weight.length && !S.workouts.length && !S.goals.length && !Object.keys(S.log).length
+    && names(S.habits) === names(d.habits) && names(S.rewards) === names(d.rewards);
+}
+
+/* ----- Автоматическое сохранение ----- */
+function accTouch() {
+  if (!acc) return;
+  if (!acc.dirty) { acc.dirty = true; acc.dirtyAt = Date.now(); accStore(); }
+  if (acc.need) return;
+  clearTimeout(accTimer);
+  accTimer = setTimeout(accSync, 3000);
+}
+// Ответ на прошлую запись мог потеряться: если последняя запись наша — всё в порядке
+function accFound(head) {
+  const mine = head.op && acc.ops.find((o) => o.id === head.op);
+  if (!mine || head.rev === acc.rev) return false;
+  Object.assign(acc, { rev: head.rev, at: head.at, sent: mine.hash, ops: [], keepNext: acc.keepNext && !mine.keep });
+  accStore();
+  return true;
+}
+// Записать данные поверх копии base. Прежняя копия при keep откладывается
+async function accPut(base, text, hash, keep) {
+  const me = acc, data = await accPack(text);
+  if (data.length > ACC_MAX) throw new Error('big');
+  if (acc !== me) return;
+  const id = randomId(24);
+  me.ops = [...me.ops.slice(-4), { id, hash, keep: !!keep }]; accStore();
+  const r = await accPost('/acc/put', { token: me.token, base, op: id, data, keep: !!keep });
+  if (acc !== me) return;
+  Object.assign(me, { rev: r.rev, at: r.at, sent: hash, ops: [], need: '', keepNext: me.keepNext && !keep, dirty: accText() !== text });
+  accStore();
+}
+async function accSync() {
+  if (!acc || acc.need) return;
+  if (accBusy) { accAgain = true; return; }
+  const me = acc;
+  clearTimeout(accTimer); accBusy = true; accAgain = false; accPaint();
+  try {
+    const head = await accPost('/acc/head', { token: me.token });
+    if (acc !== me || me.need) return;
+    accFound(head);
+    const text = accText(), hash = await accHash(text);
+    if (acc !== me) return;
+    if (head.rev !== me.rev) {
+      if (hash !== me.sent) { me.need = 'conflict'; accStore(); }        // менялись и здесь, и на сервере — спросим
+      else if (!ui.wk && !ui.timer && !$('#sheet-root.open')) {          // здесь ничего не меняли — берём новое
+        const got = await accPost('/acc/get', { token: me.token });
+        const d = await accUnpack(got.data);
+        if (acc !== me) return;
+        if (accText() !== text || ui.wk || ui.timer || $('#sheet-root.open')) accAgain = true;
+        else await accApply(d, got);
+      }
+    } else if (hash !== me.sent) await accPut(me.rev, text, hash, me.keepNext);
+    else if (accText() === text && me.dirty) { me.dirty = false; accStore(); }
+    accErr = ''; accChecked = Date.now();
+    if (acc === me && accText() !== text) accAgain = true;
+  } catch (e) {
+    if (acc !== me) return;
+    if (e.status === 401) accExpired(); else if (e.status === 409) accAgain = true;
+    else accErr = e.message === 'big' ? 'big' : e.status === 0 ? 'net' : 'server';
+  } finally {
+    accBusy = false;
+    if (accAgain && acc && !acc.need) { accAgain = false; clearTimeout(accTimer); accTimer = setTimeout(accSync, 3000); }
+    accPaint();
+  }
+}
+// Поставить данные с сервера и запомнить, что они совпадают с копией
+async function accApply(d, got) {
+  const me = acc;
+  replaceState(d);
+  localStorage.setItem(STORE_KEY, JSON.stringify(S));
+  Object.assign(me, { rev: got.rev, at: got.at, ops: [], need: '', dirty: false, keepNext: false });
+  const hash = accHash(accText());
+  me.sent = '';            // пока отпечаток считается, данные считаются изменёнными — так безопаснее
+  accStore(); render(); schedulePushSync();
+  me.sent = await hash;
+  if (acc === me) accStore();
+}
+
+/* ----- Выбор: копия с сервера или данные телефона ----- */
+async function accChoose() {
+  if (!acc) return;
+  if (acc.need === 'login') { accForm('in'); return; }
+  openSheet('<div class="alert"><div class="alert-text">Проверяю копию на сервере…</div></div>');
+  const me = acc;
+  try {
+    const head = await accPost('/acc/head', { token: me.token });
+    if (acc !== me) return;
+    if (accFound(head) || head.rev === 0) { // выбирать не нужно: последняя запись наша или копии ещё нет
+      if (head.rev === 0) Object.assign(me, { rev: 0, at: 0, sent: '' });
+      me.need = ''; accStore(); closeSheet(); accSync(); return;
+    }
+    ui.accHead = head;
+    openSheet(accChooseHtml(head));
+  } catch (e) { accFail(e); }
+}
+function accExpired() { if (acc.need !== 'login') { acc.prev = acc.need; acc.need = 'login'; } accStore(); }
+function accFail(e) {
+  if (acc && e.status === 401) { accExpired(); accPaint(); accForm('in'); return; }
+  closeSheet(); toast(e.message === 'big' ? 'Данных слишком много для копии' : accSay(e));
+}
+function accChooseHtml(head) {
+  const empty = accEmpty();
+  return `<div class="alert"><div class="alert-emoji">${ico('download')}</div>
+    <div class="alert-title">${acc.need === 'conflict' ? 'Данные менялись в двух местах' : 'На сервере есть копия'}</div>
+    <div class="alert-text">Последняя копия сохранена: <b>${fmtStamp(head.at)}</b>. ${empty
+      ? 'В этом приложении пока пусто, поэтому лучше вернуть копию.'
+      : 'На этом телефоне тоже есть данные. Выберите, какие оставить. Вторые не пропадут: они появятся в «Прошлых копиях».'}</div>
+    <button class="btn primary" data-action="acc-take">Вернуть копию с сервера</button>
+    <button class="btn plain" data-action="acc-mine">Оставить данные телефона</button>
+    <button class="btn plain" data-action="close-sheet">Решить позже</button></div>`;
+}
+// отложить нынешние данные телефона на сервер, чтобы их можно было вернуть
+async function accKeepLocal() {
+  const text = accText();
+  if (!accEmpty()) await accPost('/acc/keep', { token: acc.token, data: await accPack(text) });
+  return text;
+}
+async function accTake() {
+  if (!acc || accBusy) { toast('Подождите пару секунд'); return; }
+  const me = acc; accBusy = true;
+  try {
+    const got = await accPost('/acc/get', { token: me.token });
+    const d = await accUnpack(got.data);
+    const text = await accKeepLocal();
+    if (acc !== me) return;
+    if (accText() !== text) { toast('Данные только что изменились. Повторите'); return; }
+    await accApply(d, got);
+    closeSheet(); accErr = ''; toast('Данные восстановлены');
+  } catch (e) { accFail(e); } finally { accBusy = false; accPaint(); }
+}
+async function accMine() {
+  if (!acc || accBusy) { toast('Подождите пару секунд'); return; }
+  accBusy = true;
+  try {
+    const text = accText();
+    await accPut(ui.accHead.rev, text, await accHash(text), true);
+    closeSheet(); accErr = ''; toast('Данные телефона сохранены');
+  } catch (e) {
+    if (e.status === 409) { toast('Копия на сервере изменилась. Выберите ещё раз'); accBusy = false; accChoose(); return; }
+    accFail(e);
+  } finally { accBusy = false; accPaint(); if (acc && acc.dirty) accTouch(); }
+}
+
+/* ----- Прошлые копии ----- */
+async function accHistory() {
+  if (!acc) return;
+  if (acc.need) { accChoose(); return; }
+  openSheet('<div class="alert"><div class="alert-text">Загружаю список…</div></div>');
+  try {
+    const { list } = await accPost('/acc/list', { token: acc.token });
+    const day = (k) => { const [y, m, d] = k.slice(2).split('-').map(Number); return `${d} ${MONTHS[m - 1]}${y === new Date().getFullYear() ? '' : ' ' + y}`; };
+    openSheet(`<div class="sheet-head"><span></span><div class="sheet-title">Прошлые копии</div><button class="link strong" data-action="close-sheet">Готово</button></div>
+      <div class="group" style="margin-top:8px">${list.map((s) => `<button class="set-row" data-action="acc-snap" data-k="${esc(s.k)}" data-name="${esc(s.k[0] === 'd' ? day(s.k) : fmtStamp(s.at))}">
+        <span class="lbl">${esc(s.k[0] === 'd' ? day(s.k) : 'Перед заменой')}</span><span class="val">${esc(s.k[0] === 'd' ? 'в ' + fmtStamp(s.at).split(', ')[1] : fmtStamp(s.at))}</span><span class="chev">›</span></button>`).join('')
+        || '<div class="empty">Копий пока нет</div>'}</div>
+      <div class="hint">Хранятся копии за 30 последних дней, когда были изменения, и до 20 копий, сделанных перед заменой данных.</div>`);
+  } catch (e) { accFail(e); }
+}
+async function accRestore(k) {
+  if (!acc || acc.need || accBusy) { toast('Подождите пару секунд'); return; }
+  const me = acc; accBusy = true;
+  try {
+    const got = await accPost('/acc/snap', { token: me.token, k });
+    const d = await accUnpack(got.data);
+    const text = await accKeepLocal();
+    if (acc !== me) return;
+    if (accText() !== text) { toast('Данные только что изменились. Повторите'); return; }
+    replaceState(d); me.keepNext = true; accStore(); save(); render(); toast('Копия восстановлена');
+  } catch (e) { accFail(e); } finally { accBusy = false; accPaint(); }
+}
+
+/* ----- Создание, вход, новый пароль ----- */
+// mode: new — создать, code — показать код восстановления, in — войти, reset — забыли пароль
+function accForm(mode) {
+  if (mode === 'new' && ui.accPend && ui.accPend.tried) mode = 'code';
+  if (mode === 'new') ui.accPend = null;
+  ui.accMode = mode;
+  openSheet(accFormHtml(mode));
+}
+function accFormHtml(mode) {
+  const head = (t) => `<div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button><div class="sheet-title">${t}</div><span style="width:70px"></span></div>`;
+  if (mode === 'code') return `${head('Код восстановления')}
+    <div class="acc-code" id="acc-code">${ui.accPend.code}</div>
+    <button class="btn plain" data-action="acc-copy">Скопировать код</button>
+    <div class="hint">Этот код показывается только сейчас. Сохраните его в приложении «Пароли» или запишите на бумаге. Он поможет, если забудете пароль.</div>
+    <div class="hint"><b>Если потерять и пароль, и код, копию с сервера не сможет открыть никто.</b></div>
+    <div class="acc-err" id="acc-err" role="alert"></div>
+    <button class="btn primary" id="acc-go" data-action="acc-create">Код сохранён, создать</button>`;
+  const field = (id, label, type, auto, val = '') => `<label class="acc-f"><span>${label}</span><input id="${id}" name="${id}" type="${type}" autocomplete="${auto}" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(val)}" required></label>`;
+  const login = field('a-login', 'Логин', 'text', 'username', acc ? acc.login : '');
+  const np = `${field('a-pw', mode === 'new' ? 'Пароль' : 'Новый пароль', 'password', 'new-password')}${field('a-pw2', 'Пароль ещё раз', 'password', 'new-password')}`;
+  const T = { new: ['Новая учётная запись', 'Дальше'], in: ['Вход', 'Войти'], reset: ['Новый пароль', 'Сменить пароль и войти'] }[mode];
+  return `${head(T[0])}
+    <form id="acc-form" novalidate>
+      ${login}
+      ${mode === 'new' ? np : mode === 'in' ? field('a-pw', 'Пароль', 'password', 'current-password') : field('a-code', 'Код восстановления', 'text', 'off') + np}
+      <div class="acc-err" id="acc-err" role="alert"></div>
+      <button class="btn primary" id="acc-go" type="submit">${T[1]}</button>
+    </form>
+    ${mode === 'in' ? '<button class="btn plain" data-action="acc-form" data-v="reset">Забыли пароль?</button>' : ''}
+    <div class="hint">${mode === 'new' ? 'Пароль — не короче 10 символов, не только цифры. Лучше тот, что предложит айфон. Почта и телефон не нужны.'
+      : mode === 'reset' ? 'После смены пароля на других устройствах нужно будет войти заново.' : 'Данные расшифруются только на этом телефоне.'}</div>`;
+}
+function accMsg(text, busy) {
+  const e = $('#acc-err'), b = $('#acc-go');
+  if (e) e.textContent = text || '';
+  if (b) { b.disabled = !!busy; if (busy) { b.dataset.t = b.dataset.t || b.textContent; b.textContent = busy; } else if (b.dataset.t) { b.textContent = b.dataset.t; delete b.dataset.t; } }
+}
+function accBadPw(pw, pw2) {
+  if (pw.length < 10) return 'Пароль слишком короткий: нужно не меньше 10 символов';
+  if (/^\d+$/.test(pw) || new Set(pw).size < 5) return 'Пароль слишком простой. Добавьте разные буквы, цифры или слова';
+  return pw !== pw2 ? 'Пароли не совпадают' : '';
+}
+async function accPwPart(pw, key) {
+  const salt = toB64u(crypto.getRandomValues(new Uint8Array(16)));
+  const k = await pwKeys(pw, salt, ACC_ITER);
+  return { salt, iter: ACC_ITER, auth: k.auth, wrapPw: await seal(k.kek, key, 'ezh|wrap|pw') };
+}
+async function accSubmit() {
+  const val = (id) => ($('#' + id) || {}).value || '', mode = ui.accMode;
+  const login = val('a-login').trim().toLowerCase(), pw = val('a-pw');
+  if (ui.accWork) return;
+  if (!/^[a-zа-яё0-9][a-zа-яё0-9._@-]{2,39}$/.test(login)) { accMsg('Логин: от 3 до 40 букв или цифр, без пробелов'); return; }
+  const bad = mode === 'in' ? (pw ? '' : 'Введите пароль') : accBadPw(pw, val('a-pw2'));
+  if (bad) { accMsg(bad); return; }
+  if (mode === 'reset' && normCode(val('a-code')).length !== 32) { accMsg('В коде восстановления должно быть 32 знака'); return; }
+  const code = val('a-code');
+  ui.accWork = true; accMsg('', 'Подождите…');
+  try {
+    if (mode === 'new') {
+      if (!(await accPost('/acc/status', {})).open) throw new Error('closed');
+      const key = crypto.getRandomValues(new Uint8Array(32)), rc = newCode(), ck = await codeKeys(rc);
+      const body = { login, ...(await accPwPart(pw, key)), rcAuth: ck.auth, wrapRc: await seal(ck.kek, key, 'ezh|wrap|rc') };
+      ui.accPend = { body, code: rc, key: toB64u(key), tried: false };
+      if ($('#acc-form')) { ui.accMode = 'code'; openSheet(accFormHtml('code')); }
+      return;
+    }
+    let r, key;
+    if (mode === 'in') {
+      const s = await accPost('/acc/salt', { login });
+      if (!(s.iter >= 300000)) throw new Error('server');
+      const k = await pwKeys(pw, s.salt, s.iter);
+      r = await accPost('/acc/login', { login, auth: k.auth });
+      key = await unseal(k.kek, r.wrapPw, 'ezh|wrap|pw');
+      if (!$('#acc-form')) return; // окно закрыли, не дождавшись входа
+    } else {
+      const ck = await codeKeys(code);
+      const w = await accPost('/acc/recover', { login, rcAuth: ck.auth });
+      key = await unseal(ck.kek, w.wrapRc, 'ezh|wrap|rc');
+      r = await accPost('/acc/reset', { login, rcAuth: ck.auth, ...(await accPwPart(pw, key)) });
+    }
+    accMsg(''); accEnter(login, toB64u(key), r);
+  } catch (e) {
+    accMsg(mode === 'reset' && e.message === 'wrong' ? 'Неверный логин или код восстановления' : accSay(e));
+  } finally { ui.accWork = false; if ($('#acc-go') && $('#acc-go').disabled) accMsg(($('#acc-err') || {}).textContent); }
+}
+async function accCreate() {
+  const p = ui.accPend;
+  if (!p || ui.accWork) return;
+  ui.accWork = true; p.tried = true; accMsg('', 'Создаю…');
+  try {
+    const r = await accPost('/acc/register', p.body);
+    ui.accPend = null;
+    accEnter(p.body.login, p.key, r);
+  } catch (e) {
+    // точный отказ — код уже не пригодится; обрыв связи — повторяем с тем же кодом
+    if (e.message === 'closed') { ui.accPend = null; accMsg(accSay(e)); } else accMsg(e.message === 'net' ? 'Нет связи. Код не меняется: нажмите ещё раз, когда появится интернет' : accSay(e));
+  } finally { ui.accWork = false; if ($('#acc-go') && $('#acc-go').disabled) accMsg(($('#acc-err') || {}).textContent); }
+}
+function accEnter(login, key, r) {
+  // вход заново в ту же учётную запись: помним, какую копию уже видели
+  const same = acc && acc.login === login && acc.key === key;
+  acc = same ? { ...acc, token: r.token, need: acc.need === 'login' ? acc.prev || '' : acc.need, prev: '' }
+    : { login, key, token: r.token, rev: 0, at: 0, sent: '', ops: [], dirty: true, dirtyAt: Date.now(), keepNext: false, need: r.rev > 0 ? 'choose' : '' };
+  accErr = ''; accStore(); accPaint();
+  if (acc.need) accChoose(); else { closeSheet(); toast('Вы вошли'); accSync(); }
+}
+function accLogout() {
+  const unsaved = acc.dirty || acc.need;
+  confirmSheet({ emoji: 'person', title: 'Выйти из учётной записи?', text: `Данные останутся на телефоне, но перестанут сохраняться на сервер.${unsaved ? ' Последние изменения ещё не сохранены на сервере!' : ''}`, ok: 'Выйти', danger: true }, () => {
+    if (!acc) return;
+    const token = acc.token;
+    acc = null; accErr = ''; clearTimeout(accTimer); accStore(); accPaint();
+    accPost('/acc/logout', { token }).catch(() => {});
+    toast('Вы вышли');
+  });
+}
+
+/* ----- Что показываем ----- */
+function accState() {
+  if (acc.need === 'login') return ['warn', 'Нужно войти снова. Изменения не сохраняются на сервер'];
+  if (acc.need) return ['warn', 'Выберите, какие данные оставить. Пока изменения не сохраняются на сервер'];
+  if (accErr === 'big') return ['warn', 'Данных слишком много для сервера. Сохраните копию вручную'];
+  if (accErr === 'store') return ['warn', 'В телефоне не хватает места. Освободите место'];
+  if (accErr === 'server') return ['warn', 'Сервер не принял копию. Попробую ещё раз'];
+  if (accErr === 'net' && acc.dirty) return ['warn', 'Нет связи. Сохраню, когда появится интернет'];
+  if (accBusy || acc.dirty) return ['', 'Сохраняю…'];
+  return acc.at ? ['ok', 'Сохранено ' + fmtStamp(acc.at).replace(', ', ' в ')] : ['', 'Копии пока нет'];
+}
+function accBoxHtml() {
+  if (!acc) return `<div class="group">
+      <button class="set-row accent" data-action="acc-form" data-v="new"><span class="ic">${ico('person')}</span><span class="lbl">Создать учётную запись</span><span class="chev">›</span></button>
+      <button class="set-row" data-action="acc-form" data-v="in"><span class="ic">${ico('download')}</span><span class="lbl">Войти</span><span class="chev">›</span></button>
+    </div>
+    <div class="hint">Данные будут сами сохраняться на сервер в зашифрованном виде. Если удалите иконку или смените телефон, войдите — и вернёте сохранённую копию.</div>`;
+  const [cls, text] = accState();
+  return `<div class="group">
+      <div class="set-row"><span class="ic">${ico('person')}</span><span class="lbl">${esc(acc.login)}</span></div>
+      ${acc.need ? `<button class="set-row accent" data-action="acc-fix"><span class="ic">${ico('warn')}</span><span class="lbl">${acc.need === 'login' ? 'Войти снова' : 'Выбрать данные'}</span><span class="chev">›</span></button>`
+        : `<button class="set-row" data-action="acc-now"><span class="ic">${ico('send')}</span><span class="lbl">Сохранить сейчас</span></button>`}
+      ${acc.need ? '' : `<button class="set-row" data-action="acc-history"><span class="ic">${ico('clock')}</span><span class="lbl">Прошлые копии</span><span class="chev">›</span></button>`}
+      <button class="set-row" data-action="acc-logout"><span class="ic">${ico('phoneoff')}</span><span class="lbl">Выйти</span></button>
+    </div>
+    <div class="hint push-status"><span class="dot ${cls}"></span><span>${esc(text)}</span></div>`;
+}
+// Предупреждение на «Сегодня»: нужно решение или давно не получается сохранить
+function accBannerHtml() {
+  if (!acc || !(acc.need || (acc.dirty && accErr && Date.now() - (acc.dirtyAt || 0) > 86400000))) return '';
+  return `<button class="card banner warn-card acc-banner" data-action="acc-fix"><span class="b-ico">${ico('warn')}</span><span style="flex:1"><b>${acc.need ? 'Данные не сохраняются на сервер' : 'Копия давно не обновлялась'}</b>
+    <span class="row-sub">${esc(accState()[1])}</span></span><span class="chev">›</span></button>`;
+}
+function accPaint() {
+  const a = $('#acc-box'), b = $('#acc-slot');
+  if (a) a.innerHTML = accBoxHtml();
+  if (b) b.innerHTML = accBannerHtml();
+}
+document.addEventListener('submit', (ev) => { if (ev.target.id === 'acc-form') { ev.preventDefault(); accSubmit(); } });
+
+/* =========================================================
    КОПИЯ ДАННЫХ
    ========================================================= */
 async function exportData() {
@@ -2866,7 +3323,8 @@ function importData(file) {
     try { data = JSON.parse(reader.result); } catch (e) { toast('Это не файл копии Ежедневника'); return; }
     if (!data || !Array.isArray(data.habits) || !data.log) { toast('Это не файл копии Ежедневника'); return; }
     confirmSheet({ emoji: 'download', title: 'Загрузить копию?', text: 'Текущие данные в приложении заменятся данными из файла.', ok: 'Загрузить' }, () => {
-      S = normalize(data); save(); ui.day = todayKey(); ui.part = null; render(); toast('Копия загружена');
+      replaceState(data); if (acc) { acc.keepNext = true; accStore(); }
+      save(); render(); toast('Копия загружена');
     });
   };
   reader.readAsText(file);
@@ -3181,6 +3639,23 @@ document.addEventListener('click', (ev) => {
     case 'theme': S.settings.theme = el.dataset.v; save(); render(); break;
     case 'accent': S.settings.accent = el.dataset.v; save(); render(); break;
     case 'skin': S.settings.skin = el.dataset.v; S.settings.accent = THEMES[el.dataset.v].accent; save(); render(); break;
+    case 'acc-form': accForm(el.dataset.v); break;
+    case 'acc-create': accCreate(); break;
+    case 'acc-copy': navigator.clipboard.writeText($('#acc-code').textContent).then(() => toast('Код скопирован'), () => toast('Не получилось. Запишите код')); break;
+    case 'acc-fix': if (acc && acc.need) accChoose(); else accSync(); break;
+    case 'acc-now': accSync(); break;
+    case 'acc-take': accTake(); break;
+    case 'acc-mine':
+      if (!accEmpty()) { accMine(); break; }
+      confirmSheet({ emoji: 'warn', title: 'Оставить пустые данные?', text: 'В этом приложении пока пусто. Прежняя копия уйдёт в «Прошлые копии», а последней станет пустая. Обычно это не нужно.', ok: 'Всё равно оставить', danger: true }, accMine);
+      break;
+    case 'acc-history': accHistory(); break;
+    case 'acc-snap': {
+      const k = el.dataset.k;
+      confirmSheet({ emoji: 'clock', title: `Вернуть копию: ${esc(el.dataset.name)}?`, text: 'Данные станут такими, как в этой копии. Нынешние можно будет вернуть через «Прошлые копии».', ok: 'Вернуть' }, () => accRestore(k));
+      break;
+    }
+    case 'acc-logout': accLogout(); break;
     case 'export': exportData(); break;
     case 'import': $('#import-file').click(); break;
     case 'prog-view': ui.progView = el.dataset.v; render(); window.scrollTo(0, 0); break;
@@ -3416,9 +3891,12 @@ function checkNewDay() {
   }
   if (ui.timer) timerTick();
   if (ui.wk) wkTick();
+  if (acc && !acc.need && !document.hidden && (acc.dirty || accErr || Date.now() - accChecked > 300000)) accSync();
 }
+// сворачивают приложение — сразу отправляем несохранённое
+document.addEventListener('visibilitychange', () => { if (document.hidden && acc && acc.dirty) accSync(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewDay(); if (ui.part && ui.day === todayKey() && ui.partClock !== partNow()) { ui.part = null; if (ui.tab === 'today') render(); } pushSync(); checkUpdate(); if (ui.wk) keepAwake(true); } });
-window.addEventListener('online', () => pushSync());
+window.addEventListener('online', () => { pushSync(); accSync(); });
 setInterval(checkNewDay, 60000);
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
@@ -3429,9 +3907,11 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', app
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
 /* ---------- Запуск ---------- */
+accLoad();
 load();
 { const n = S.ledger.length; checkGoals(); if (S.ledger.length !== n) save(); }
 render();
+accSync();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 /* ---------- Обновление приложения ----------
    При каждом открытии проверяем, нет ли новой версии на GitHub.
