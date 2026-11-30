@@ -1029,3 +1029,13 @@ html.i3d .empty .e{opacity:.75}
 /* светлая тема: белые части значков слегка подкрашиваем, чтобы они не сливались с фоном */
 html.i3d[data-skin="light"] .ico{--tint:color-mix(in srgb,var(--ic,var(--accent)) 30%,#fff);
   background:linear-gradient(var(--tint),var(--tint)),var(--src) var(--pos)/1100% 800% no-repeat var(--ic,var(--accent));background-blend-mode:multiply,hard-light}
+
+/* ---------- версия 35: меню не зависит от прокрутки ----------
+   Документ стоит на месте, прокручивается только #scroll. Высота страницы на меню не влияет. */
+@media screen{
+  html,body{height:100%;overflow:hidden}
+  #scroll{position:fixed;inset:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
+  body.noscroll #scroll{overflow-y:hidden}
+}
+/* капсула и так почти непрозрачная, а размытие под ней нагружает телефон */
+.tab-pill{-webkit-backdrop-filter:none;backdrop-filter:none}
