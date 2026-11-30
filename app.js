@@ -672,7 +672,8 @@ function renderToday() {
     <div class="parts" style="--cols:${cols}">${tiles}</div>
     <div class="part-head"><b>${esc(partFull(part))}</b></div>
     ${all.length ? `<div class="list">${[...open, ...closed].map((h) => habitRow(h, k)).join('')}</div>`
-      : `<div class="card empty"><div class="e">${ico('cloudsun')}</div>${empty}</div>`}`;
+      : `<div class="card empty"><div class="e">${ico('cloudsun')}</div>${empty}</div>`}
+    <button class="list-add" data-action="new-habit" data-part="${esc(part.id)}" aria-label="Новое дело: ${esc(partFull(part))}">${ICON_PLUS}</button>`;
 }
 
 /* ----- Настройка плитки (долгое нажатие) ----- */
@@ -939,7 +940,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 44</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 45</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -1575,7 +1576,7 @@ function goalBuilderHtml() {
     body = `<div class="group" style="margin-top:14px">
         <label class="cell">Дело<select id="gb-habit">${opts}</select></label>
         <label class="cell">Сколько дней<input id="gb-target" inputmode="numeric" placeholder="30" value="${esc(b.target)}"></label></div>
-      <div class="hint">${b.habitId === '__new' ? `Дело «${esc(b.newHabit.name)}» появится на экране «Сегодня».` : opts ? 'Каждый день, когда дело отмечено, засчитывается сам.' : 'Сначала добавьте дело на экране «Сегодня» (кнопка «+»).'}</div>`;
+      <div class="hint">${b.habitId === '__new' ? `Дело «${esc(b.newHabit.name)}» появится на экране «Сегодня».` : opts ? 'Каждый день, когда дело отмечено, засчитывается сам.' : 'Сначала добавьте дело на экране «Сегодня» (плюсик под списком дел).'}</div>`;
   } else if (selfTimed(kind)) {
     body = selfTimedFields('gb', kind, b);
   } else {
@@ -2042,7 +2043,7 @@ function goalEditorHtml() {
     fields = `<div class="group" style="margin-top:12px">
         <label class="cell">Дело<select id="g-habit">${hs.map((h) => `<option value="${h.id}" ${g.habitId === h.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></label>
         <label class="cell">Сколько дней<input id="g-target" inputmode="numeric" placeholder="60" value="${g.target || ''}"></label></div>
-      ${hs.length ? '' : '<div class="hint">Сначала добавьте дело на экране «Сегодня» (кнопка «+»).</div>'}`;
+      ${hs.length ? '' : '<div class="hint">Сначала добавьте дело на экране «Сегодня» (плюсик под списком дел).</div>'}`;
   } else if (kind === 'weight') {
     const w = wSorted()[0];
     fields = `<div class="group" style="margin-top:12px"><label class="cell">Целевой вес, кг<input id="g-target" inputmode="decimal" placeholder="80" value="${g.target ? fmtKg(g.target) : ''}"></label></div>
@@ -4169,7 +4170,7 @@ document.addEventListener('click', (ev) => {
       setSkip(h, k, r.trim() || 'Без причины'); commit(lv); closeSheet(); toast('Пропуск записан'); } break;
 
     /* редактор дела */
-    case 'new-habit': openHabitEditor(null); break;
+    case 'new-habit': openHabitEditor(null, el.dataset.part); break;
     case 'edit-habit': openHabitEditor(id); break;
     case 'seg': {
       syncHabitFields();
@@ -4296,16 +4297,13 @@ document.addEventListener('click', (ev) => {
     }
     case 'quick-add': openSheet(`<div class="sheet-head"><span style="width:60px"></span><div class="sheet-title">Добавить</div><button class="link" data-action="close-sheet" style="width:60px;text-align:right">Закрыть</button></div>
       <div class="qa-grid">
-        <button class="qa" data-action="qa-go" data-v="new-habit"><span class="t-ic">${ico('plussquare')}</span>Новое дело</button>
         <button class="qa" data-action="qa-go" data-v="tk-new"><span class="t-ic">${ico('list')}</span>Новое задание</button>
-        <button class="qa" data-action="qa-go" data-v="pt-new"><span class="t-ic">${ico('table')}</span>Новая плитка</button>
         <button class="qa" data-action="qa-go" data-v="bp-new"><span class="t-ic red">${ico('heartpulse')}</span>Давление</button>
         <button class="qa" data-action="qa-go" data-v="w-new"><span class="t-ic blue">${ico('scale')}</span>Вес</button>
-        <button class="qa" data-action="qa-go" data-v="z5"><span class="t-ic">${ico('sun')}</span>Зарядка 5 мин</button>
       </div>`); break;
     case 'qa-go': {
       const v = el.dataset.v; closeSheet();
-      setTimeout(() => { if (v === 'new-habit') openHabitEditor(null); else if (v === 'tk-new') openTask(null); else if (v === 'pt-new') openPartForm('new'); else if (v === 'bp-new') openBpEditor(null); else if (v === 'w-new') openWeightEditor(null); else goWorkout('z5'); }, 330);
+      setTimeout(() => { if (v === 'tk-new') openTask(null); else if (v === 'bp-new') openBpEditor(null); else if (v === 'w-new') openWeightEditor(null); }, 330);
       break;
     }
     case 'open-settings': ui.prevTab = ui.tab; ui.tab = 'settings'; showPage(); break;
