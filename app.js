@@ -934,7 +934,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 48</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 49</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -1283,8 +1283,7 @@ function bpEditorHtml() {
       <div class="slash">/</div>
       <label><span>Нижнее</span><input id="b-dia" type="number" inputmode="numeric" min="30" max="180" placeholder="80" value="${e.dia || ''}"></label>
       <label class="pulse"><span>Пульс</span><input id="b-pulse" type="number" inputmode="numeric" min="30" max="220" placeholder="70" value="${e.pulse || ''}"></label>
-      <div class="bp-checks" role="group" aria-label="Отметки">${BP_MARKS.map(([k, n]) => `<button class="bp-check ${k} ${e[k] ? 'on' : ''}" data-action="bp-mark" data-v="${k}" role="checkbox" aria-checked="${!!e[k]}" aria-label="${n}">
-        <span class="bp-cn">${n}</span><span class="bp-cb">${ico(k)}<i>${ICON_CHECK}</i></span></button>`).join('')}</div>
+      <div class="bp-checks" role="group" aria-label="Отметки">${BP_MARKS.map(([k, n]) => `<button class="bp-check ${k} ${e[k] ? 'on' : ''}" data-action="bp-mark" data-v="${k}" role="checkbox" aria-checked="${!!e[k]}" aria-label="${n}">${ico(k)}</button>`).join('')}</div>
     </div>
     <div class="hint">Числа — как на экране тонометра: SYS (верхнее), DIA (нижнее), PUL (пульс). Пульс можно не заполнять.</div>
     <div class="group" style="margin-top:18px"><label class="cell">Когда<input id="b-when" type="datetime-local" value="${when}"></label></div>
