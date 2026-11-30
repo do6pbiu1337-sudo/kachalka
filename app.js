@@ -56,7 +56,7 @@ const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 
 /* ---------- Двухцветные значки (версия 38) ----------
    Линии и полупрозрачная заливка рисуются цветом текста (currentColor), поэтому сами подстраиваются под тему и акцент.
-   77 значков — Phosphor Icons 2.1.1 (MIT, текст лицензии: icons/PHOSPHOR-LICENSE.txt), линии сделаны чуть толще.
+   78 значков — Phosphor Icons 2.1.1 (MIT, текст лицензии: icons/PHOSPHOR-LICENSE.txt), линии сделаны чуть толще.
    11 нарисованы для приложения: toothbrush, apple, scale, sunrise, sunset, gem, squat, pushup, plank, stretch, back. */
 const IC = {
   toothbrush: '<g opacity=".2"><g transform="rotate(-45 128 128)"><path d="M168,116V76h64v40Z"/></g></g><g fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(-45 128 128)"><rect x="4" y="116" width="248" height="32" rx="16"/><path d="M168,116V84a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v32M200,76v40"/></g></g>',
@@ -132,6 +132,8 @@ const IC = {
   bell: '<path d="M208,192H48a8,8,0,0,1-6.88-12C47.71,168.6,56,139.81,56,104a72,72,0,0,1,144,0c0,35.82,8.3,64.6,14.9,76A8,8,0,0,1,208,192Z" opacity="0.2"/><path d="M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z"/>',
   bellslash: '<path d="M208,192H48a8,8,0,0,1-6.88-12C47.71,168.6,56,139.81,56,104a72,72,0,0,1,144,0c0,35.82,8.3,64.6,14.9,76A8,8,0,0,1,208,192Z" opacity="0.2"/><path d="M53.92,34.62A8,8,0,1,0,42.08,45.38L58.82,63.8A79.59,79.59,0,0,0,48,104c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.8a40,40,0,0,0,78.4,0h15.44l19.44,21.38a8,8,0,1,0,11.84-10.76ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a63.65,63.65,0,0,1,6.26-27.62L168.09,184Zm166-4.73a8.13,8.13,0,0,1-2.93.55,8,8,0,0,1-7.44-5.08C196.35,156.19,192,129.75,192,104A64,64,0,0,0,96.43,48.31a8,8,0,0,1-7.9-13.91A80,80,0,0,1,208,104c0,35.35,8.05,58.59,10.52,64.88A8,8,0,0,1,214,179.25Z"/>',
   send: '<path d="M223.69,42.18l-58.22,192a8,8,0,0,1-14.92,1.25L108,148,20.58,105.45a8,8,0,0,1,1.25-14.92l192-58.22A8,8,0,0,1,223.69,42.18Z" opacity="0.2"/><path d="M227.32,28.68a16,16,0,0,0-15.66-4.08l-.15,0L19.57,82.84a16,16,0,0,0-2.49,29.8L102,154l41.3,84.87A15.86,15.86,0,0,0,157.74,248q.69,0,1.38-.06a15.88,15.88,0,0,0,14-11.51l58.2-191.94c0-.05,0-.1,0-.15A16,16,0,0,0,227.32,28.68ZM157.83,231.85l-.05.14,0-.07-40.06-82.3,48-48a8,8,0,0,0-11.31-11.31l-48,48L24.08,98.25l-.07,0,.14,0L216,40Z"/>',
+  beer: '<path d="M160,160l-56,56L40,152,96,96Z" opacity="0.2"/><path d="M245.66,42.34l-32-32a8,8,0,0,0-11.32,11.32l1.48,1.47L148.65,64.51l-38.22,7.65a8.05,8.05,0,0,0-4.09,2.18L23,157.66a24,24,0,0,0,0,33.94L64.4,233a24,24,0,0,0,33.94,0l83.32-83.31a8,8,0,0,0,2.18-4.09l7.65-38.22,41.38-55.17,1.47,1.48a8,8,0,0,0,11.32-11.32ZM104,204.69,51.31,152,96,107.31,148.69,160ZM81.37,224a7.94,7.94,0,0,1-5.65-2.34L34.34,180.28a8,8,0,0,1,0-11.31L40,163.31,92.69,216,87,221.66A8,8,0,0,1,81.37,224ZM177.6,99.2a7.92,7.92,0,0,0-1.44,3.23l-7.53,37.63L160,148.69,107.31,96l8.63-8.63,37.63-7.53a7.92,7.92,0,0,0,3.23-1.44l58.45-43.84,6.19,6.19Z"/>',
+  weed: '<path d="M130.0,178.0L137.3,152.4L136.5,139.6L145.0,117.2L141.3,104.4L142.6,82.0L138.2,70.8L136.5,50.0L128.0,18.0L119.5,50.0L117.8,70.8L113.4,82.0L114.7,104.4L111.0,117.2L119.5,139.6L118.7,152.4L126.0,178.0ZM129.7,176.9L122.9,155.6L116.2,147.1L112.0,127.4L103.2,120.4L93.7,104.1L85.3,98.5L74.3,84.9L53.1,66.9L61.8,93.3L70.3,108.6L72.3,118.6L83.8,133.4L87.1,144.2L103.8,155.5L109.2,164.8L126.3,179.1ZM129.7,179.1L146.8,164.8L152.2,155.5L168.9,144.2L172.2,133.4L183.7,118.6L185.7,108.6L194.2,93.3L202.9,66.9L181.7,84.9L170.7,98.5L162.3,104.1L152.8,120.4L144.0,127.4L139.8,147.1L133.1,155.6L126.3,176.9ZM128.7,176.1L115.5,165.3L107.7,162.8L96.9,151.4L88.3,151.0L75.4,144.7L67.6,145.2L54.8,141.4L33.4,139.8L49.9,153.5L61.7,159.6L67.1,165.4L80.7,169.8L87.2,175.5L102.9,174.9L110.2,178.5L127.3,179.9ZM128.7,179.9L145.8,178.5L153.1,174.9L168.8,175.5L175.3,169.8L188.9,165.4L194.3,159.6L206.1,153.5L222.6,139.8L201.2,141.4L188.4,145.2L180.6,144.7L167.7,151.0L159.1,151.4L148.3,162.8L140.5,165.3L127.3,176.1ZM127.5,176.1L117.2,175.6L112.5,177.2L103.0,175.0L98.6,178.1L90.0,179.5L86.4,182.8L78.8,185.6L67.8,193.0L81.0,194.4L89.0,193.3L93.8,194.5L102.0,191.7L107.3,192.4L114.7,186.0L119.6,185.2L128.5,179.9ZM127.5,179.9L136.4,185.2L141.3,186.0L148.7,192.4L154.0,191.7L162.2,194.5L167.0,193.3L175.0,194.4L188.2,193.0L177.2,185.6L169.6,182.8L166.0,179.5L157.4,178.1L153.0,175.0L143.5,177.2L138.8,175.6L128.5,176.1Z"/><path d="M122,174h12l4,66a6,6,0,0,1-12,2Z"/>',
   doc: '<path d="M208,88H152V32Z" opacity="0.2"/><path d="M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z"/>',
   table: '<path d="M88,104v96H32V104Z" opacity="0.2"/><path d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM40,112H80v32H40Zm56,0H216v32H96ZM216,64V96H40V64ZM40,160H80v32H40Zm176,32H96V160H216v32Z"/>',
   share: '<path d="M208,104V216H48V104Z" opacity="0.2"/><path d="M216,112v96a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V112A16,16,0,0,1,56,96H80a8,8,0,0,1,0,16H56v96H200V112H176a8,8,0,0,1,0-16h24A16,16,0,0,1,216,112ZM93.66,69.66,120,43.31V136a8,8,0,0,0,16,0V43.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,93.66,69.66Z"/>',
@@ -932,7 +934,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 47</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 48</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -1107,7 +1109,8 @@ async function pushTest() {
 
 /* =========================================================
    ДНЕВНИК ДАВЛЕНИЯ (часть 3)
-   Записи хранятся только в телефоне: S.bp = [{ id, ts, sys, dia, pulse }]
+   Записи хранятся только в телефоне: S.bp = [{ id, ts, sys, dia, pulse, beer, weed }]
+   beer и weed — отметки, есть только если их поставили
    ========================================================= */
 const BP_POINTS = 5;        // очки за измерение…
 const BP_POINTS_PER_DAY = 2; // …но не больше двух раз в день
@@ -1140,6 +1143,8 @@ function openBpCrisis() {
     <button class="btn primary" data-action="bp-new">Измерить ещё раз</button><button class="btn plain" data-action="close-sheet">Закрыть</button></div>`);
 }
 const bpBadge = (lv) => `<span class="bp-badge lv-${lv.id}"><i>${lv.icon}</i>${lv.name}</span>`;
+const BP_MARKS = [['beer', 'Пиво'], ['weed', 'Трава']];
+const bpMarks = (e) => { const on = BP_MARKS.filter(([k]) => e[k]); return on.length ? `<span class="bp-marks">${on.map(([k, n]) => `<span class="bp-m ${k}" role="img" aria-label="${n}">${ico(k)}</span>`).join('')}</span>` : ''; };
 const bpSorted = () => S.bp.slice().sort((a, b) => b.ts - a.ts);
 const bpInRange = () => { const from = Date.now() - ui.bpRange * 86400000; return bpSorted().filter((e) => e.ts >= from); };
 const avg = (arr) => (arr.length ? Math.round(arr.reduce((s, x) => s + x, 0) / arr.length) : 0);
@@ -1147,7 +1152,7 @@ const fmtBpTime = (ts) => { const d = new Date(ts); return `${d.getDate()} ${MON
 const bpMeasuredToday = () => S.bp.some((e) => dkey(new Date(e.ts)) === todayKey());
 
 function renderBp() {
-  const all = bpSorted(), list = bpInRange(), last = all[0];
+  const all = bpSorted(), last = all[0];
   const head = `<header class="sub-header"><button class="link back" data-action="health-view" data-v="main">‹ Здоровье</button></header>
     <h1 class="sub-title">Давление</h1>${bpCrisisCard()}`;
   const remind = `<div class="section-title">Напоминание</div>
@@ -1159,55 +1164,89 @@ function renderBp() {
       <button class="btn primary" data-action="bp-new">Записать давление</button></div>` + remind;
   }
   const lv = bpLevel(last.sys, last.dia);
-  const ranges = [[7, 'Неделя'], [30, 'Месяц'], [90, '3 месяца']]
-    .map(([v, l]) => `<button class="${ui.bpRange === v ? 'on' : ''}" data-action="bp-range" data-v="${v}">${l}</button>`).join('');
-  const sys = list.map((e) => e.sys), dia = list.map((e) => e.dia), pul = list.map((e) => e.pulse).filter(Boolean);
-  const okPct = list.length ? Math.round(list.filter((e) => bpLevel(e.sys, e.dia).id === 'ok').length / list.length * 100) : 0;
+  const shown = all.slice(0, ui.bpN || 30);
   return head + `
     <div class="card bp-last" data-action="bp-edit" data-id="${last.id}">
       <div class="eyebrow">Последнее · ${fmtStamp(last.ts)}</div>
       <div class="bp-big"><b>${last.sys}/${last.dia}</b>${last.pulse ? `<span>пульс ${last.pulse}</span>` : ''}</div>
-      ${bpBadge(lv)}
+      <div class="bp-foot">${bpBadge(lv)}${bpMarks(last)}</div>
     </div>
     <button class="btn primary" data-action="bp-new">Записать давление</button>
 
-    <div class="seg" style="margin-top:22px">${ranges}</div>
-    ${list.length ? `
+    <div class="group" style="margin-top:14px">
+      <button class="set-row" data-action="bp-stat"><span class="ic">${ico('table')}</span><span class="lbl">Статистика<span class="bp-st-sub">График, средние и отчёт врачу</span></span><span class="chev">›</span></button>
+    </div>
+
+    ${remind}
+
+    <div class="section-title">Записи</div>
+    <div class="hint" style="margin-top:0;margin-bottom:10px">Чтобы удалить запись, сдвиньте её влево.</div>
+    <div class="list hist-list">${shown.map((e) => {
+      const l = bpLevel(e.sys, e.dia);
+      return `<div class="sw"><button class="sw-del" data-action="bp-delete" data-id="${e.id}" aria-label="Удалить измерение ${e.sys}/${e.dia}">${ico('trash')}<span>Удалить</span></button>
+      <div class="row" data-action="bp-edit" data-id="${e.id}">
+        <div class="row-main"><div class="row-title"><span class="t bp-val">${e.sys}/${e.dia}</span>${e.pulse ? `<span class="bp-pulse">${ico('heart', 'sm')} ${e.pulse}</span>` : ''}</div>
+          <div class="row-sub bp-when">${fmtBpTime(e.ts)}${bpMarks(e)}</div></div>${bpBadge(l)}</div></div>`;
+    }).join('')}</div>
+    ${all.length > shown.length ? `<button class="btn plain" data-action="bp-more">Показать ещё (${fmtNum(all.length - shown.length)})</button>` : ''}
+    <div class="hint">Цвет — по общепринятым границам: норма до 130/85, повышенное до 140/90, высокое от 140/90, очень высокое от 160/100. Это подсказка, а не диагноз — решения принимает врач.</div>`;
+}
+
+// Окно «Статистика»: всё считается за выбранный период
+function bpStatHtml() {
+  const list = bpInRange(), n = list.length;
+  const ranges = [[7, 'Неделя'], [30, 'Месяц'], [90, '3 месяца']]
+    .map(([v, l]) => `<button class="${ui.bpRange === v ? 'on' : ''}" data-action="bp-range" data-v="${v}">${l}</button>`).join('');
+  const top = `<div class="sheet-head"><span style="width:60px"></span><div class="sheet-title">Статистика</div><button class="link strong" data-action="close-sheet" style="width:60px;text-align:right">Готово</button></div>
+    <div class="seg bp-seg">${ranges}</div>`;
+  if (!n) return `${top}<div class="card empty" style="margin-top:12px"><div class="e">${ico('stethoscope')}</div>За этот период измерений нет</div>`;
+  const times = (k) => `${k} ${plural(k, 'измерение', 'измерения', 'измерений')}`;
+  const pair = (l) => `${avg(l.map((e) => e.sys))}/${avg(l.map((e) => e.dia))}`;
+  const row = (name, v) => `<tr><th scope="row">${name}</th>${v.length ? `<td>${avg(v)}</td><td>${Math.max(...v)}</td><td>${Math.min(...v)}</td>` : '<td>—</td><td>—</td><td>—</td>'}</tr>`;
+  const lvs = BP_LEVELS.map((l) => [l, list.filter((e) => bpLevel(e.sys, e.dia).id === l.id).length]);
+  const ok = lvs.find(([l]) => l.id === 'ok')[1];
+  const hour = (e) => new Date(e.ts).getHours();
+  const line = (name, l) => `<div class="cell"><span>${name}</span><span class="bp-st-v"><b>${l.length ? pair(l) : '—'}</b><small>${times(l.length)}</small></span></div>`;
+  const day = [['Утром, до 12:00', 0, 12], ['Днём, 12:00–18:00', 12, 18], ['Вечером, после 18:00', 18, 24]]
+    .map(([name, a, b]) => line(name, list.filter((e) => hour(e) >= a && hour(e) < b))).join('');
+  const marked = BP_MARKS.map(([k, name]) => [k, name, list.filter((e) => e[k])]).filter(([, , l]) => l.length);
+  const clean = list.filter((e) => !BP_MARKS.some(([k]) => e[k]));
+  return `${top}
+    <div class="stats3 bp-st-top">
+      <div class="stat"><b>${pair(list)}</b><span>среднее</span></div>
+      <div class="stat"><b>${Math.round(ok / n * 100)}%</b><span>в норме: ${ok} из ${n}</span></div>
+      <div class="stat"><b>${n}</b><span>${plural(n, 'измерение', 'измерения', 'измерений')}</span></div>
+    </div>
     <div class="card bp-chart-card">
       <div class="bp-legend"><span><i class="sw sys"></i>Верхнее</span><span><i class="sw dia"></i>Нижнее</span><span class="ref">- - граница 140 / 90</span></div>
       ${bpChart(list)}
       <div class="bp-tip" id="bp-tip">Нажмите на точку, чтобы увидеть измерение</div>
     </div>
-    <div class="stats3" style="margin-top:10px">
-      <div class="stat"><b>${avg(sys)}/${avg(dia)}</b><span>в среднем</span></div>
-      <div class="stat"><b>${pul.length ? avg(pul) : '—'}</b><span>средний пульс</span></div>
-      <div class="stat"><b>${okPct}%</b><span>в норме</span></div>
-    </div>
-    <div class="stats3" style="margin-top:10px">
-      <div class="stat"><b>${Math.max(...sys)}/${Math.max(...dia)}</b><span>самое высокое</span></div>
-      <div class="stat"><b>${Math.min(...sys)}/${Math.min(...dia)}</b><span>самое низкое</span></div>
-      <div class="stat"><b>${list.length}</b><span>${plural(list.length, 'измерение', 'измерения', 'измерений')}</span></div>
-    </div>` : '<div class="card empty" style="margin-top:10px">За этот период измерений нет</div>'}
+
+    <div class="section-title">Показатели</div>
+    <div class="card bp-st-card"><table class="bp-st-t">
+      <tr><td></td><th scope="col">Среднее</th><th scope="col">Высокое</th><th scope="col">Низкое</th></tr>
+      ${row('Верхнее', list.map((e) => e.sys))}${row('Нижнее', list.map((e) => e.dia))}${row('Пульс', list.map((e) => e.pulse).filter(Boolean))}
+    </table></div>
+    <div class="hint">Самое высокое и самое низкое считаются для каждой строки отдельно и могут быть из разных измерений.</div>
+
+    <div class="section-title">Сколько измерений</div>
+    <div class="card bp-st-card">${lvs.map(([l, k]) => `<div class="bp-st-l"><div>${bpBadge(l)}<span><b>${k}</b> · ${Math.round(k / n * 100)}%</span></div>
+      <div class="bp-st-bar"><i class="lv-${l.id}" style="width:${(k / n * 100).toFixed(1)}%"></i></div></div>`).join('')}</div>
+
+    <div class="section-title">Среднее по времени дня</div>
+    <div class="group">${day}</div>
+
+    ${marked.length ? `<div class="section-title">Среднее с отметками</div>
+    <div class="group">${marked.map(([k, name, l]) => line(`<span class="bp-m ${k}">${ico(k)}</span> ${name}`, l)).join('')}${line('Без отметок', clean)}</div>
+    <div class="hint">${marked.length > 1 ? 'Если стоят обе отметки, измерение входит в обе строки. ' : ''}Это просто сравнение записей: по нему нельзя понять, почему давление изменилось.</div>` : ''}
 
     <div class="section-title">Для врача</div>
     <div class="group">
       <button class="set-row" data-action="bp-pdf"><span class="ic">${ico('doc')}</span><span class="lbl">Отчёт PDF</span><span class="chev">›</span></button>
       <button class="set-row" data-action="bp-csv"><span class="ic">${ico('table')}</span><span class="lbl">Таблица для Excel</span><span class="chev">›</span></button>
     </div>
-    <div class="hint">В отчёт попадает выбранный период (${ui.bpRange} дней). Для PDF откроется окно печати: нажмите «Поделиться» → «Сохранить в Файлы» или отправьте врачу.</div>
-
-    ${remind}
-
-    <div class="section-title">Записи</div>
-    <div class="hint" style="margin-top:0;margin-bottom:10px">Чтобы удалить запись, сдвиньте её влево.</div>
-    <div class="list hist-list">${(list.length ? list : all.slice(0, 10)).slice(0, 100).map((e) => {
-      const l = bpLevel(e.sys, e.dia);
-      return `<div class="sw"><button class="sw-del" data-action="bp-delete" data-id="${e.id}" aria-label="Удалить измерение ${e.sys}/${e.dia}">${ico('trash')}<span>Удалить</span></button>
-      <div class="row" data-action="bp-edit" data-id="${e.id}">
-        <div class="row-main"><div class="row-title"><span class="t bp-val">${e.sys}/${e.dia}</span>${e.pulse ? `<span class="bp-pulse">${ico('heart', 'sm')} ${e.pulse}</span>` : ''}</div>
-          <div class="row-sub">${fmtBpTime(e.ts)}</div></div>${bpBadge(l)}</div></div>`;
-    }).join('')}</div>
-    <div class="hint">Цвет — по общепринятым границам: норма до 130/85, повышенное до 140/90, высокое от 140/90, очень высокое от 160/100. Это подсказка, а не диагноз — решения принимает врач.</div>`;
+    <div class="hint">В отчёт попадает выбранный период (${ui.bpRange} дней), отметки «Пиво» и «Трава» в него не попадают. Для PDF откроется окно печати: нажмите «Поделиться» → «Сохранить в Файлы» или отправьте врачу.</div>`;
 }
 
 // График: две линии (верхнее и нижнее), одна ось, пунктир — граница 140/90
@@ -1244,6 +1283,8 @@ function bpEditorHtml() {
       <div class="slash">/</div>
       <label><span>Нижнее</span><input id="b-dia" type="number" inputmode="numeric" min="30" max="180" placeholder="80" value="${e.dia || ''}"></label>
       <label class="pulse"><span>Пульс</span><input id="b-pulse" type="number" inputmode="numeric" min="30" max="220" placeholder="70" value="${e.pulse || ''}"></label>
+      <div class="bp-checks" role="group" aria-label="Отметки">${BP_MARKS.map(([k, n]) => `<button class="bp-check ${k} ${e[k] ? 'on' : ''}" data-action="bp-mark" data-v="${k}" role="checkbox" aria-checked="${!!e[k]}" aria-label="${n}">
+        <span class="bp-cn">${n}</span><span class="bp-cb">${ico(k)}<i>${ICON_CHECK}</i></span></button>`).join('')}</div>
     </div>
     <div class="hint">Числа — как на экране тонометра: SYS (верхнее), DIA (нижнее), PUL (пульс). Пульс можно не заполнять.</div>
     <div class="group" style="margin-top:18px"><label class="cell">Когда<input id="b-when" type="datetime-local" value="${when}"></label></div>
@@ -1284,6 +1325,7 @@ function saveBp(lvBefore) {
   if (whenVal) { const [dd, tt] = whenVal.split('T'); const p = parseKey(dd); const [hh, mm] = tt.split(':').map(Number); p.setHours(hh, mm, 0, 0); ts = p.getTime(); }
   if (ts > Date.now() + 5 * 60000) { toast('Время измерения ещё не наступило'); return; }
   const rec = { id: ui.bpEdit.id || uid(), ts, sys, dia, pulse: pulse || 0 };
+  BP_MARKS.forEach(([k]) => { if (ui.bpEdit[k]) rec[k] = true; });
   const isNew = !ui.bpEdit.id;
   if (isNew) {
     S.bp.push(rec);
@@ -1291,7 +1333,8 @@ function saveBp(lvBefore) {
     const paid = S.ledger.filter((l) => l.kind === 'bp' && l.date === day).length;
     if (paid < BP_POINTS_PER_DAY) addLedger({ kind: 'bp', ref: 'bp|' + rec.id, date: day, amount: BP_POINTS, note: '🩺 Измерение давления' });
   } else {
-    Object.assign(S.bp.find((x) => x.id === rec.id), rec);
+    const old = S.bp.find((x) => x.id === rec.id);
+    if (old) { BP_MARKS.forEach(([k]) => delete old[k]); Object.assign(old, rec); }
   }
   ui.bpEdit = null; closeSheet();
   if (bpCrisis(rec) && (bpCrisisNow() || {}).id === rec.id) { save(); render(); openBpCrisis(); return; } // без поздравлений поверх предупреждения
@@ -1774,7 +1817,7 @@ function renderHealth() {
   const b30 = bAll.filter((e) => e.ts >= Date.now() - 30 * 86400000).reverse();
   const bpCard = `<div class="h-card" data-action="health-view" data-v="bp">
       <div class="h-top"><span class="h-ic red">${ico('heartpulse')}</span><span class="h-name">Давление</span><span class="h-when">${b ? fmtStamp(b.ts) : ''}</span><span class="chev">›</span></div>
-      ${b ? `<div class="h-val"><b>${b.sys}/${b.dia}</b>${b.pulse ? `<span>пульс ${b.pulse}</span>` : ''}</div>
+      ${b ? `<div class="h-val"><b>${b.sys}/${b.dia}</b>${b.pulse ? `<span>пульс ${b.pulse}</span>` : ''}${bpMarks(b)}</div>
         <div class="h-foot">${bpBadge(bpLevel(b.sys, b.dia))}${sparkline(b30.map((e) => e.sys))}</div>`
         : '<div class="h-val"><b class="dim">—</b><span>записей пока нет</span></div>'}
       <button class="btn primary h-add" data-action="bp-new">Записать давление</button></div>`;
@@ -4363,6 +4406,13 @@ document.addEventListener('click', (ev) => {
     case 'bp-new': openBpEditor(null); break;
     case 'bp-edit': openBpEditor(id); break;
     case 'bp-save': saveBp(lv); break;
+    case 'bp-mark': {
+      const b = ui.bpEdit, v = el.dataset.v; if (!b) break;
+      b[v] = !b[v]; el.classList.toggle('on', b[v]); el.setAttribute('aria-checked', b[v]);
+      break;
+    }
+    case 'bp-stat': openSheet(bpStatHtml()); break;
+    case 'bp-more': ui.bpN = (ui.bpN || 30) + 30; render(); break;
     case 'bp-delete': {
       // id есть у кнопки в строке (свайп); в окне измерения берём открытую запись
       const bid = id || (ui.bpEdit && ui.bpEdit.id), be = S.bp.find((x) => x.id === bid); if (!be) break;
@@ -4371,10 +4421,10 @@ document.addEventListener('click', (ev) => {
       });
       break;
     }
-    case 'bp-range': ui.bpRange = Number(el.dataset.v); render(); break;
+    case 'bp-range': ui.bpRange = Number(el.dataset.v); updateSheet(bpStatHtml()); break;
     case 'bp-point': {
       const e = S.bp.find((x) => x.id === id); const tip = $('#bp-tip');
-      if (e && tip) tip.innerHTML = `<b>${e.sys}/${e.dia}</b>${e.pulse ? ' · пульс ' + e.pulse : ''} · ${fmtBpTime(e.ts)} · ${bpLevel(e.sys, e.dia).name}`;
+      if (e && tip) tip.innerHTML = `<b>${e.sys}/${e.dia}</b>${e.pulse ? ' · пульс ' + e.pulse : ''} · ${fmtBpTime(e.ts)} · ${bpLevel(e.sys, e.dia).name}${bpMarks(e)}`;
       break;
     }
     case 'bp-pdf': bpPdf(); break;
