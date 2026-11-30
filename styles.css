@@ -917,3 +917,8 @@ html[data-theme="night"] .icon-btn.gray{color:var(--accent)}
 .g-days span{font-size:15px;color:var(--text2)}
 .g-mv{color:var(--text2)}
 html[data-skin="light"] .g-mainbtn:not(.on){color:#8A5A00;border-color:rgba(138,90,0,.4)}
+
+/* ---------- версия 26: перетаскивание плиток ---------- */
+.parts{position:relative}
+.pt.lift{z-index:5;transition:none;box-shadow:0 12px 28px rgba(0,0,0,.35);outline:2px solid var(--accent);outline-offset:-1px}
+.parts.sorting .pt:not(.on){background:color-mix(in srgb,var(--sheet) 92%,var(--accent))}

@@ -869,7 +869,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 25</div>
+    <div class="about"><img src="icons/icon-180.png" alt="">Качалка · версия 26</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>`;
 }
 
@@ -2883,37 +2883,100 @@ function importData(file) {
   }, true);
 })();
 
-/* Долгое нажатие на плитку открывает её настройку. Сдвинули палец — это прокрутка, нажатие отменяется. */
-(function longPressTile() {
-  let timer = null, tile = null, x0 = 0, y0 = 0, fired = false, block = 0;
-  const cancel = () => { clearTimeout(timer); timer = null; if (tile) tile.classList.remove('press'); tile = null; };
-  const open = (el) => { fired = true; block = Date.now(); openPartMenu(el.dataset.v); };
+/* Удержали плитку полсекунды — она приподнимается.
+   Повели пальцем — плитка едет за ним, остальные расступаются; отпустили — порядок сохраняется.
+   Отпустили, не двигая, — открывается настройка. До подъёма движение пальца — обычная прокрутка. */
+(function holdTile() {
+  const HOLD = 500, SLOP = 10, START = 6;
+  let timer = null, tile = null, x0 = 0, y0 = 0, block = 0;
+  let drag = null; // { tiles, slots, from, to, moved }
+  const clear = () => { clearTimeout(timer); timer = null; if (tile) tile.classList.remove('press'); };
+  const shift = (el, a, b, extra = '') => { el.style.transform = `translate(${b.x - a.x}px,${b.y - a.y}px)${extra}`; };
+  // вернуть плитки на места без изменений
+  const reset = () => {
+    clear();
+    if (drag) { drag.tiles.forEach((t) => { t.style.transform = ''; t.classList.remove('lift'); }); drag.box.classList.remove('sorting'); }
+    drag = null; tile = null;
+  };
+  const lift = () => {
+    clear();
+    if (!tile || !tile.isConnected) { tile = null; return; }
+    const box = tile.parentElement, tiles = [...box.querySelectorAll('.pt')], from = tiles.indexOf(tile);
+    const slots = tiles.map((t) => ({ x: t.offsetLeft, y: t.offsetTop, w: t.offsetWidth, h: t.offsetHeight }));
+    drag = { box, tiles, slots, from, to: from, moved: false };
+    box.classList.add('sorting'); tile.classList.add('lift');
+    tile.style.transform = 'scale(1.08)';
+  };
+  const move = (dx, dy) => {
+    const { tiles, slots, from } = drag, me = slots[from];
+    tile.style.transform = `translate(${dx}px,${dy}px) scale(1.08)`;
+    // ближайшее место к середине плитки
+    const cx = me.x + dx + me.w / 2, cy = me.y + dy + me.h / 2;
+    let to = drag.to, best = Infinity;
+    slots.forEach((q, n) => { const r = Math.hypot(q.x + q.w / 2 - cx, q.y + q.h / 2 - cy); if (r < best) { best = r; to = n; } });
+    if (to === drag.to) return;
+    drag.to = to;
+    const order = tiles.map((t, n) => n).filter((n) => n !== from);
+    order.splice(to, 0, from);
+    order.forEach((n, place) => { if (n !== from) shift(tiles[n], slots[n], slots[place]); });
+    drag.order = order;
+  };
+  const drop = () => {
+    const { tiles, slots, from, to, order } = drag, el = tile, ids = order && to !== from ? order.map((n) => tiles[n].dataset.v) : null;
+    el.classList.remove('lift'); // плитка плавно встаёт на место
+    shift(el, slots[from], slots[to]);
+    const box = drag.box;
+    if (ids) { // порядок сохраняем сразу, а экран перерисовываем, когда плитка встанет
+      S.parts.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      save();
+    }
+    drag = null; tile = null;
+    setTimeout(() => {
+      if (!box.isConnected || drag) return;
+      if (ids) render(); else { el.style.transform = ''; box.classList.remove('sorting'); }
+    }, 220);
+  };
   document.addEventListener('touchstart', (e) => {
-    cancel(); fired = false;
+    reset();
     const el = e.target.closest('.pt');
     if (!el || e.touches.length > 1) return;
+    if (el.parentElement.classList.contains('sorting')) { render(); return; } // прошлая плитка ещё встаёт на место
     tile = el; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
     el.classList.add('press');
-    timer = setTimeout(() => { cancel(); open(el); }, 500);
+    timer = setTimeout(lift, HOLD);
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
-    if (tile && Math.hypot(e.touches[0].clientX - x0, e.touches[0].clientY - y0) > 10) cancel();
-  }, { passive: true });
-  document.addEventListener('touchend', (e) => {
-    cancel();
-    if (fired) { fired = false; block = Date.now(); if (e.cancelable) e.preventDefault(); }
+    if (!tile) return;
+    const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
+    if (!drag) { if (Math.hypot(dx, dy) > SLOP) { clear(); tile = null; } return; }
+    if (e.cancelable) e.preventDefault(); // экран не прокручивается, пока держим плитку
+    if (!tile.isConnected) { reset(); return; }
+    if (!drag.moved && Math.hypot(dx, dy) < START) return;
+    drag.moved = true;
+    move(dx, dy);
   }, { passive: false });
-  document.addEventListener('touchcancel', () => { cancel(); fired = false; });
+  document.addEventListener('touchend', (e) => {
+    clear();
+    if (!drag) { tile = null; return; }
+    if (e.cancelable) e.preventDefault(); // это не обычное нажатие
+    block = Date.now();
+    if (!tile.isConnected) { reset(); return; }
+    if (drag.moved) { drop(); return; }
+    const id = tile.dataset.v;
+    reset();
+    openPartMenu(id);
+  }, { passive: false });
+  document.addEventListener('touchcancel', reset);
   // на компьютере — правая кнопка мыши
   document.addEventListener('contextmenu', (e) => {
     const el = e.target.closest('.pt');
-    if (!el && !fired) return;
+    if (!el && !drag) return;
     e.preventDefault();
-    if (el && !fired && !timer) { openPartMenu(el.dataset.v); }
+    if (el && !drag && !tile) openPartMenu(el.dataset.v);
   });
-  // отпустили палец после долгого нажатия — это не обычное нажатие
   document.addEventListener('click', (e) => {
-    if (fired || Date.now() - block < 350) { if (e.isTrusted) { e.stopPropagation(); e.preventDefault(); } }
+    if (drag && !tile.isConnected) reset(); // экран обновился, пока держали плитку
+    if ((drag || Date.now() - block < 350) && e.isTrusted) { e.stopPropagation(); e.preventDefault(); }
   }, true);
 })();
 
