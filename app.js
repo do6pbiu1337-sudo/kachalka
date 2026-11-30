@@ -162,7 +162,25 @@ const EMO2IC = {
   '🎧': 'headphones', '📱': 'phone', '📚': 'book', '🛍️': 'bag', '🎁': 'gift', '💆': 'sparkles', '🎣': 'fish', '🚗': 'car', '✈️': 'plane',
   '🏖️': 'umbrella', '🎟️': 'ticket', '🧸': 'gift', '⌚️': 'watch', '🍷': 'wine', '🎳': 'trophy',
 };
-const ico = (name, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[name] || IC.circle}</svg>`;
+/* Объёмные значки лежат в серой картинке icons/3d.webp (для мелких — icons/3d-s.webp): 11 в ряд, в том же порядке, что и в IC.
+   Цвет добавляют стили: он берётся из --accent и сам меняется вместе с темой (см. «версия 34» в styles.css).
+   Если порядок IC или картинка изменятся — пересобрать обе и увеличить ?v= в app.js, styles.css, sw.js и index.html.
+   Линии (svg) остаются запасным вариантом, если картинка не загрузилась. */
+const IC_COLS = 11, IC_POS = Object.fromEntries(Object.keys(IC).map((k, i) => [k, i]));
+const ico = (name, cls = '') => {
+  const k = IC[name] ? name : 'circle', i = IC_POS[k];
+  return `<i-3d class="ico ${cls}" style="--x:${i % IC_COLS};--y:${Math.floor(i / IC_COLS)}" aria-hidden="true"><svg class="i2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg></i-3d>`;
+};
+(function load3d() {
+  const root = document.documentElement, FLAG = 'kachalka.i3d';
+  const can = window.CSS && CSS.supports('background-blend-mode', 'hard-light') && (CSS.supports('mask-size', '10% 10%') || CSS.supports('-webkit-mask-size', '10% 10%'));
+  if (!can) return;
+  const remember = (v) => { try { if (v) localStorage.setItem(FLAG, '1'); else localStorage.removeItem(FLAG); } catch (e) { /* нет места */ } };
+  try { if (localStorage.getItem(FLAG)) root.classList.add('i3d'); } catch (e) { /* хранилище недоступно */ }
+  const load = (src) => new Promise((ok, no) => { const img = new Image(); img.onload = ok; img.onerror = no; img.src = src; });
+  Promise.all([load('icons/3d.webp?v=1'), load('icons/3d-s.webp?v=1')])
+    .then(() => { root.classList.add('i3d'); remember(true); }, () => { root.classList.remove('i3d'); remember(false); });
+})();
 const toIc = (v) => (IC[v] ? v : EMO2IC[v] || 'star');
 const glyph = (v, cls = '') => ico(toIc(v), cls);
 // Убрать эмодзи из старых подписей (например, в истории очков)
@@ -886,7 +904,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 33</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 34</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
     <div class="about-src">Ролики упражнений сделаны на основе моделей <a href="https://github.com/Z-Anatomy/The-blend" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0) и <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science (<a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" target="_blank" rel="noopener">CC BY-SA 2.1 Japan</a>). Изменения: части тела объединены, добавлены скелет, движения и цвет. Лицензия роликов — <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>`;
 }

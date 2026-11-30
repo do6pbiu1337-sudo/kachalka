@@ -4,10 +4,11 @@
 // Стратегия: сначала пробуем сеть (свежая версия), если её нет — берём из памяти.
 // Запрос в сеть идёт мимо кэша браузера (cache: 'no-cache'), чтобы новая версия
 // с GitHub приходила сразу, а не через 10 минут.
-const CACHE = 'kachalka-v35';
+const CACHE = 'kachalka-v36';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
-  './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'
+  './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
+  './icons/3d.webp?v=1', './icons/3d-s.webp?v=1'
 
 ];
 
@@ -30,6 +31,14 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   // Ролики упражнений скачивает и хранит само приложение
   if (/\/exercises\/.*\.mp4/.test(req.url)) return;
+  // Картинки со значками меняются только вместе с номером ?v=, поэтому сразу берём их из памяти
+  if (/\/icons\/3d(-s)?\.webp/.test(req.url)) {
+    e.respondWith(caches.match(req.url).then((r) => r || fetch(req.url).then((res) => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req.url, copy)); }
+      return res;
+    })));
+    return;
+  }
   // Запрос открытия страницы нельзя копировать с настройками — для него берём просто адрес
   const fresh = req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req, { cache: 'no-cache' });
   e.respondWith(
