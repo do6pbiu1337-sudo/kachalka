@@ -1030,3 +1030,17 @@ html[data-theme="night"] body::after{height:calc(120px + var(--bar-b))}
 .ex-steps li::marker{color:var(--accent);font-weight:700}
 .ex-feel{margin-top:10px;text-align:left;color:var(--text2)}
 .ex-hold{margin-top:10px;padding:10px 12px;border-radius:14px;text-align:left;font-weight:600;color:var(--text);background:color-mix(in srgb,var(--accent) 16%,transparent)}
+
+/* ---------- версия 41: безопасность ---------- */
+.mq-fix{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;color:#2A3350}
+.mq-fix .ico{width:56px;height:56px;color:#C4311F}
+.mq-fix b{font-size:20px}.mq-fix span{font-size:16px;line-height:1.4}
+.thumb.fixing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px;background:#E1E5EA;color:#2A3350;font-size:12px;line-height:1.2;text-align:center}
+.thumb.fixing .ico{width:30px;height:30px;color:#C4311F}
+.thumb.fixing.pl-img span,.thumb.fixing.sp-pimg span{display:none}
+.ex-safe{margin-top:10px;text-align:left;font-weight:600;color:var(--text)}
+.safe-card{margin:12px 0;font-size:15px;line-height:1.45;text-align:left}
+.safe-card p{margin:8px 0 4px}.safe-card ul{margin:0;padding-left:1.2em}.safe-card li+li{margin-top:3px}
+.sos-card{border:2px solid var(--red)!important}
+.sos-card p,.alert.sos p{margin:8px 0 0;line-height:1.45}
+.alert.sos .alert-emoji{color:var(--red)}.alert.sos .alert-text{text-align:left;color:var(--text)}

@@ -939,7 +939,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 40</div>
+    <div class="about"><img src="icons/icon-180.png?v=2" alt="">Ежедневник · версия 41</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -1133,6 +1133,19 @@ function bpLevel(sys, dia) {
   if (sys < 90 || dia < 60) return BP_LEVELS[0];
   return BP_LEVELS[1];
 }
+// Опасное давление: 180/120 и выше (Mayo Clinic, American Heart Association). Достаточно одного из двух чисел
+const bpCrisis = (e) => !!e && (e.sys >= 180 || e.dia >= 120);
+const bpFresh = (e) => !!e && Date.now() - e.ts < 24 * 3600000;
+const bpCrisisNow = () => { const e = bpSorted()[0]; return bpCrisis(e) && bpFresh(e) ? e : null; };
+const bpCrisisText = `<p><b>Сразу звоните 103 или 112 и не ждите повторного измерения</b>, если есть боль в груди или спине, одышка, слабость или онемение, нарушения речи или зрения, трудно ходить, сильная головная боль, спутанность сознания или судороги.</p>
+  <p>Если ничего этого нет: не тренируйтесь, посидите спокойно несколько минут и измерьте ещё раз. Если давление осталось таким же, <b>срочно свяжитесь с врачом</b>.</p>`;
+const bpCrisisCard = () => { const e = bpCrisisNow(); return e ? `<div class="card banner warn-card sos-card" role="alert"><div class="b-ico">${ico('warn')}</div><div style="flex:1"><b>Опасное давление: ${e.sys}/${e.dia}</b>${bpCrisisText}</div></div>` : ''; };
+function openBpCrisis() {
+  const e = bpCrisisNow(); if (!e) return;
+  openSheet(`<div class="alert sos"><div class="alert-emoji">${ico('warn')}</div><div class="alert-title">Опасное давление: ${e.sys}/${e.dia}</div>
+    <div class="alert-text">${bpCrisisText}</div>
+    <button class="btn primary" data-action="bp-new">Измерить ещё раз</button><button class="btn plain" data-action="close-sheet">Закрыть</button></div>`);
+}
 const bpBadge = (lv) => `<span class="bp-badge lv-${lv.id}"><i>${lv.icon}</i>${lv.name}</span>`;
 const bpSorted = () => S.bp.slice().sort((a, b) => b.ts - a.ts);
 const bpInRange = () => { const from = Date.now() - ui.bpRange * 86400000; return bpSorted().filter((e) => e.ts >= from); };
@@ -1143,7 +1156,7 @@ const bpMeasuredToday = () => S.bp.some((e) => dkey(new Date(e.ts)) === todayKey
 function renderBp() {
   const all = bpSorted(), list = bpInRange(), last = all[0];
   const head = `<header class="sub-header"><button class="link back" data-action="health-view" data-v="main">‹ Здоровье</button></header>
-    <h1 class="sub-title">Давление</h1>`;
+    <h1 class="sub-title">Давление</h1>${bpCrisisCard()}`;
   const remind = `<div class="section-title">Напоминание</div>
     <div class="group"><label class="cell">Напомнить измерить<input id="bp-remind" type="time" value="${S.settings.bp.remind}"></label></div>
     <div class="hint">${S.settings.bp.remind ? 'Если в этот день давление уже записано — напоминание не придёт. Чтобы выключить, сотрите время.' : 'Сейчас выключено. Выберите время, если хотите напоминание каждый день.'}
@@ -1287,7 +1300,9 @@ function saveBp(lvBefore) {
   } else {
     Object.assign(S.bp.find((x) => x.id === rec.id), rec);
   }
-  ui.bpEdit = null; closeSheet(); commit(lvBefore);
+  ui.bpEdit = null; closeSheet();
+  if (bpCrisis(rec) && (bpCrisisNow() || {}).id === rec.id) { save(); render(); openBpCrisis(); return; } // без поздравлений поверх предупреждения
+  commit(lvBefore);
   const lv = bpLevel(sys, dia);
   toast(`${sys}/${dia} — ${lv.name.toLowerCase()}`);
 }
@@ -1707,7 +1722,7 @@ function renderHealth() {
         : '<div class="h-val"><b class="dim">—</b><span>записей пока нет</span></div>'}
       <button class="btn primary h-add" data-action="w-new">Записать вес</button></div>`;
   return `<header class="lg-header"><div><div class="eyebrow">${WEEKDAYS[weekday(todayKey()) - 1]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>Здоровье</h1></div></header>
-    ${bpCard}${wCard}
+    ${bpCrisisCard()}${bpCard}${wCard}
     <div class="hint">Нажмите на карточку — откроются график, все записи, напоминание и отчёт для врача.</div>`;
 }
 
@@ -2057,33 +2072,33 @@ const EQUIP = { none: 'Без инвентаря', mat: 'На полу, ковр
 
 // Библиотека упражнений. t: 'reps' — на повторения, 'time' — на время. side: делать на каждую сторону
 const EX = {
-  march: { n: 'Ходьба на месте', eq: 'none', m: 'Разминка', t: 'time', d: 'Шагайте на месте, высоко поднимая колени и работая руками. Дышите спокойно.' },
-  armcircle: { n: 'Круги руками', eq: 'none', m: 'Разминка', t: 'time', s: ['Встаньте прямо, руки опущены.', 'Ведите прямые руки вперёд, вверх, назад и вниз — большим плавным кругом.', 'Половину времени делайте круги в эту сторону, половину — в обратную.'], f: 'Работают плечи. Без рывков; если больно, делайте круг меньше.' },
-  hiphinge: { n: 'Наклоны с прямой спиной', eq: 'none', m: 'Разминка', t: 'time', d: 'Руки на поясе, ноги на ширине плеч. Отводите таз назад и наклоняйтесь, спина прямая. Без рывков.' },
-  squat: { n: 'Приседания', eq: 'none', m: 'Ноги', t: 'reps', d: 'Ноги на ширине плеч, носки чуть врозь. Отводите таз назад, будто садитесь на стул. Колени смотрят туда же, куда носки, пятки не отрываются.' },
+  march: { n: 'Ходьба на месте', eq: 'none', m: 'Разминка', t: 'time', d: 'Шагайте на месте и работайте руками. Начните спокойно, с невысокими шагами, и понемногу поднимайте колени выше, насколько удобно. Дышите спокойно.' },
+  armcircle: { n: 'Круги руками', eq: 'none', m: 'Разминка', t: 'time', s: ['Встаньте прямо, плечи расслаблены.', 'Начните с маленьких медленных кругов и понемногу увеличивайте их, только пока удобно.', 'Руки далеко назад не заводите. Половину времени делайте круги в одну сторону, половину — в другую.'], f: 'Работают плечи. Если больно, уменьшите круг или остановитесь.' },
+  hiphinge: { n: 'Наклоны с прямой спиной', eq: 'none', m: 'Разминка', t: 'time', s: ['Ноги на ширине плеч, руки на поясе, колени чуть согнуты.', 'Отводите таз назад и наклоняйте прямую спину вперёд, примерно до середины пути к горизонтали или меньше.', 'Напрягите ягодицы и плавно вернитесь. Без рывков, спину не округляйте и не прогибайте.'], f: 'Тянет заднюю часть бёдер. Боли в пояснице быть не должно.' },
+  squat: { n: 'Приседания', eq: 'none', m: 'Ноги', t: 'reps', s: ['Встаньте чуть шире таза, носки немного врозь. Можно держаться за спинку устойчивого стула.', 'Отведите таз назад и немного согните колени, будто садитесь на высокий стул. Колени смотрят туда же, куда носки, пятки на полу.', 'Остановитесь на удобной глубине и плавно встаньте. Опускаться низко не нужно.'], f: 'Работают бёдра и ягодицы. Спина не округляется.' },
   lunge: { n: 'Выпады назад', eq: 'none', m: 'Ноги', t: 'reps', side: true, d: 'Шагните одной ногой назад и опуститесь, пока оба колена не согнутся примерно под прямым углом. Вернитесь. Если тяжело — держитесь за стену.' },
   bridge: { n: 'Ягодичный мостик', eq: 'mat', m: 'Ягодицы', t: 'reps', d: 'Лёжа на спине, колени согнуты, стопы на полу. Поднимайте таз вверх, сжимая ягодицы, на секунду задержитесь и опуститесь.' },
   calf: { n: 'Подъёмы на носки', eq: 'none', m: 'Икры', t: 'reps', d: 'Встаньте ровно, можно держаться за стену. Медленно поднимитесь на носки и так же медленно опуститесь.' },
-  wallpush: { n: 'Отжимания от стены', eq: 'none', m: 'Грудь, руки', t: 'reps', d: 'Руки на стене на уровне груди. Тело прямое. Сгибайте руки, приближая грудь к стене, и выпрямляйте.' },
+  wallpush: { n: 'Отжимания от стены', eq: 'none', m: 'Грудь, руки', t: 'reps', s: ['Встаньте лицом к стене на расстоянии вытянутых рук. Ладони на стене на уровне груди, пальцы вверх.', 'Тело прямое. Медленно согните руки, локти держите ближе к телу.', 'Приблизьтесь к стене, насколько удобно, и плавно вернитесь.'], f: 'Работают грудь и задняя часть плеч.' },
   kneepush: { n: 'Отжимания с колен', eq: 'mat', m: 'Грудь, руки', t: 'reps', d: 'Упор на ладони и колени, тело от колен до головы — прямая линия. Опускайтесь грудью к полу и выжимайте себя вверх.' },
-  plank: { n: 'Планка', eq: 'mat', m: 'Пресс', t: 'time', d: 'Упор на предплечья и носки (новичкам можно на колени). Тело прямое, живот подтянут. Дышите ровно.' },
-  sideplank: { n: 'Боковая планка с колен', eq: 'mat', m: 'Пресс', t: 'time', side: true, s: ['Лягте на бок, колени согните. Локоть под плечом, предплечье на полу.', 'Поднимите таз, чтобы от головы до коленей получилась прямая линия.', 'Держите, не опуская таз, и дышите спокойно. Потом смените сторону.'], f: 'Напрягается бок, который ближе к полу.', hold: true },
-  climber: { n: 'Скалолаз медленно', eq: 'mat', m: 'Всё тело', t: 'time', d: 'Упор лёжа на прямых руках. По очереди подтягивайте колени к груди. Медленно и под контролем, без прыжков.' },
+  plank: { n: 'Планка', eq: 'mat', m: 'Пресс', t: 'time', d: 'Упор на предплечья и носки (новичкам можно на колени). Тело прямое, живот подтянут, поясница не провисает. Не задерживайте дыхание. Не держится ровно — опустите колени или закончите раньше.' },
+  sideplank: { n: 'Боковая планка с колен', eq: 'mat', m: 'Пресс', t: 'time', side: true, s: ['Лягте на бок, колени согните. Локоть под плечом, предплечье на полу.', 'Приподнимите таз, чтобы от головы до коленей получилась прямая линия. Выше поднимать не нужно.', 'Держите, пока получается ровно, и спокойно дышите, не задерживая дыхание. Потом смените сторону.'], f: 'Напрягается бок, который ближе к полу. Боли в плече и спине быть не должно.', hold: true },
+  climber: { n: 'Скалолаз медленно', eq: 'mat', m: 'Всё тело', t: 'time', d: 'Упор лёжа на прямых руках. Плечи над ладонями. По очереди подтягивайте колени вперёд, только насколько удобно: доставать до груди не нужно. Медленно, без прыжков, поясница не провисает.' },
   sidestep: { n: 'Шаги в сторону с руками', eq: 'none', m: 'Кардио', t: 'time', d: 'Шаг вправо — руки вверх, приставили ногу — руки вниз. Затем влево. Лёгкая замена прыжкам «звёздочка».' },
-  crunch: { n: 'Скручивания', eq: 'mat', m: 'Пресс', t: 'reps', s: ['Лягте на спину, колени согните, стопы на полу, ладони на груди.', 'На выдохе поднимите голову и лопатки. Поясница остаётся на полу, полностью садиться не нужно.', 'Задержитесь на секунду и медленно опуститесь.'], f: 'Работает пресс. Подбородок к груди не прижимайте.' },
-  superman: { n: 'Супермен', eq: 'mat', m: 'Спина', t: 'reps', d: 'Лёжа на животе, руки вперёд. Одновременно приподнимите руки и ноги на пару сантиметров, задержитесь на секунду.' },
+  crunch: { n: 'Скручивания', eq: 'mat', m: 'Пресс', t: 'reps', s: ['Лягте на спину, колени согните, стопы на полу, ладони на груди.', 'На выдохе приподнимите только голову и лопатки. Поясница прижата к полу, садиться не нужно.', 'Задержитесь на секунду и медленно опуститесь.'], f: 'Работает пресс. Подбородок к груди не прижимайте. Боли в шее и спине быть не должно.' },
+  superman: { n: 'Супермен', eq: 'mat', m: 'Спина', t: 'reps', s: ['Лягте на живот, руки вперёд, смотрите в пол.', 'Чуть приподнимите руки и ноги, всего на пару сантиметров. Голову не запрокидывайте.', 'Задержитесь на секунду и плавно опуститесь.'], f: 'Не делайте, если болит спина. В программах этого упражнения нет: для начинающих нагрузка на спину может быть слишком большой.' },
   birddog: { n: 'Птица-собака', eq: 'mat', m: 'Спина', t: 'reps', side: true, d: 'На четвереньках вытяните вперёд правую руку и назад левую ногу. Задержитесь на 2 секунды, смените сторону. Спина ровная.' },
   pushup: { n: 'Отжимания от пола', eq: 'mat', m: 'Грудь, руки', t: 'reps', d: 'Упор лёжа, ладони чуть шире плеч, тело — прямая линия от пяток до головы. Опускайтесь грудью к полу, локти под углом 45° к телу. Если тяжело — вернитесь к отжиманиям с колен.' },
-  sumo: { n: 'Присед «сумо»', eq: 'none', m: 'Ягодицы', t: 'reps', d: 'Ноги широко, носки развёрнуты наружу. Опускайтесь, разводя колени в стороны по линии носков. Спина прямая, пятки на полу.' },
+  sumo: { n: 'Присед «сумо»', eq: 'none', m: 'Ягодицы', t: 'reps', d: 'Ноги широко, носки развёрнуты наружу. Опускайтесь, разводя колени в стороны по линии носков, только до удобной глубины: так низко, как в ролике, не обязательно. Спина прямая, пятки на полу.' },
   torsotwist: { n: 'Повороты корпуса', eq: 'none', m: 'Разминка', t: 'time', d: 'Ноги на ширине плеч, руки согнуты перед грудью. Плавно поворачивайте корпус вправо и влево, таз смотрит вперёд. Без рывков.' },
   sidebend: { n: 'Наклоны в стороны', eq: 'none', m: 'Разминка', t: 'time', d: 'Одну руку поднимите вверх, другую опустите вдоль тела. Тянитесь рукой над головой в сторону, корпус не заваливается вперёд. Меняйте стороны.' },
   reach: { n: 'Потягивания вверх', eq: 'none', m: 'Разминка', t: 'time', d: 'Поднимите руки вверх и потянитесь всем телом, поднимаясь на носки. Задержитесь на 2 секунды и опуститесь. Вдох — вверх, выдох — вниз.' },
-  balance: { n: 'Баланс на одной ноге', eq: 'none', m: 'Баланс', t: 'time', side: true, d: 'Встаньте на одну ногу, другую поднимите коленом вперёд, руки в стороны. Держите равновесие, взгляд в одну точку. Смените ногу на середине. Рядом — стена для подстраховки.' },
+  balance: { n: 'Баланс на одной ноге', eq: 'none', m: 'Баланс', t: 'time', side: true, d: 'Встаньте лицом к стене и коснитесь её пальцами: так безопаснее начинать. Чуть согните опорную ногу, другую поднимите и держите 5–10 секунд, таз ровный. Потом смените ногу, и так до конца времени. Без опоры, как в ролике, пробуйте, только когда стоите уверенно, и рядом со стеной.' },
   catcow: { n: 'Кошка-корова', eq: 'mat', m: 'Спина', t: 'time', d: 'На четвереньках. На вдохе прогните спину, на выдохе округлите. Медленно, в ритме дыхания.' },
-  child: { n: 'Поза ребёнка', eq: 'mat', m: 'Растяжка', t: 'time', d: 'Сядьте на пятки, наклонитесь вперёд и вытяните руки по полу. Расслабьтесь и дышите.' },
-  chest: { n: 'Растяжка груди у стены', eq: 'none', m: 'Растяжка', t: 'time', side: true, s: ['Встаньте боком к стене, ближняя нога чуть впереди. Предплечье и ладонь на стене, локоть на высоте плеча.', 'Рука остаётся на стене, а грудь и таз медленно разворачивайте от стены.', 'Остановитесь, когда спереди в груди мягко потянет. Смените сторону на середине.'], f: 'Тянет грудь со стороны руки на стене. В самом плече боли быть не должно.', hold: true },
-  quad: { n: 'Растяжка передней поверхности бедра', eq: 'none', m: 'Растяжка', t: 'time', side: true, s: ['Встаньте у стены и держитесь за неё одной рукой.', 'Согните дальнюю от стены ногу назад и возьмите стопу свободной рукой.', 'Подтяните пятку к ягодице: колено смотрит вниз, колени рядом, спина не прогибается. Смените ногу на середине.'], f: 'Тянет переднюю часть бедра согнутой ноги. В колене боли быть не должно.', hold: true },
-  twist: { n: 'Скручивание лёжа', eq: 'mat', m: 'Растяжка', t: 'time', side: true, s: ['Лягте на спину, руки в стороны, колени согните, стопы на полу.', 'Не разводя колени, медленно опустите их вбок.', 'Обе лопатки остаются на полу. Если отрываются, опустите колени не так низко. Смените сторону на середине.'], f: 'Мягко тянет бок и поясницу. Боли быть не должно.', hold: true },
+  child: { n: 'Поза ребёнка', eq: 'mat', m: 'Растяжка', t: 'time', d: 'Опустите таз к пяткам, насколько удобно, наклонитесь вперёд и вытяните руки по полу. Расслабьтесь и дышите. Садиться на пятки через боль не нужно, под колени можно подложить полотенце. Если болят колени, пропустите.' },
+  chest: { n: 'Растяжка груди у стены', eq: 'none', m: 'Растяжка', t: 'time', side: true, s: ['Встаньте боком к стене, одна нога чуть впереди. Предплечье на стене, локоть на высоте плеча.', 'Рука остаётся на стене, а корпус медленно и немного поверните от неё.', 'Остановитесь при лёгком натяжении спереди в груди и спокойно дышите. Смените сторону на середине.'], f: 'Мягко тянет грудь со стороны стены. Если больно или неприятно в самом плече, вернитесь назад.', hold: true },
+  quad: { n: 'Растяжка передней поверхности бедра', eq: 'none', m: 'Растяжка', t: 'time', side: true, s: ['Встаньте ровно и держитесь одной рукой за стену.', 'Согните дальнюю от стены ногу и возьмитесь за щиколотку. Если не достаёте, перекиньте через неё полотенце и держите его за концы.', 'Мягко подтяните пятку к ягодице, только пока удобно. Корпус ровный, спину не прогибайте и не скручивайте. Смените ногу на середине.'], f: 'Тянет переднюю часть бедра. Боли в колене быть не должно.', hold: true },
+  twist: { n: 'Скручивание лёжа', eq: 'mat', m: 'Растяжка', t: 'time', side: true, s: ['Лягте на спину, руки в стороны, колени согните, стопы на полу.', 'Не разводя колени, медленно и немного наклоните их вбок. До пола опускать не нужно.', 'Обе лопатки лежат на полу. Держите 5–10 секунд, вернитесь и смените сторону.'], f: 'Натяжение мягкое. Если появилась боль, верните колени вверх и остановитесь.' },
   deadbug: { n: 'Мёртвый жук', eq: 'mat', m: 'Пресс', t: 'reps', side: true, d: 'Лёжа на спине, руки вверх, колени согнуты над тазом. Медленно опустите правую руку за голову и вытяните левую ногу, вернитесь и смените сторону. Поясница прижата к полу. Если она отрывается — опускайте ногу не так низко.' },
 };
 
@@ -2095,18 +2110,21 @@ const PROGRAMS = [
     id: 'z5', sec: 'morning', name: 'Проснуться · 5 минут', e: 'sunrise', per: 7, weeks: 0, eq: ['none'], noWarm: true,
     desc: 'Самая короткая зарядка: разогнать кровь и проснуться. Можно в домашней одежде.',
     type: 'circuit', days: [['march', 'armcircle', 'reach', 'torsotwist', 'sidebend', 'calf', 'march']],
+    tmp: [['march', 'sidestep', 'reach', 'torsotwist', 'sidebend', 'calf', 'march']],
     load: [{ work: 35, rest: 5, rounds: 1 }],
   },
   {
     id: 'z10', sec: 'morning', name: 'Бодрое утро · 10 минут', e: 'sun', per: 7, weeks: 0, eq: ['none'], noWarm: true,
     desc: 'Разминка всего тела: суставы, ноги, руки, лёгкий пульс. Без пота — можно сразу на работу.',
     type: 'circuit', days: [['march', 'armcircle', 'reach', 'torsotwist', 'sidebend', 'squat', 'wallpush', 'hiphinge', 'calf', 'balance', 'sidestep', 'quad', 'chest', 'march']],
+    tmp: [['march', 'sidestep', 'reach', 'torsotwist', 'sidebend', 'calf', 'march', 'balance', 'sidestep', 'torsotwist', 'reach', 'calf', 'sidebend', 'march']],
     load: [{ work: 37, rest: 5, rounds: 1 }],
   },
   {
     id: 'z15', sec: 'morning', name: 'Зарядка и растяжка · 15 минут', e: 'yoga', per: 7, weeks: 0, eq: ['none'], noWarm: true,
     desc: 'Полная зарядка: разминка, лёгкая силовая часть и растяжка в конце. Всё стоя.',
     type: 'circuit', days: [['march', 'armcircle', 'reach', 'torsotwist', 'sidebend', 'hiphinge', 'squat', 'wallpush', 'calf', 'sidestep', 'march', 'balance', 'squat', 'wallpush', 'torsotwist', 'quad', 'chest', 'reach', 'march']],
+    tmp: [['march', 'sidestep', 'reach', 'torsotwist', 'sidebend', 'calf', 'march', 'balance', 'sidestep', 'torsotwist', 'reach', 'calf', 'march', 'balance', 'sidestep', 'sidebend', 'torsotwist', 'reach', 'march']],
     load: [{ work: 42, rest: 5, rounds: 1 }],
   },
   // Дома: без инвентаря
@@ -2116,33 +2134,44 @@ const PROGRAMS = [
     type: 'sets',
     days: [
       [['squat', 10], ['kneepush', 6], ['bridge', 12], ['birddog', 6], ['plank', 15]],
-      [['lunge', 6], ['wallpush', 10], ['superman', 8], ['deadbug', 6], ['calf', 12]],
+      [['lunge', 6], ['wallpush', 10], ['birddog', 6], ['deadbug', 6], ['calf', 12]],
       [['sumo', 10], ['kneepush', 6], ['bridge', 12], ['birddog', 6], ['sideplank', 10]],
+    ],
+    tmp: [
+      [['sumo', 10], ['kneepush', 6], ['bridge', 12], ['birddog', 6], ['plank', 15]],
+      [['lunge', 6], ['birddog', 6], ['deadbug', 6], ['calf', 12]],
+      [['sumo', 10], ['kneepush', 6], ['bridge', 12], ['birddog', 6], ['deadbug', 6]],
     ],
     load: [{ sets: 2, plus: 0, rest: 60 }, { sets: 2, plus: 2, rest: 60 }, { sets: 3, plus: 0, rest: 60 }, { sets: 3, plus: 2, rest: 60 }],
   },
   {
     id: 'fat', sec: 'home', name: 'Похудение · старт', e: 'flame', per: 3, weeks: 4, eq: ['none', 'mat'],
-    desc: 'Лёгкие круговые тренировки без прыжков: пульс повышается, суставы целы. 3 раза в неделю, около 20 минут.',
+    desc: 'Лёгкие круговые тренировки без прыжков, пульс повышается. 3 раза в неделю.',
     type: 'circuit',
     days: [
       ['squat', 'kneepush', 'march', 'bridge', 'plank', 'sidestep'],
       ['lunge', 'wallpush', 'climber', 'calf', 'crunch', 'sumo'],
+    ],
+    tmp: [
+      ['sumo', 'kneepush', 'march', 'bridge', 'plank', 'sidestep'],
+      ['lunge', 'birddog', 'climber', 'calf', 'deadbug', 'sumo'],
     ],
     // по неделям: работа / отдых (сек) и число кругов
     load: [{ work: 30, rest: 30, rounds: 2 }, { work: 30, rest: 30, rounds: 3 }, { work: 35, rest: 25, rounds: 3 }, { work: 40, rest: 20, rounds: 3 }],
   },
   {
     id: 'back', sec: 'home', name: 'Здоровая спина', e: 'back', per: 3, weeks: 4, eq: ['mat'],
-    desc: 'Укрепление спины и пресса, осанка и мягкая растяжка. Спокойный темп, около 15 минут.',
+    desc: 'Укрепление спины и пресса, мягкая растяжка. Спокойный темп.', back: true,
     type: 'circuit',
-    days: [['catcow', 'birddog', 'bridge', 'superman', 'plank', 'child', 'twist']],
+    days: [['catcow', 'birddog', 'bridge', 'deadbug', 'plank', 'child', 'twist']],
+    tmp: [['catcow', 'birddog', 'bridge', 'deadbug', 'plank', 'child']],
     load: [{ work: 30, rest: 15, rounds: 2 }, { work: 35, rest: 15, rounds: 2 }, { work: 40, rest: 15, rounds: 2 }, { work: 45, rest: 15, rounds: 2 }],
   },
 ];
 const SECTIONS = [['morning', 'Зарядка'], ['home', 'Дома']];
 // Отжимания от лёгких к трудным: кнопки «Легче» и «Сложнее». Выбор хранится в S.sport.push
 const PUSH = ['wallpush', 'kneepush', 'pushup'];
+const pushOk = () => PUSH.filter((x) => !FIXING.has(x));
 const pushPick = (ex) => (PUSH.includes(ex) && PUSH.includes((S.sport.push || {})[ex]) ? S.sport.push[ex] : ex);
 const findProg = (id) => PROGRAMS.find((p) => p.id === id);
 // Значок упражнения по группе мышц
@@ -2150,8 +2179,20 @@ const EX_IC = { 'Разминка': 'walk', 'Ноги': 'squat', 'Ягодицы
   'Пресс': 'plank', 'Всё тело': 'run', 'Кардио': 'run', 'Спина': 'back', 'Плечи': 'dumbbell', 'Плечи, осанка': 'stretch',
   'Задняя поверхность бедра': 'stretch', 'Растяжка': 'yoga', 'Грудь, трицепс': 'pushup', 'Баланс': 'yoga' };
 const exIc = (id) => EX_IC[EX[id].m] || 'dumbbell';
-const WARM = ['march', 'armcircle', 'hiphinge'];
-const COOL = ['quad', 'chest', 'child'];
+/* Ролики, которые исправляются: их не показываем, упражнения в тренировки не попадают, а вместо days работают дни tmp.
+   Когда все ролики исправлены, список должен быть пустым — обычные тренировки вернутся сами. */
+const FIXING = new Set(['twist', 'sideplank', 'crunch', 'chest', 'quad', 'armcircle', 'wallpush', 'hiphinge', 'squat', 'superman']);
+const exOf = (x) => (Array.isArray(x) ? x[0] : x);
+const progDays = (p) => (FIXING.size && p.tmp ? p.tmp : p.days).map((d) => d.filter((x) => !FIXING.has(exOf(x))));
+// Разминка — не меньше 6 минут: начинаем спокойно, нагрузка растёт понемногу
+const WARM = [['march', 120, 'начните спокойно'], ['sidestep', 60, ''], ['march', 60, 'чуть бодрее'], ['torsotwist', 40, ''], ['sidebend', 40, ''], ['reach', 40, ''],
+  ['armcircle', 40, ''], ['hiphinge', 40, '']];
+const COOL = [['march', 60, 'медленно, успокойте дыхание'], ['quad', 40, ''], ['chest', 40, ''], ['child', 40, '']];
+
+const HEART_SOS = 'Если боль или давление в груди не проходит, отдаёт в руку, шею, челюсть, спину или живот либо с ней появились одышка, холодный пот, тошнота или головокружение — сразу звоните 103 или 112.';
+const BACK_NOTE = `<div class="card safe-card"><b>Это не лечение.</b> Если спина болит сейчас или недавно была травма, сначала посоветуйтесь с врачом.
+  <p><b>Сразу звоните 103 или 112</b>, если вместе с болью в спине есть:</p>
+  <ul><li>боль, покалывание, слабость или онемение в обеих ногах;</li><li>онемение в паху или вокруг заднего прохода;</li><li>новые проблемы с мочеиспусканием, стулом или половой функцией;</li><li>боль в груди;</li><li>или боль началась после серьёзной аварии.</li></ul></div>`;
 
 const TIPS = [
   'Пейте воду во время тренировки маленькими глотками — особенно если жарко.',
@@ -2161,8 +2202,8 @@ const TIPS = [
   'Сон 7–8 часов — тоже часть тренировки: мышцы восстанавливаются именно ночью.',
   'Медленное движение вниз нагружает мышцы сильнее и бережёт суставы. Считайте про себя «раз-два» на опускание.',
   'Белок помогает мышцам восстанавливаться: яйца, творог, курица, рыба, бобовые — в каждый приём пищи.',
-  'Если давление сегодня выше обычного — выберите спокойную тренировку или растяжку.',
-  'Разминка 3–5 минут снижает риск травмы. Не пропускайте её.',
+  'Если давление от 160/100, отложите тренировку и посоветуйтесь с врачом. От 180/120 — измерьте ещё раз через несколько минут, а если есть опасные признаки, сразу звоните 103 или 112.',
+  'Разминка перед тренировкой — не меньше 6 минут. Начинайте спокойно и не пропускайте её.',
   'Хотите худеть — следите за едой: тренировки помогают, но питание решает больше.',
   'Ходьба — отличное кардио. 7–10 тысяч шагов в день заметно помогают сердцу и весу.',
   'Не сравнивайте себя с другими. Сравнивайте с собой месяц назад.',
@@ -2173,7 +2214,7 @@ const TIPS = [
   'Включите любимую музыку — с ней тренировка проходит быстрее.',
   'Отметьте тренировку в Ежедневнике — серии и очки мотивируют не бросать.',
   'Перед тренировкой не ешьте плотно: лучше за 1,5–2 часа до неё.',
-  'Головокружение, боль в груди, сильная одышка — сразу прекращайте тренировку и отдыхайте.',
+  'Боль в груди, сильная одышка или головокружение — сразу прекратите тренировку. ' + HEART_SOS,
 ];
 const tipOfDay = () => { const d = new Date(), start = new Date(d.getFullYear(), 0, 0); return TIPS[Math.floor((d - start) / 86400000) % TIPS.length]; };
 
@@ -2182,11 +2223,14 @@ const tipOfDay = () => { const d = new Date(), start = new Date(d.getFullYear(),
 function buildWorkout(p, index) {
   const week = p.weeks ? Math.min(p.weeks - 1, Math.floor(index / p.per)) : 0;
   const L = p.load[Math.min(week, p.load.length - 1)];
-  const dayN = index % p.days.length, day = p.days[dayN];
+  const days = progDays(p), dayN = index % days.length;
   const steps = [];
   const pick = (ex) => (p.sec === 'home' ? pushPick(ex) : ex);
-  const timed = (ex, sec) => steps.push({ k: 'ex', ex: pick(ex), base: ex, mode: 'time', v: sec });
-  if (!p.noWarm) { WARM.forEach((ex) => timed(ex, 40)); steps.push({ k: 'rest', sec: 15, label: 'Переход к основной части' }); }
+  // выбранный вариант отжиманий тоже может быть на исправлении: тогда пропускаем, а не ставим более трудный
+  const day = days[dayN].filter((x) => !FIXING.has(pick(exOf(x))));
+  const timed = (ex, sec, label = '') => steps.push({ k: 'ex', ex: pick(ex), base: ex, mode: 'time', v: sec, label });
+  const all = (list) => list.forEach(([ex, sec, label]) => { if (!FIXING.has(ex)) timed(ex, sec, label); });
+  if (!p.noWarm) { all(WARM); steps.push({ k: 'rest', sec: 15, label: 'Переход к основной части' }); }
   if (p.type === 'circuit') {
     for (let r = 1; r <= L.rounds; r++) {
       day.forEach((ex, i) => {
@@ -2210,8 +2254,8 @@ function buildWorkout(p, index) {
       }
     });
   }
-  if (!p.noWarm) { steps.push({ k: 'rest', sec: 15, label: 'Переход к заминке' }); COOL.forEach((ex) => timed(ex, 40)); }
-  const letter = p.days.length > 1 ? ' · ' + 'АБВГ'[dayN] : '';
+  if (!p.noWarm) { steps.push({ k: 'rest', sec: 15, label: 'Переход к заминке' }); all(COOL); }
+  const letter = days.length > 1 ? ' · ' + 'АБВГ'[dayN] : '';
   const title = p.weeks ? `${p.name}: неделя ${week + 1}${letter}` : p.name;
   const sec = steps.reduce((s, x) => s + (x.k === 'rest' ? x.sec : x.mode === 'time' ? x.v : x.v * 4 * (EX[x.ex].side ? 2 : 1)), 0);
   return { steps, title, week: week + 1, sec };
@@ -2226,9 +2270,10 @@ const MEDIA_NEW = { armcircle: 2, sideplank: 2, crunch: 2, chest: 2, quad: 2, tw
 const mediaV = (id) => MEDIA_NEW[id] || 1;
 const mediaImg = (id) => `./exercises/${id}.jpg?v=${mediaV(id)}`;
 // Описание: одной строкой (d) или по шагам (s). hold — ролик показывает вход в позу, а на тренировке её нужно удерживать
-const exDesc = (x) => (x.s ? `<ol class="ex-steps">${x.s.map((t) => `<li>${esc(t)}</li>`).join('')}</ol><div class="ex-feel">${esc(x.f)}</div>${x.hold
-  ? '<div class="ex-hold">Ролик показывает, как войти в позу. В тренировке оставайтесь в ней.</div>' : ''}` : esc(x.d));
-const thumbImg = (exId, cls = '') => `<div class="thumb ready ${cls}"><img src="${mediaImg(exId)}" alt="" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'"></div>`;
+const exDesc = (x) => (x.s ? `<ol class="ex-steps">${x.s.map((t) => `<li>${esc(t)}</li>`).join('')}</ol><div class="ex-feel">${esc(x.f)}</div>${x.hold && !FIXING.size
+  ? '<div class="ex-hold">Ролик показывает, как войти в позу. В тренировке оставайтесь в ней.</div>' : ''}` : esc(x.d))
+  + '<div class="ex-safe">Двигайтесь только без боли. Амплитуда может быть меньше, чем в ролике.</div>';
+const thumbImg = (exId, cls = '') => FIXING.has(exId) ? `<div class="thumb ready fixing ${cls}">${ico('warn')}<span>Ролик исправляется</span></div>` : `<div class="thumb ready ${cls}"><img src="${mediaImg(exId)}" alt="" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'"></div>`;
 // Группы мышц для фильтра упражнений
 const EX_GROUPS = [
   ['all', 'Все'], ['legs', 'Ноги'], ['upper', 'Грудь и руки'], ['core', 'Пресс'], ['back', 'Спина'],
@@ -2250,9 +2295,9 @@ function sportStreak() {
 function renderSport() {
   if (ui.sportView === 'ex') return renderExercises();
   const lastBp = bpSorted()[0];
-  const bpWarn = lastBp && dkey(new Date(lastBp.ts)) === todayKey() && bpLevel(lastBp.sys, lastBp.dia).id === 'vhigh'
+  const bpWarn = bpCrisisNow() ? bpCrisisCard() : lastBp && dkey(new Date(lastBp.ts)) === todayKey() && bpLevel(lastBp.sys, lastBp.dia).id === 'vhigh'
     ? `<div class="card banner warn-card"><div class="b-ico">${ico('stethoscope')}</div><div style="flex:1"><b>Давление сегодня ${lastBp.sys}/${lastBp.dia}</b>
-       <div class="row-sub">При таком давлении нагрузку лучше отложить. Выберите отдых или спокойную растяжку и посоветуйтесь с врачом.</div></div></div>` : '';
+       <div class="row-sub">Сегодня отложите тренировку и посоветуйтесь с врачом.</div></div></div>` : '';
   const weekAgo = Date.now() - 7 * 86400000;
   const wk = S.workouts.filter((w) => w.ts >= weekAgo);
   const wkMin = Math.round(wk.reduce((s, w) => s + w.sec, 0) / 60);
@@ -2303,7 +2348,7 @@ function renderSport() {
       <button class="set-row" data-action="sp-journal"><span class="ic">${ico('calcheck')}</span><span class="lbl">История тренировок</span><span class="val">${wk.length ? `${wk.length} за неделю · ${wkMin} мин` : ''}</span><span class="chev">›</span></button>
     </div>
     <div class="sp-tip">${ico('bulb', 'sm')} ${esc(tipOfDay())}</div>
-    <div class="hint">При болезнях сердца, повышенном давлении или боли в суставах согласуйте нагрузку с врачом.</div>`;
+    <div class="hint">До начала тренировок посоветуйтесь с врачом, если бывает повышенное давление, боль в груди или обмороки, есть болезни сердца, травмы или боль в спине и суставах. ${HEART_SOS}</div>`;
 }
 
 // Отдельный экран: все упражнения с поиском и фильтром
@@ -2383,19 +2428,21 @@ function exSheetHtml(id, from) {
   const x = EX[id];
   return `<div class="sheet-head">${from ? `<button class="link" data-action="sp-plan" data-p="${from}">‹ Тренировка</button>` : '<span></span>'}<div class="sheet-title">Упражнение</div><button class="link" data-action="close-sheet">Закрыть</button></div>
     <div class="mq-box" id="mq-sheet"></div>
-    <div class="mq-legend"><i></i>работают больше<i class="soft"></i>помогают</div>
+    ${FIXING.has(id) ? '' : `<div class="mq-legend"><i></i>${x.m === 'Растяжка' ? 'растягиваются больше' : 'работают больше'}<i class="soft"></i>${x.m === 'Растяжка' ? 'растягиваются меньше' : 'помогают'}</div>`}
     <div class="sheet-title big" style="text-align:center">${esc(x.n)}</div>
     <div class="hint" style="text-align:center">${esc(x.m)} · ${EQUIP[x.eq].toLowerCase()} · ${x.t === 'time' ? 'на время' : 'на повторения'}${x.side ? ' · на обе стороны' : ''}</div>
     <div class="card" style="margin-top:14px;line-height:1.45">${exDesc(x)}</div>`;
 }
 function progSheetHtml(id) {
   const p = findProg(id), w = buildWorkout(p, 0);
-  const days = p.days.map((d, i) => `<div class="group-title">${p.days.length > 1 ? 'Тренировка ' + 'АБВГ'[i] : 'Упражнения'}</div>
+  const days = progDays(p).map((d, i, list) => `<div class="group-title">${list.length > 1 ? 'Тренировка ' + 'АБВГ'[i] : 'Упражнения'}</div>
     <div class="pl-list">${d.map((x) => { const ex = Array.isArray(x) ? x[0] : x; return `<div class="pl-row">${thumbImg(ex, 'pl-img')}<span class="sp-pt"><b>${EX[ex].n}</b>${Array.isArray(x) ? `<span>${x[1]}${EX[ex].t === 'time' ? ' сек' : ''}${EX[ex].side ? ' на каждую сторону' : ''}</span>` : ''}</span></div>`; }).join('')}</div>`).join('');
   const load = p.weeks ? `<div class="group-title">Как растёт нагрузка</div><div class="card" style="line-height:1.5">${p.load.map((L, i) => `Неделя ${i + 1}: ${p.type === 'circuit' ? `${L.rounds} ${plural(L.rounds, 'круг', 'круга', 'кругов')}, ${L.work} сек работа / ${L.rest} сек отдых` : `${L.sets} подхода${L.plus ? `, +${L.plus} повторения (планки +${Math.round(L.plus * 2.5)} сек)` : ''}, отдых ${L.rest} сек`}`).join('<br>')}</div>` : '';
   return `<div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button><div class="sheet-title">Программа</div><span></span></div>
     <div class="emoji-big">${ico(p.e)}</div><div class="sheet-title big" style="text-align:center">${esc(p.name)}</div>
     <div class="hint" style="text-align:center">${esc(p.desc)}</div>
+    ${p.back ? BACK_NOTE : ''}
+    ${FIXING.size ? '<div class="card safe-card">Часть роликов исправляется, поэтому упражнения временно изменены.</div>' : ''}
     <div class="hint" style="text-align:center">Первая тренировка ≈ ${Math.round(w.sec / 60)} мин · ${p.eq.includes('mat') ? 'часть упражнений на полу' : 'без инвентаря'}</div>
     ${days}${load}
     ${(S.sport[p.sec] || {}).prog === p.id
@@ -2411,6 +2458,7 @@ function mqStop(slot) {
 async function mqShow(slot, el, exId) {
   mqStop(slot);
   if (!el) return;
+  if (FIXING.has(exId)) { el.innerHTML = `<div class="mq-fix">${ico('warn')}<b>Ролик исправляется</b><span>Не повторяйте по нему: в старом ролике есть ошибки. Новый появится в следующей версии.</span></div>`; return; }
   el.innerHTML = `<img class="mq-img" src="${mediaImg(exId)}" alt="" onerror="this.style.visibility='hidden'"><button class="mq-play" data-action="mq-play" data-slot="${slot}" aria-label="Запустить видео" hidden>${ICON_PLAY}</button><div class="mq-note" hidden>Видео загрузится, когда появится интернет</div>`;
   try {
     const url = await loadMedia(exId);
@@ -2452,15 +2500,16 @@ function planHtml(pid) {
   };
   const row = (r) => `<button class="pl-row" data-action="sp-ex" data-id="${r.ex}" data-from="${pid}">${thumbImg(r.ex, 'pl-img')}
       <span class="sp-pt"><b>${esc(EX[r.ex].n)}</b><span>${line(r)}</span></span><span class="chev">›</span></button>`;
-  // до основной части — разминка, после — растяжка
+  // до основной части — разминка, после — заминка
   const first = rows.findIndex((r) => r.main), last = rows.map((r) => r.main).lastIndexOf(true);
-  const parts = first < 0 || p.noWarm ? [['Упражнения', rows]] : [['Разминка', rows.slice(0, first)], ['Основная часть', rows.slice(first, last + 1)], ['Растяжка', rows.slice(last + 1)]];
+  const parts = first < 0 || p.noWarm ? [['Упражнения', rows]] : [['Разминка', rows.slice(0, first)], ['Основная часть', rows.slice(first, last + 1)], ['Заминка', rows.slice(last + 1)]];
   return `<div class="sheet-head"><button class="link" data-action="close-sheet">Закрыть</button><div class="sheet-title">Тренировка</div>
       ${p.weeks ? `<button class="link" data-action="sp-prog" data-p="${pid}">О программе</button>` : '<span style="width:70px"></span>'}</div>
     <div class="sheet-title big" style="text-align:center">${esc(w.title)}</div>
     <div class="hint" style="text-align:center">≈ ${Math.round(w.sec / 60)} мин</div>
+    ${p.back ? BACK_NOTE : ''}${FIXING.size ? '<div class="card safe-card">Часть роликов исправляется, поэтому упражнения временно изменены. Растяжек пока меньше.</div>' : ''}
     ${parts.filter(([, l]) => l.length).map(([t, l]) => `${parts.length > 1 ? `<div class="group-title">${t}</div>` : ''}<div class="pl-list">${l.map(row).join('')}</div>`).join('')}
-    <div class="hint">Не задерживайте дыхание. При боли или давлении в груди, сильной одышке или головокружении сразу остановитесь. Если не проходит или вам плохо, звоните 112.</div>
+    <div class="hint">Не задерживайте дыхание. При боли или давлении в груди, сильной одышке или головокружении сразу остановитесь. ${HEART_SOS}</div>
     <button class="btn primary pl-go" data-action="sp-start" data-p="${pid}">Начать</button>`;
 }
 
@@ -2506,8 +2555,8 @@ function wkRender() {
     const mmss = (t) => `${Math.floor(t / 60)}:${pad(t % 60)}`;
     const center = isTime ? `<div class="wk-time" id="wk-time"></div><div class="wk-tbar"><i id="wk-tfill"></i></div>`
       : `<div class="wk-cs">${cir(st.v, `${plural(st.v, 'повторение', 'повторения', 'повторений')}${x.side ? '<br>на сторону' : ''}`)}${cir(mmss(st.rest || 60), 'отдых', 'big')}${cir(`${st.n - 1}/${st.of}`, 'подходов<br>сделано', 'soft')}</div>`;
-    const lv = st.n && findProg(W.pid).sec === 'home' ? PUSH.indexOf(st.ex) : -1;
-    const level = lv < 0 ? '' : `<div class="wk-lv"><button data-action="wk-level" data-d="-1" ${lv === 0 ? 'disabled' : ''}>Легче</button><button data-action="wk-level" data-d="1" ${lv === PUSH.length - 1 ? 'disabled' : ''}>Сложнее</button></div>`;
+    const lv = st.n && findProg(W.pid).sec === 'home' ? pushOk().indexOf(st.ex) : -1;
+    const level = lv < 0 ? '' : `<div class="wk-lv"><button data-action="wk-level" data-d="-1" ${lv === 0 ? 'disabled' : ''}>Легче</button><button data-action="wk-level" data-d="1" ${lv === pushOk().length - 1 ? 'disabled' : ''}>Сложнее</button></div>`;
     body = `<div class="mq-box wk-mq" id="mq-wk"></div>
       <div class="timer-name wk-name">${esc(x.n)}</div>
       <div class="wk-label">${esc(x.m)}${st.label ? ' · ' + esc(st.label) : ''}</div>
@@ -2527,8 +2576,8 @@ function wkRender() {
 function wkLevel(dir) {
   const W = ui.wk, st = W && W.steps[W.i];
   if (!st || st.k !== 'ex') return;
-  const to = PUSH[PUSH.indexOf(st.ex) + dir];
-  if (!PUSH.includes(st.ex) || !to) return;
+  const to = pushOk()[pushOk().indexOf(st.ex) + dir];
+  if (!pushOk().includes(st.ex) || !to) return;
   const base = st.base;
   W.steps.forEach((x, i) => { if (i >= W.i && x.k === 'ex' && x.base === base) x.ex = to; });
   S.sport.push = { ...(S.sport.push || {}), [base]: to };
@@ -3755,7 +3804,7 @@ document.addEventListener('click', (ev) => {
     }
     case 'open-settings': ui.prevTab = ui.tab; ui.tab = 'settings'; showPage(); break;
     case 'close-settings': ui.tab = ui.prevTab || 'today'; showPage(); break;
-    case 'sp-start': closeSheet(); startWorkout(el.dataset.p); break;
+    case 'sp-start': closeSheet(); if (bpCrisisNow()) openBpCrisis(); else startWorkout(el.dataset.p); break;
     case 'sp-change': ui.spPicking = true; render(); break;
     case 'sp-change-cancel': ui.spPicking = false; render(); break;
     case 'sp-prog': openSheet(progSheetHtml(el.dataset.p)); break;
