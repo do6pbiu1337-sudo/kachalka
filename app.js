@@ -8,8 +8,8 @@ const STORE_KEY = 'kachalka.v1';
 const DAY_NAMES = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const WEEKDAYS = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'];
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
-// Плитки на «Сегодня». Хранятся в S.parts: их можно добавлять, переименовывать, двигать и удалять.
-// from — с какого времени плитка открывается сама ('' — без времени), full — полное название над списком
+// Разделы на «Сегодня» (раньше это были плитки). Хранятся в S.parts: их можно добавлять, переименовывать, двигать и удалять.
+// from — с какого времени раздел идёт в ленте ('' — без времени, такой раздел стоит над лентой), full — полное название
 const MAX_PARTS = 8;
 const defaultParts = () => [
   { id: 'morning', name: 'Утро', from: '00:00' },
@@ -25,10 +25,11 @@ const THEMES = {
   ocean: { name: 'Океан', accent: 'sky', bg: '#051C2E' },
   graphite: { name: 'Графит', accent: 'orange', bg: '#0E0E10' },
   light: { name: 'Светлая', accent: 'deepteal', bg: '#EEF0FA' },
+  tape: { name: 'Лента', accent: 'royal', bg: '#F5F7FA' },
 };
 const ACCENTS = {
   aqua: '#3FC1C9', coral: '#FF8A5B', mint: '#7EE08A', sky: '#4CC3FF', deepteal: '#1D9EA6', orange: '#FF9500', pink: '#FF2D55', red: '#FF3B30', green: '#34C759',
-  teal: '#30B0C7', blue: '#007AFF', indigo: '#5856D6', purple: '#AF52DE',
+  teal: '#30B0C7', blue: '#007AFF', indigo: '#5856D6', purple: '#AF52DE', royal: '#1D5FD1',
 };
 const LEVELS = [
   { name: 'Новичок', min: 0 }, { name: 'Любитель', min: 200 }, { name: 'Боец', min: 600 },
@@ -256,7 +257,7 @@ function defaultPush() {
 
 const findPart = (id) => S.parts.find((p) => p.id === id);
 const partFull = (p) => p.full || p.name;
-// Плитка с таким id, а если её удалили — плитка без времени или последняя
+// Раздел с таким id, а если его удалили — раздел без времени или последний
 function partOr(id, list = S.parts) {
   return (list.find((p) => p.id === id) || list.find((p) => !p.from) || list[list.length - 1]).id;
 }
@@ -274,6 +275,7 @@ function normalize(data) {
   data.tasks = cleanTasks(data.tasks);
   data.en = cleanEn(data.en);
   data.food = cleanFood(data.food);
+  { const st = cleanSteps(data.steps); if (st) data.steps = st; else delete data.steps; }
   data.workouts = Array.isArray(data.workouts) ? data.workouts : [];
   const sp = data.sport || {};
   data.sport = { home: { prog: '', done: 0 }, db: { prog: '', done: 0 }, finished: sp.finished || 0, push: sp.push && typeof sp.push === 'object' ? sp.push : {}, was: sp.was && typeof sp.was === 'object' ? sp.was : {}, my: cleanMy(sp.my), rest: cleanRest(sp.rest), ...(sp.home ? { home: sp.home } : {}), ...(sp.db ? { db: sp.db } : {}) };
@@ -283,7 +285,7 @@ function normalize(data) {
   }
   data.settings = { ...d.settings, ...(data.settings || {}) };
   [data.habits, data.rewards, data.goals || []].forEach((list) => list.forEach((x) => { if (x && x.emoji) x.emoji = toIc(x.emoji); }));
-  // плитки: у старых копий данных их нет — ставим обычные четыре
+  // разделы: у старых копий данных их нет — ставим обычные четыре
   const seen = new Set();
   data.parts = (Array.isArray(data.parts) ? data.parts : []).filter((x) => {
     if (!x || !/^[\w-]+$/.test(x.id || '') || !String(x.name || '').trim() || seen.has(x.id)) return false;
@@ -629,8 +631,119 @@ setInterval(() => { if (ui.tab === 'today' && factShown !== null && factShown !=
 
 /* ----- Сегодня ----- */
 const habitClosed = (h, k) => { const e = entry(k, h.id) || {}; return !!(e.done || e.skip); };
-const partHabits = (id, k) => activeHabits().filter((h) => h.part === id && isScheduled(h, k));
+/* Оформление: новое (лента) или прежнее (плитки). Без выбора — новое.
+   У нового свои тема и цвет (skin2, accent2), прежние skin и accent не меняются, поэтому к ним можно вернуться */
+const isNewLook = () => S.settings.look !== 'old';
+function lookTheme() {
+  const s = S.settings;
+  return isNewLook() ? { skin: THEMES[s.skin2] ? s.skin2 : 'tape', accent: ACCENTS[s.accent2] ? s.accent2 : 'royal' }
+    : { skin: THEMES[s.skin] ? s.skin : 'night', accent: ACCENTS[s.accent] ? s.accent : 'aqua' };
+}
+function setTheme(skin, accent) {
+  if (isNewLook()) Object.assign(S.settings, { skin2: skin, accent2: accent });
+  else Object.assign(S.settings, { skin, accent });
+  save(); render();
+}
 const timedParts = () => S.parts.filter((p) => p.from).sort((a, b) => a.from.localeCompare(b.from));
+const clockNow = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+
+/* ----- Лента дня -----
+   Разделы без времени стоят сверху, остальные идут в ленте по порядку.
+   Дело с напоминанием стоит на своём времени, даже если выбран другой раздел; сам раздел дела (h.part) не меняется.
+   Дело без напоминания остаётся в своём разделе: сегодня — сразу после линии текущего времени,
+   в прошедших разделах — в конце, в будущих — в начале. Отметка место дела не меняет. */
+function tapeSections(k) {
+  const now = k === todayKey() ? clockNow() : '', timed = timedParts();
+  const list = activeHabits().filter((h) => isScheduled(h, k));
+  const sorted = (l) => l.slice().sort((a, b) => a.remind.localeCompare(b.remind));
+  const free = S.parts.filter((p) => !p.from).map((p) => {
+    const own = list.filter((h) => h.part === p.id);
+    return { p, free: true, items: [...sorted(own.filter((h) => h.remind)), ...own.filter((h) => !h.remind)] };
+  });
+  const tape = timed.map((p, i) => ({ p, from: p.from, to: timed[i + 1] ? timed[i + 1].from : '24:00', items: [] }));
+  if (tape.length && tape[0].from > '00:00') tape.unshift({ p: null, from: '00:00', to: tape[0].from, items: [] });
+  list.forEach((h) => {
+    if (free.some((x) => x.p.id === h.part)) return;
+    const home = tape.find((x) => x.p && x.p.id === h.part);
+    ((h.remind && tape.find((x) => h.remind >= x.from && h.remind < x.to)) || home).items.push(h);
+  });
+  tape.forEach((x) => {
+    const withTime = sorted(x.items.filter((h) => h.remind)), rest = x.items.filter((h) => !h.remind);
+    x.now = !!now && now >= x.from && now < x.to;
+    // сколько дел стоит выше линии
+    x.line = x.now ? withTime.filter((h) => h.remind < now).length : 0;
+    const at = x.now ? x.line : now && now < x.from ? 0 : withTime.length;
+    x.items = [...withTime.slice(0, at), ...rest, ...withTime.slice(at)];
+  });
+  return [...free, ...tape.filter((x) => x.p || x.now || x.items.length)];
+}
+// Дела, которые видны под заголовком раздела
+const partItems = (id, k) => (tapeSections(k).find((x) => x.p && x.p.id === id) || { items: [] }).items;
+const TAPE_WHEN = { 'утро': 'утром', 'день': 'днём', 'вечер': 'вечером', 'ночь': 'ночью' };
+// Цвет дела зависит от значка
+const TAPE_COLORS = Object.fromEntries([
+  ['#1D6FB8', 'drop glass mug shower swim cloudsun umbrella wind'],
+  ['#7A56C5', 'pill stethoscope book bulb pencil music headphones film gamepad'],
+  ['#17758A', 'toothbrush sparkles phone phoneoff watch send camera'],
+  ['#1B7F5C', 'stretch walk run bike yoga squat pushup plank back dumbbell shoe leaf weed paw'],
+  ['#B4521A', 'apple bowl fish forkknife pizza cake icecream beer wine flame sun sunrise sunset'],
+  ['#B83256', 'heart heartpulse nosmoke gift person'],
+].flatMap(([c, list]) => list.split(' ').map((k) => [k, c])));
+const tapeColor = (icon) => TAPE_COLORS[toIc(icon)] || '#4B5FA8';
+
+function tapeRow(h, k, x, now) {
+  const e = entry(k, h.id) || {}, done = !!e.done, skip = !!e.skip, n = streak(h, k);
+  const late = !x.free && !done && !skip && now && h.remind && h.remind < now;
+  const sub = skip ? ['Пропущено · ' + esc(e.skip)] : [
+    late ? `<span class="tp-late">${h.type === 'check' ? 'Не отмечено' : 'Не закончено'}</span>` : '',
+    h.type === 'count' ? `${e.v || 0} из ${h.target}${h.unit ? ' ' + esc(h.unit) : ''}` : h.type === 'timer' ? fmtDur(h.target) : '',
+    x.free && h.remind ? ico('bell', 'sm') + ' ' + h.remind : '',
+    '+' + h.points,
+    n >= 2 ? `серия ${n} ${plural(n, 'день', 'дня', 'дней')}` : '',
+  ].filter(Boolean);
+  const when = x.free ? '' : `<span class="tp-time">${h.remind || (x.p && TAPE_WHEN[x.p.name.toLowerCase()]) || ''}</span>`;
+  return `<div class="sw" data-id="${h.id}"><button class="sw-del" data-action="menu-delete" data-id="${h.id}" aria-label="Удалить: ${esc(h.name)}">${ico('trash')}<span>Удалить</span></button>
+    <div class="row tp-row ${done ? 'done' : ''} ${skip ? 'skipped' : ''}" data-action="habit-menu" data-id="${h.id}" style="--c:${tapeColor(h.emoji)}">
+      ${when}<span class="tp-ic">${glyph(h.emoji)}</span>
+      <div class="row-main"><div class="tp-name">${esc(h.name)}</div><div class="row-sub">${sub.join(' · ')}</div></div>${habitCtrl(h, k)}</div></div>`;
+}
+function tapeHead(x, k) {
+  if (!x.p) return x.items.length ? `<div class="tp-head"><div class="tp-title"><b>До ${x.to}</b></div></div>` : '';
+  const done = x.items.filter((h) => isDone(h, k)).length;
+  const total = x.items.filter((h) => isDone(h, k) || !habitClosed(h, k)).length; // пропущенные не считаем
+  const name = esc(partFull(x.p)), state = !x.items.length ? 'дел нет' : !total ? 'пропущено' : `${done} из ${total}`;
+  return `<div class="tp-head" data-part="${esc(x.p.id)}"><button class="tp-title" data-action="part-menu" data-v="${esc(x.p.id)}" aria-label="${name}: ${state}. Настроить"><b>${name}</b><span>${state}</span></button>
+    <button class="tp-add" data-action="new-habit" data-part="${esc(x.p.id)}" aria-label="Новое дело: ${name}">${ICON_PLUS}</button></div>`;
+}
+let tapeClock = ''; // какое время сейчас показывает линия
+function tapeHtml(k) {
+  const now = k === todayKey() ? clockNow() : '', all = tapeSections(k);
+  const line = `<div class="tp-now" role="img" aria-label="Сейчас ${now}"><span>${now}</span></div>`;
+  tapeClock = now;
+  const sec = (x) => {
+    const rows = x.items.map((h) => tapeRow(h, k, x, now));
+    if (x.now) rows.splice(x.line, 0, line);
+    return `${tapeHead(x, k)}<div class="tp-list ${x.free ? 'free' : ''}">${rows.join('')}</div>`;
+  };
+  const tape = all.filter((x) => !x.free);
+  return `${all.filter((x) => x.free).map(sec).join('')}${tape.length ? `<div class="tape">${tape.map(sec).join('')}</div>` : ''}`;
+}
+// Линия двигается сама. Пока строку держат, сдвигают или у неё открыта кнопка «Удалить», ленту не трогаем
+function tapeTick() {
+  const el = $('#tape');
+  if (!el || document.hidden || ui.day !== todayKey() || tapeClock === clockNow()) return;
+  if (el.querySelector('.drag,.open,:active')) return;
+  el.innerHTML = tapeHtml(ui.day);
+}
+// Показать добавленное дело или раздел, если его не видно
+function tapeShow(sel) {
+  const el = document.querySelector('#tape ' + sel);
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  if (r.top < 60 || r.bottom > window.innerHeight - 110) el.scrollIntoView({ block: 'center' });
+}
+/* ----- Прежний экран с плитками (настройки → «Оформление» → «Прежнее») ----- */
+const partHabits = (id, k) => activeHabits().filter((h) => h.part === id && isScheduled(h, k));
 // Какую плитку открыть: сегодня — текущую по времени, а если в ней всё сделано — ту, где остались дела
 function pickPart(k) {
   const timed = timedParts(), now = k === todayKey() ? partNow() : '';
@@ -639,14 +752,23 @@ function pickPart(k) {
   return seq.find((id) => partHabits(id, k).some((h) => !habitClosed(h, k)))
     || seq.find((id) => partHabits(id, k).length) || seq[0];
 }
-function renderToday() {
-  const k = ui.day, t = todayKey(), isToday = k === t;
-  if (!ui.part || !findPart(ui.part)) { ui.part = pickPart(k); ui.partClock = partNow(); }
-  const install = !isStandalone() && !S.settings.hideInstall ? `
-    <div class="card banner"><div class="b-ico">${ico('plussquare')}</div><div style="flex:1"><b>Установите на экран «Домой»</b>
-      <div class="row-sub">В Safari нажмите «Поделиться» (квадрат со стрелкой), затем «На экран "Домой"». Ежедневник откроется как обычное приложение.</div></div>
-      <button class="x" data-action="install-hide" aria-label="Скрыть">✕</button></div>` : '';
+function habitRow(h, k) {
+  const e = entry(k, h.id) || {}, done = !!e.done, skip = !!e.skip, s = streak(h, k);
+  let sub = [];
+  if (h.type === 'count') sub.push(`${e.v || 0} из ${h.target}${h.unit ? ' ' + esc(h.unit) : ''}`);
+  if (h.type === 'timer') sub.push(ico('timer', 'sm') + ' ' + fmtDur(h.target));
+  if (h.remind) sub.push(ico('bell', 'sm') + ' ' + h.remind);
+  if (skip) sub = ['Пропущено · ' + esc(e.skip)];
+  return `<div class="sw" data-id="${h.id}"><button class="sw-del" data-action="menu-delete" data-id="${h.id}" aria-label="Удалить">${ico('trash')}<span>Удалить</span></button>
+    <div class="row ${done ? 'done' : ''} ${skip ? 'skipped' : ''}" data-action="habit-menu" data-id="${h.id}">
+    <div class="row-emoji">${glyph(h.emoji)}</div>
+    <div class="row-main"><div class="row-title"><span class="t">${esc(h.name)}</span>${s >= 2 ? `<span class="streak">${ico('flame', 'sm')}${s}</span>` : ''}</div>
+      ${sub.length ? `<div class="row-sub">${sub.join(' · ')}</div>` : ''}</div>
+    <div class="row-pts">+${h.points}</div>${habitCtrl(h, k)}</div></div>`;
+}
 
+function tilesHtml(k) {
+  if (!ui.part || !findPart(ui.part)) { ui.part = pickPart(k); ui.partClock = partNow(); }
   const tiles = S.parts.map((p) => {
     const list = partHabits(p.id, k), left = list.filter((h) => !habitClosed(h, k)).length;
     const done = list.filter((h) => isDone(h, k)).length;
@@ -660,8 +782,23 @@ function renderToday() {
   const part = findPart(ui.part), np = S.parts.length, cols = np <= 4 ? np : np <= 6 ? 3 : 4;
   const all = partHabits(part.id, k).sort((a, b) => (a.remind || '99').localeCompare(b.remind || '99'));
   const open = all.filter((h) => !habitClosed(h, k)), closed = all.filter((h) => habitClosed(h, k));
+  return `<div class="parts" style="--cols:${cols}">${tiles}</div>
+    <div class="part-head"><b>${esc(partFull(part))}</b></div>
+    ${all.length ? `<div class="list">${[...open, ...closed].map((h) => habitRow(h, k)).join('')}</div>`
+      : `<div class="card empty"><div class="e">${ico('cloudsun')}</div>${!activeHabits().length ? 'Пока нет ни одного дела' : !activeHabits().some((h) => isScheduled(h, k)) ? 'На этот день дел нет' : 'В этом разделе дел нет'}</div>`}
+    <button class="list-add" data-action="new-habit" data-part="${esc(part.id)}" aria-label="Новое дело: ${esc(partFull(part))}">${ICON_PLUS}</button>`;
+}
+
+function renderToday() {
+  const fact = `<div id="fact-slot">${factCardHtml()}</div>`, fresh = isNewLook();
+  const k = ui.day, t = todayKey(), isToday = k === t;
+  const install = !isStandalone() && !S.settings.hideInstall ? `
+    <div class="card banner"><div class="b-ico">${ico('plussquare')}</div><div style="flex:1"><b>Установите на экран «Домой»</b>
+      <div class="row-sub">В Safari нажмите «Поделиться» (квадрат со стрелкой), затем «На экран "Домой"». Ежедневник откроется как обычное приложение.</div></div>
+      <button class="x" data-action="install-hide" aria-label="Скрыть">✕</button></div>` : '';
+
   const anyToday = activeHabits().some((h) => isScheduled(h, k));
-  const empty = !activeHabits().length ? 'Пока нет ни одного дела' : !anyToday ? 'На этот день дел нет' : 'В этой плитке дел нет';
+  const empty = !activeHabits().length ? 'Пока нет ни одного дела' : !anyToday ? 'На этот день дел нет' : '';
   const wd = WEEKDAYS[weekday(k) - 1];
   const title = isToday || k === addDays(t, -1) ? fmtDayTitle(k) : wd[0].toUpperCase() + wd.slice(1);
   const dt = parseKey(k);
@@ -670,46 +807,48 @@ function renderToday() {
     <div id="acc-slot">${accBannerHtml()}</div>
     <div class="hello">${avatarBtn()}<div class="hello-t" id="hello-t">${helloHtml()}</div>
       <button class="pill" data-action="tab" data-tab="rewards"><span class="star">★</span>${fmtNum(balance())}</button></div>
-    <div id="fact-slot">${factCardHtml()}</div>
+    ${fresh ? '' : fact}
     ${install}
     <header class="lg-header day-head"><h1>${title}</h1>
       <button class="pill day-btn" data-action="day-open" aria-label="Выбрать день: ${fmtDayFull(k)}">${dt.getDate()} ${MONTHS[dt.getMonth()]}${ICON_CHEV}</button></header>
     ${!isToday ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
-    <div class="parts" style="--cols:${cols}">${tiles}</div>
-    <div class="part-head"><b>${esc(partFull(part))}</b></div>
-    ${all.length ? `<div class="list">${[...open, ...closed].map((h) => habitRow(h, k)).join('')}</div>`
-      : `<div class="card empty"><div class="e">${ico('cloudsun')}</div>${empty}</div>`}
-    <button class="list-add" data-action="new-habit" data-part="${esc(part.id)}" aria-label="Новое дело: ${esc(partFull(part))}">${ICON_PLUS}</button>`;
+    <div id="steps-slot">${stepsRowHtml(k)}</div>
+    ${!fresh ? tilesHtml(k) : `${empty ? `<div class="card empty"><div class="e">${ico('cloudsun')}</div>${empty}</div>` : ''}
+    <div id="tape">${tapeHtml(k)}</div>
+    ${fact}`}`;
 }
 
-/* ----- Настройка плитки (долгое нажатие) ----- */
+/* ----- Настройка раздела (нажатие на заголовок) ----- */
 const nDel = (n) => `${n} ${plural(n, 'дело', 'дела', 'дел')}`;
-const partChecks = (id, k) => partHabits(id, k).filter((h) => h.type === 'check' && !habitClosed(h, k));
+// «Отметить всё» отмечает только то, что видно под этим заголовком
+const partChecks = (id, k) => (isNewLook() ? partItems(id, k) : partHabits(id, k)).filter((h) => h.type === 'check' && !habitClosed(h, k));
 function openPartMenu(id) { if (!findPart(id)) return; ui.pm = id; openSheet(partMenuHtml()); }
+// Что можно двигать: в ленте — только разделы без времени, на плитках — все
+const movable = () => S.parts.filter((x) => !isNewLook() || !x.from);
 function partMenuHtml() {
-  const p = findPart(ui.pm), i = S.parts.indexOf(p), n = partChecks(p.id, ui.day).length;
+  const p = findPart(ui.pm), fresh = isNewLook(), free = movable(), i = free.indexOf(p), n = partChecks(p.id, ui.day).length;
   const item = (a, label, cls = '') => `<button class="menu-item ${cls}" data-action="${a}">${label}</button>`;
   return `
     <div class="menu-head"><div class="menu-title">${esc(partFull(p))}</div>
-      <div class="menu-sub">${p.from ? `Открывается сама с ${p.from}` : 'Без времени'}</div></div>
+      <div class="menu-sub">${!fresh ? (p.from ? `Открывается сама с ${p.from}` : 'Без времени') : p.from ? `В ленте с ${p.from}` : 'Без времени, стоит над лентой'}</div></div>
     <div class="menu-list">
       ${item('pt-add', 'Добавить дело')}
       ${n ? item('pt-all', `Отметить всё (${n})`) : ''}
       ${item('pt-rename', 'Переименовать')}
       ${item('pt-time', 'Время')}
     </div>
-    ${S.parts.length > 1 ? `<div class="pt-move">
-      <button data-action="pt-move" data-dir="-1" ${i === 0 ? 'disabled' : ''}>‹ Левее</button>
-      <button data-action="pt-move" data-dir="1" ${i === S.parts.length - 1 ? 'disabled' : ''}>Правее ›</button></div>` : ''}
+    ${i >= 0 && free.length > 1 ? `<div class="pt-move">
+      <button data-action="pt-move" data-dir="-1" ${i === 0 ? 'disabled' : ''}>${fresh ? 'Выше' : '‹ Левее'}</button>
+      <button data-action="pt-move" data-dir="1" ${i === free.length - 1 ? 'disabled' : ''}>${fresh ? 'Ниже' : 'Правее ›'}</button></div>` : ''}
     <div class="menu-list">
-      ${item('pt-new', 'Новая плитка')}
-      ${S.parts.length > 1 ? item('pt-del', 'Удалить плитку', 'red') : ''}
+      ${item('pt-new', 'Новый раздел')}
+      ${S.parts.length > 1 ? item('pt-del', 'Удалить раздел', 'red') : ''}
     </div>
     <button class="btn plain" data-action="close-sheet">Закрыть</button>`;
 }
-// mode: name — переименовать, time — время, new — новая плитка
+// mode: name — переименовать, time — время, new — новый раздел
 function openPartForm(mode) {
-  if (mode === 'new' && S.parts.length >= MAX_PARTS) { toast(`Можно сделать не больше ${MAX_PARTS} плиток`); return; }
+  if (mode === 'new' && S.parts.length >= MAX_PARTS) { toast(`Можно сделать не больше ${MAX_PARTS} разделов`); return; }
   const p = mode === 'new' ? { id: '', name: '', from: '' } : findPart(ui.pm);
   if (!p) return;
   ui.pe = { mode, id: p.id, name: p.name, timed: !!p.from, from: p.from || '09:00' };
@@ -723,55 +862,56 @@ function syncPartForm() {
 function partFormHtml() {
   const e = ui.pe, p = e.id ? findPart(e.id) : null;
   return `<div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button>
-      <div class="sheet-title">${{ name: 'Переименовать', time: 'Время плитки', new: 'Новая плитка' }[e.mode]}</div>
+      <div class="sheet-title">${{ name: 'Переименовать', time: 'Время раздела', new: 'Новый раздел' }[e.mode]}</div>
       <button class="link strong" data-action="pt-save">Готово</button></div>
     ${e.mode === 'time' ? `<div class="hint" style="text-align:center;margin-top:0">${esc(partFull(p))}</div>`
       : `<div class="group"><input id="pt-name" class="field" placeholder="Например: Работа" value="${esc(e.name)}" maxlength="12"></div>
-      <div class="hint">До 12 символов. Если название не поместится на плитке, целиком оно будет над списком дел.</div>`}
+      <div class="hint">До 12 символов.</div>`}
     ${e.mode === 'name' ? '' : `<div class="group" style="margin-top:12px">
-      <button class="set-row" data-action="pt-timed"><span class="ic">${ico('clock')}</span><span class="lbl">Открывать по времени</span><span class="switch ${e.timed ? 'on' : ''}"></span></button>
+      <button class="set-row" data-action="pt-timed"><span class="ic">${ico('clock')}</span><span class="lbl">${isNewLook() ? 'Показывать в ленте' : 'Открывать по времени'}</span><span class="switch ${e.timed ? 'on' : ''}"></span></button>
       ${e.timed ? `<label class="cell">С какого времени<input id="pt-from" type="time" value="${e.from}"></label>` : ''}</div>
-      <div class="hint">${e.timed ? 'С этого времени плитка будет открываться сама, пока не начнётся следующая.' : 'Плитка не привязана ко времени.'} Напоминания о делах не изменятся.</div>`}`;
+      <div class="hint">${!isNewLook() ? (e.timed ? 'С этого времени плитка будет открываться сама, пока не начнётся следующая.' : 'Плитка не привязана ко времени.') : e.timed ? 'Раздел будет в ленте с этого времени до начала следующего.' : 'Раздел будет над лентой, без времени.'} Напоминания о делах не изменятся.</div>`}`;
 }
 function savePartForm() {
   syncPartForm();
   const e = ui.pe, name = e.name.trim().slice(0, 12);
   const same = (x) => x.id !== e.id;
   if (e.mode !== 'time') {
-    if (!name) { toast('Напишите название плитки'); return; }
-    if (S.parts.some((x) => same(x) && x.name.toLowerCase() === name.toLowerCase())) { toast(`Плитка «${name}» уже есть`); return; }
+    if (!name) { toast('Напишите название раздела'); return; }
+    if (S.parts.some((x) => same(x) && x.name.toLowerCase() === name.toLowerCase())) { toast(`Раздел «${name}» уже есть`); return; }
   }
   const from = e.timed ? e.from : '';
+  let made = '';
   if (e.mode !== 'name' && e.timed) {
     if (!from) { toast('Выберите время'); return; }
     const other = S.parts.find((x) => same(x) && x.from === from);
-    if (other) { toast(`С ${from} уже открывается «${other.name}»`); return; }
+    if (other) { toast(`С ${from} уже начинается «${other.name}»`); return; }
   }
   if (e.mode === 'new') {
     const p = { id: 'p' + uid(), name, from };
     S.parts.push(p);
     if (ui.tab !== 'today') { ui.tab = 'today'; ui.day = todayKey(); }
-    ui.part = p.id;
+    made = ui.part = p.id;
   } else {
     const p = findPart(e.id);
     if (e.mode === 'name') { if (p.name !== name) { p.name = name; delete p.full; } } else p.from = from;
   }
   ui.partClock = partNow(); // выбранная плитка остаётся открытой
-  const msg = e.mode === 'new' ? 'Плитка добавлена' : 'Сохранено';
-  ui.pe = null; closeSheet(); commit(); toast(msg);
+  ui.pe = null; closeSheet(); commit(); toast(made ? 'Раздел добавлен' : 'Сохранено');
+  if (made) tapeShow(`.tp-head[data-part="${made}"]`);
 }
 function deletePart(id, to) {
   if (S.parts.length < 2) return;
   const p = findPart(id), dest = to ? findPart(to) : null, n = activeHabits().filter((h) => h.part === id).length;
   if (!p || (n && !dest)) return;
-  confirmSheet({ emoji: 'trash', title: `Удалить плитку «${esc(p.name)}»?`,
-    text: n ? `Дела перейдут в «${esc(partFull(dest))}»: ${n}. Отметки и очки сохранятся.` : 'Дел в ней нет. Отметки и очки сохранятся.', ok: 'Удалить', danger: true }, () => {
+  confirmSheet({ emoji: 'trash', title: `Удалить раздел «${esc(p.name)}»?`,
+    text: n ? `Дела перейдут в «${esc(partFull(dest))}»: ${n}. Отметки и очки сохранятся.` : 'Дел в нём нет. Отметки и очки сохранятся.', ok: 'Удалить', danger: true }, () => {
     S.parts = S.parts.filter((x) => x.id !== id);
     const target = dest ? dest.id : partOr('any');
     S.habits.forEach((h) => { if (h.part === id) h.part = target; });
     if (ui.part === id) ui.part = dest ? dest.id : null;
     ui.partClock = partNow();
-    commit(); toast('Плитка удалена');
+    commit(); toast('Раздел удалён');
   });
 }
 
@@ -796,12 +936,13 @@ function dayPickHtml() {
 
 function habitCtrl(h, k) {
   const e = entry(k, h.id) || {}, done = !!e.done, skip = !!e.skip;
-  if (skip) return `<button class="ghost" data-action="unskip" data-id="${h.id}">Вернуть</button>`;
-  if (done || h.type === 'check') return `<button class="check ${done ? 'on' : ''}" data-action="toggle" data-id="${h.id}" aria-label="Отметить">${ICON_CHECK}</button>`;
-  if (h.type === 'count') return `<button class="count-btn" data-action="inc" data-id="${h.id}" aria-label="Плюс один">${ring((e.v || 0) / h.target, 40, 4)}<span>+1</span></button>`;
-  return `<button class="play" data-action="timer" data-id="${h.id}" aria-label="Запустить таймер">${ICON_PLAY}</button>`;
+  const name = esc(h.name);
+  if (skip) return `<button class="ghost" data-action="unskip" data-id="${h.id}" aria-label="Вернуть: ${name}">Вернуть</button>`;
+  if (done || h.type === 'check') return `<button class="check ${done ? 'on' : ''}" data-action="toggle" data-id="${h.id}" aria-pressed="${done}" aria-label="Отметить: ${name}">${ICON_CHECK}</button>`;
+  if (h.type === 'count') return `<button class="count-btn" data-action="inc" data-id="${h.id}" aria-label="Плюс один: ${name}">${ring((e.v || 0) / h.target, 40, 4)}<span>+1</span></button>`;
+  return `<button class="play" data-action="timer" data-id="${h.id}" aria-label="Запустить таймер: ${name}">${ICON_PLAY}</button>`;
 }
-// Плитка, чьё время сейчас идёт. До самой ранней плитки ещё действует последняя вчерашняя
+// Раздел, чьё время сейчас идёт. До самого раннего раздела ещё действует последний вчерашний
 function partNow() {
   const timed = timedParts(), d = new Date(), t = pad(d.getHours()) + ':' + pad(d.getMinutes());
   const cur = timed.filter((p) => p.from <= t).pop() || timed[timed.length - 1];
@@ -825,26 +966,6 @@ function nextHabit(k) {
     const da = pa === 3 ? 0 : (pa - cur + 3) % 3, db = pb === 3 ? 0 : (pb - cur + 3) % 3;
     return da - db;
   })[0];
-}
-
-function habitRow(h, k) {
-  const e = entry(k, h.id) || {}, done = !!e.done, skip = !!e.skip, s = streak(h, k);
-  let sub = [];
-  if (h.type === 'count') sub.push(`${e.v || 0} из ${h.target}${h.unit ? ' ' + esc(h.unit) : ''}`);
-  if (h.type === 'timer') sub.push(ico('timer', 'sm') + ' ' + fmtDur(h.target));
-  if (h.remind) sub.push(ico('bell', 'sm') + ' ' + h.remind);
-  if (skip) sub = ['Пропущено · ' + esc(e.skip)];
-  let ctrl;
-  if (skip) ctrl = `<button class="ghost" data-action="unskip" data-id="${h.id}">Вернуть</button>`;
-  else if (done || h.type === 'check') ctrl = `<button class="check ${done ? 'on' : ''}" data-action="toggle" data-id="${h.id}" aria-label="Отметить">${ICON_CHECK}</button>`;
-  else if (h.type === 'count') ctrl = `<button class="count-btn" data-action="inc" data-id="${h.id}" aria-label="Плюс один">${ring((e.v || 0) / h.target, 40, 4)}<span>+1</span></button>`;
-  else ctrl = `<button class="play" data-action="timer" data-id="${h.id}" aria-label="Запустить таймер">${ICON_PLAY}</button>`;
-  return `<div class="sw" data-id="${h.id}"><button class="sw-del" data-action="menu-delete" data-id="${h.id}" aria-label="Удалить">${ico('trash')}<span>Удалить</span></button>
-    <div class="row ${done ? 'done' : ''} ${skip ? 'skipped' : ''}" data-action="habit-menu" data-id="${h.id}">
-    <div class="row-emoji">${glyph(h.emoji)}</div>
-    <div class="row-main"><div class="row-title"><span class="t">${esc(h.name)}</span>${s >= 2 ? `<span class="streak">${ico('flame', 'sm')}${s}</span>` : ''}</div>
-      ${sub.length ? `<div class="row-sub">${sub.join(' · ')}</div>` : ''}</div>
-    <div class="row-pts">+${h.points}</div>${ctrl}</div></div>`;
 }
 
 /* ----- Прогресс: статистика ----- */
@@ -911,7 +1032,7 @@ function renderRewards(embedded) {
 
 /* ----- Настройки ----- */
 function renderSettings() {
-  const s = S.settings;
+  const s = S.settings, look = lookTheme();
   const habits = activeHabits();
   return `
     <header class="sub-header"><button class="link back" data-action="close-settings">‹ ${{ today: 'Сегодня', goals: 'Мои планы', rewards: 'Награды', health: 'Здоровье', sport: 'Спорт' }[ui.prevTab] || 'Назад'}</button></header>
@@ -919,12 +1040,15 @@ function renderSettings() {
     <div class="group-title">Профиль</div>
     <div class="group"><label class="cell">Ваше имя:<input id="s-name" class="name-input" value="${esc(s.name)}" maxlength="20" placeholder="Имя"></label></div>
 
+    <div class="group-title">Оформление</div>
+    <div class="seg look-seg">${[['new', 'Новое'], ['old', 'Прежнее']].map(([v, t]) => `<button class="${isNewLook() === (v === 'new') ? 'on' : ''}" data-action="look" data-v="${v}" aria-pressed="${isNewLook() === (v === 'new')}">${t}</button>`).join('')}</div>
+    <div class="hint">${isNewLook() ? 'Дела стоят в ленте по времени. «Прежнее» вернёт плитки, прежнюю тему и цвет кнопок.' : 'Дела разложены по плиткам. «Новое» включит ленту по времени и её тему.'} Дела, отметки и очки не изменятся.</div>
     <div class="group-title">Тема</div>
-    <div class="skins">${Object.entries(THEMES).map(([k, t]) => `<button class="skin ${(s.skin || 'night') === k ? 'on' : ''}" data-action="skin" data-v="${k}">
+    <div class="skins">${Object.entries(THEMES).map(([k, t]) => `<button class="skin ${look.skin === k ? 'on' : ''}" data-action="skin" data-v="${k}">
       <span class="skin-dot" style="background:${t.bg}"><i style="background:${ACCENTS[t.accent]}"></i></span>${t.name}</button>`).join('')}</div>
     <div class="group-title">Цвет кнопок</div>
     <div class="group"><div class="swatches">${Object.entries(ACCENTS).map(([k, c]) =>
-      `<button class="swatch ${s.accent === k ? 'on' : ''}" style="background:${c}" data-action="accent" data-v="${k}" aria-label="Цвет"></button>`).join('')}</div></div>
+      `<button class="swatch ${look.accent === k ? 'on' : ''}" style="background:${c}" data-action="accent" data-v="${k}" aria-label="Цвет"></button>`).join('')}</div></div>
 
     ${pushSettingsHtml()}
 
@@ -938,7 +1062,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-v4-180.png" alt="">Ежедневник · версия 54</div>
+    <div class="about"><img src="icons/icon-v4-180.png" alt="">Ежедневник · версия 55</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -2084,7 +2208,7 @@ function planGoalsHtml() {
       ${ui.showDoneGoals ? `<div class="gl-list">${done.map((g) => goalCardHtml(g)).join('')}</div>` : ''}` : ''}`;
 }
 
-/* ----- Здоровье: давление, вес и калории ----- */
+/* ----- Здоровье: давление, вес, калории и шаги ----- */
 function renderHealth() {
   const v = ui.healthView || 'main';
   if (v === 'bp') return renderBp();
@@ -2113,16 +2237,20 @@ function renderHealth() {
         : '<div class="h-val"><b class="dim">—</b><span>записей пока нет</span></div>'}
       <button class="btn primary h-add" data-action="w-new">Записать вес</button></div>`;
   return `<header class="lg-header"><div><div class="eyebrow">${WEEKDAYS[weekday(todayKey()) - 1]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>Здоровье</h1></div></header>
-    ${bpCrisisCard()}${bpCard}${wCard}${foodCardHtml()}
+    ${bpCrisisCard()}${bpCard}${wCard}${foodCardHtml()}<div id="steps-card">${stepsCardHtml()}</div>
     <div class="hint">Нажмите на карточку, чтобы открыть все записи, графики и настройки.</div>`;
 }
 
 /* ----- Калории: готовый список еды, нажал — записалось -----
    Список — в foods.js (window.FOODS). Калории примерные, за одну порцию.
-   S.food = { goal: норма на день или 0, my: [{ id, n, kc }] — своя еда,
-              days: { день: [{ id, k: ключ еды, n: название своей еды, kc: ккал за одну порцию, q: сколько порций }] } }
+   S.food = { goal: норма на день или 0,
+              my: [{ id, n, kc, w }] — своя еда: kc за порцию, а если w = 1 — на 100 г,
+              per: { ключ еды: ккал на 100 г } — число с упаковки, которое ввёл человек,
+              days: { день: [{ id, k: ключ еды, n: название своей еды, kc: ккал за одну порцию, q: сколько порций,
+                               g: граммы, c: ккал на 100 г }] } }
+   Запись в граммах: kc — калории за весь вес, q всегда 1. Если g и c потеряются в старой версии, сумма останется верной.
    Калории хранятся в самой записи, поэтому при изменении списка прошлые дни не меняются. Очков за еду нет. */
-const FOOD_MAXQ = 20, FOOD_MAXKC = 5000, FOOD_NAME = 40, FOOD_GOAL = [1000, 6000], FOOD_TOP = 12;
+const FOOD_MAXQ = 20, FOOD_MAXKC = 5000, FOOD_MAXG = 5000, FOOD_MAXPER = 900, FOOD_NAME = 40, FOOD_GOAL = [1000, 6000], FOOD_TOP = 12;
 // Что показать сверху, пока своей истории мало
 const FOOD_START = ['coffeemilk', 'teasugar', 'egg', 'cheesebread', 'oat', 'banana', 'apple', 'borsch', 'chicken', 'buckwheat', 'pelmeni', 'candy', 'bread', 'cutlet', 'pasta', 'vegsalad', 'yogurt', 'potato', 'kefir', 'cookie', 'sausage', 'rice', 'curd', 'orange'];
 const FOOD_UNITS = {
@@ -2134,15 +2262,19 @@ const FOOD_UNITS = {
 const FOOD_GROUPS = [['fruit', 'Фрукты и ягоды'], ['veg', 'Овощи и гарниры из овощей'], ['bread', 'Хлеб и выпечка'], ['milk', 'Яйца и молочное'], ['grain', 'Каши и макароны'],
   ['soup', 'Супы'], ['meat', 'Мясо и колбаса'], ['fish', 'Рыба и морепродукты'], ['salad', 'Салаты'], ['sweet', 'Сладкое'], ['snack', 'Орехи, снеки и соусы'], ['fast', 'Фастфуд'], ['drink', 'Напитки']];
 const FOOD_LIST = (window.FOODS || '').split('\n').filter(Boolean).map((l) => {
-  const [k, n, u, note, g, syn, kc, pop] = l.split('|');
-  return { k, n, u, note, g, syn, kc: Number(kc), pop: !!pop };
+  const [k, n, u, note, g, syn, kc, pop, per, what] = l.split('|');
+  return { k, n, u, note, g, syn, kc: Number(kc), pop: !!pop, per: per ? Number(per) : null, what: what || '' };
 });
 // Когда калории неизвестны: самая грубая оценка
 const FOOD_SIZES = [['size-s', 'Перекус', 200], ['size-m', 'Небольшая еда', 400], ['size-l', 'Обычная еда', 600], ['size-x', 'Большая еда', 900]]
-  .map(([k, n, kc]) => ({ k, n, u: 'порция', note: '', g: 'size', syn: 'не знаю', kc }));
+  .map(([k, n, kc]) => ({ k, n, u: 'порция', note: '', g: 'size', syn: 'не знаю', kc, per: null }));
 const FOOD_MAP = new Map([...FOOD_LIST, ...FOOD_SIZES].map((x) => [x.k, x]));
 
-function defaultFood() { return { goal: 0, my: [], days: {} }; }
+const food1 = (v) => Math.round(v * 10) / 10; // один знак после запятой
+const foodOkPer = (v) => Number.isFinite(v) && v >= 0 && v <= FOOD_MAXPER;
+const foodOkG = (v) => Number.isFinite(v) && v > 0 && v <= FOOD_MAXG;
+const foodGramKc = (g, c) => Math.round(g * c / 100);
+function defaultFood() { return { goal: 0, my: [], per: {}, days: {} }; }
 function cleanFood(x) {
   x = x && typeof x === 'object' ? x : {};
   const okId = (v) => typeof v === 'string' && /^[\w-]{1,40}$/.test(v);
@@ -2150,7 +2282,9 @@ function cleanFood(x) {
   const name = (v) => (typeof v === 'string' ? v.trim().slice(0, FOOD_NAME) : '');
   const seen = new Set();
   const my = (Array.isArray(x.my) ? x.my : []).filter((m) => m && okId(m.id) && name(m.n) && okKc(m.kc) && !seen.has(m.id) && seen.add(m.id))
-    .map((m) => ({ id: m.id, n: name(m.n), kc: Math.round(m.kc) }));
+    .map((m) => (m.w && foodOkPer(m.kc) ? { id: m.id, n: name(m.n), kc: food1(m.kc), w: 1 } : { id: m.id, n: name(m.n), kc: Math.round(m.kc) }));
+  const per = {};
+  Object.entries(x.per && typeof x.per === 'object' ? x.per : {}).forEach(([k, v]) => { if (okId(k) && foodOkPer(v)) per[k] = food1(v); });
   const days = {};
   Object.entries(x.days && typeof x.days === 'object' ? x.days : {}).forEach(([d, list]) => {
     if (!goodDay(d) || !Array.isArray(list)) return;
@@ -2158,26 +2292,30 @@ function cleanFood(x) {
     const ok = list.filter((e) => e && okId(e.k) && okKc(e.kc) && Number.isFinite(e.q) && e.q > 0).map((e) => {
       const id = okId(e.id) && !ids.has(e.id) ? e.id : uid();
       ids.add(id);
-      return { id, k: e.k, ...(name(e.n) ? { n: name(e.n) } : {}), kc: Math.round(e.kc), q: clampN(Math.round(e.q * 2) / 2, 0.5, FOOD_MAXQ) };
+      const gr = e.q === 1 && foodOkG(e.g) && foodOkPer(e.c) && Math.abs(e.kc - e.g * e.c / 100) <= 1 ? { g: e.g, c: e.c } : {};
+      return { id, k: e.k, ...(name(e.n) ? { n: name(e.n) } : {}), kc: Math.round(e.kc), q: clampN(Math.round(e.q * 2) / 2, 0.5, FOOD_MAXQ), ...gr };
     });
     if (ok.length) days[d] = ok;
   });
-  return { goal: Number.isFinite(x.goal) && x.goal ? clampN(Math.round(x.goal), ...FOOD_GOAL) : 0, my, days };
+  return { goal: Number.isFinite(x.goal) && x.goal ? clampN(Math.round(x.goal), ...FOOD_GOAL) : 0, my, per, days };
 }
 
 const foodDay = (d) => S.food.days[d] || [];
 const foodSum = (d) => Math.round(foodDay(d).reduce((s, e) => s + e.kc * e.q, 0));
 const foodQ = (q) => String(q).replace('.', ',');
-const foodMy = () => S.food.my.map((m) => ({ k: m.id, n: m.n, u: 'порция', note: '', g: 'my', syn: '', kc: m.kc }));
+const foodMy = () => S.food.my.map((m) => ({ k: m.id, n: m.n, u: 'порция', note: '', g: 'my', syn: '', kc: m.kc, w: !!m.w, per: m.w ? m.kc : null }));
 const foodItem = (k) => FOOD_MAP.get(k) || foodMy().find((x) => x.k === k);
+// Калории на 100 г: своё число с упаковки, а если его нет — из списка. null — считать по граммам нельзя
+const foodPer = (it) => (it.g !== 'my' && it.per !== null && S.food.per[it.k] !== undefined ? S.food.per[it.k] : it.per);
 const foodName = (e) => e.n || (FOOD_MAP.get(e.k) || { n: 'Еда' }).n;
 const foodUnit = (k, q) => {
   const f = FOOD_UNITS[(FOOD_MAP.get(k) || {}).u] || FOOD_UNITS['порция'];
   return q % 1 ? f[1] : plural(q, ...f);
 };
+const foodAmount = (e) => (e.g ? `${foodQ(e.g)} г` : `${foodQ(e.q)} ${foodUnit(e.k, e.q)}`);
 const foodKc = (n) => `≈ ${fmtNum(n)} ккал`;
-// Запись этой еды за день: если такая уже есть, меняем количество, а не добавляем новую строку
-const foodSame = (d, it) => foodDay(d).find((e) => e.k === it.k && e.kc === it.kc && (it.g !== 'my' || e.n === it.n));
+// Запись этой еды порциями за день: если такая уже есть, меняем количество, а не добавляем новую строку
+const foodSame = (d, it) => (it.w ? undefined : foodDay(d).find((e) => !e.g && e.k === it.k && e.kc === it.kc && (it.g !== 'my' || e.n === it.n)));
 function foodPut(d, it) {
   const e = foodSame(d, it);
   if (e) e.q = Math.min(FOOD_MAXQ, e.q + 1);
@@ -2189,7 +2327,7 @@ function foodDrop(d, id) {
 }
 function foodStep(d, id, delta) {
   const e = foodDay(d).find((x) => x.id === id);
-  if (!e) return;
+  if (!e || e.g) return;
   const q = Math.min(FOOD_MAXQ, e.q + delta);
   if (q > 0) e.q = q; else foodDrop(d, id);
   foodSaved(d);
@@ -2203,21 +2341,24 @@ function foodSaved(d) {
   $('#fd-sum').textContent = foodSumText(ui.fa.d);
   document.querySelectorAll('#fd-body .fd-row').forEach((r) => { const it = foodItem(r.dataset.k); if (it) r.outerHTML = foodRowHtml(it, r.classList.contains('own')); });
 }
-function foodSheet(html) {
-  if (!$('#sheet-root.show')) { openSheet(html); return; }
-  updateSheet(html);
-  const s = $('#sheet-root .sheet'); if (s) s.scrollTop = 0;
+// tall — окно во всю высоту: поля сверху, и клавиатура их не закрывает
+function foodSheet(html, tall) {
+  if ($('#sheet-root.show')) updateSheet(html); else openSheet(html);
+  const s = $('#sheet-root .sheet');
+  if (s) { s.classList.toggle('fd-tall', !!tall); s.scrollTop = 0; }
 }
 const foodSumText = (d) => `${fmtDayTitle(d)} ${foodKc(foodSum(d))}`;
 const foodStepper = (d, e) => `<span class="pg-st"><button data-action="food-step" data-d="${d}" data-id="${e.id}" data-v="-0.5" aria-label="${esc(foodName(e))}: меньше на половину">−</button><b>${foodQ(e.q)}</b><button data-action="food-step" data-d="${d}" data-id="${e.id}" data-v="0.5" aria-label="${esc(foodName(e))}: больше на половину" ${e.q >= FOOD_MAXQ ? 'disabled' : ''}>+</button></span>`;
 
 /* Окно «Добавить еду» */
 function foodRowHtml(it, own) {
-  const d = ui.fa.d, e = foodSame(d, it);
-  return `<div class="fd-row ${own ? 'own' : ''} ${e ? 'on' : ''}" data-k="${it.k}"><button class="fd-t" data-action="food-add" data-k="${it.k}" aria-label="Добавить: ${esc(it.n)}"><b>${esc(it.n)}</b>
-      <span>1 ${foodUnit(it.k, 1)}${it.note ? ` (${esc(it.note)})` : ''} ${foodKc(it.kc)}</span></button>
+  const d = ui.fa.d, e = foodSame(d, it), per = foodPer(it), grams = foodDay(d).filter((x) => x.g && x.k === it.k);
+  return `<div class="fd-row ${own ? 'own' : ''} ${e || grams.length ? 'on' : ''}" data-k="${it.k}"><button class="fd-t" data-action="${it.w ? 'food-gr' : 'food-add'}" data-k="${it.k}" aria-label="Добавить: ${esc(it.n)}"><b>${esc(it.n)}</b>
+      <span>${it.w ? `100 г ≈ ${foodQ(per)} ккал` : `1 ${foodUnit(it.k, 1)}${it.note ? ` (${esc(it.note)})` : ''} ${foodKc(it.kc)}`}</span>
+      ${grams.length ? `<span class="fd-got">Записано ${foodQ(food1(grams.reduce((s, x) => s + x.g, 0)))} г ${foodKc(grams.reduce((s, x) => s + x.kc, 0))}</span>` : ''}</button>
     ${own ? `<button class="fd-btn" data-action="food-own" data-k="${it.k}" aria-label="Изменить: ${esc(it.n)}">${ico('pencil')}</button>` : ''}
-    ${e ? foodStepper(d, e) : `<button class="fd-btn plus" data-action="food-add" data-k="${it.k}" aria-hidden="true" tabindex="-1">+</button>`}</div>`;
+    ${per !== null ? `<button class="fd-btn gr" data-action="food-gr" data-k="${it.k}" aria-label="Указать граммы: ${esc(it.n)}">г</button>` : ''}
+    ${e ? foodStepper(d, e) : it.w ? '' : `<button class="fd-btn plus" data-action="food-add" data-k="${it.k}" aria-hidden="true" tabindex="-1">+</button>`}</div>`;
 }
 // Еда, которую записывали чаще всего за последние 60 дней
 function foodOften() {
@@ -2278,16 +2419,33 @@ function foodBodyHtml() {
     ${sec('Весь список', FOOD_GROUPS.map(([g, t]) => `<details class="group fd-g"><summary>${t}<span class="chev">›</span></summary>${FOOD_LIST.filter((x) => x.g === g).map((it) => foodRowHtml(it)).join('')}</details>`).join(''))}
     <div class="hint">Калории примерные: они зависят от размера порции и рецепта.</div>`;
 }
-function openFood(d) {
-  ui.fa = { d, q: '', often: foodOften(), picked: false };
-  foodSheet(`<div class="sheet-head"><span class="en-gap"></span><div class="sheet-title fd-title">Добавить еду<span id="fd-sum">${foodSumText(d)}</span></div><button class="link strong" data-action="close-sheet">Готово</button></div>
-    <div class="group"><input id="fd-search" class="field" type="search" placeholder="Найти еду" aria-label="Найти еду" autocomplete="off" autocorrect="off" enterkeyhint="search"></div>
-    <div class="hint fd-tip">Нажмите на еду — добавится одна порция. «−» и «+» меняют на половину.</div>
-    <div id="fd-body">${foodBodyHtml()}</div>`);
+// Новый поиск: список каждый раз начинается сверху, сразу под полем
+function foodFind(q) {
+  ui.fa.q = q; ui.fa.picked = false;
+  $('#fd-tip').hidden = !!q.trim();
+  $('#fd-body').innerHTML = foodBodyHtml();
+  const s = $('#sheet-root .sheet'); if (s) s.scrollTop = 0;
+}
+// Запомнить место в списке перед переходом в другое окно
+function foodKeep() {
+  if (!$('#fd-body') || !ui.fa) return;
+  ui.fa.top = $('#sheet-root .sheet').scrollTop;
+  ui.fa.open = [...document.querySelectorAll('#fd-body .fd-g')].map((x) => x.open);
+}
+function openFood(d, back) { // back — вернуться к прежнему поиску и месту в списке
+  const was = back && ui.fa && ui.fa.d === d ? ui.fa : null;
+  ui.fa = was || { d, q: '', often: foodOften(), picked: false };
+  foodSheet(`<div class="fd-top"><div class="sheet-head"><span class="en-gap"></span><div class="sheet-title fd-title">Добавить еду<span id="fd-sum">${foodSumText(d)}</span></div><button class="link strong" data-action="close-sheet">Готово</button></div>
+    <div class="group"><input id="fd-search" class="field" type="search" placeholder="Найти еду" aria-label="Найти еду" autocomplete="off" autocorrect="off" enterkeyhint="search" value="${esc(ui.fa.q)}"></div></div>
+    <div class="hint fd-tip" id="fd-tip" ${ui.fa.q.trim() ? 'hidden' : ''}>Нажмите на еду — добавится порция. «−» и «+» меняют её на половину. «г» — ввести вес в граммах.</div>
+    <div id="fd-body" class="${ui.fa.kb ? 'kb' : ''}">${foodBodyHtml()}</div>`, true);
+  if (!was) return;
+  document.querySelectorAll('#fd-body .fd-g').forEach((x, i) => { x.open = !!(was.open || [])[i]; });
+  $('#sheet-root .sheet').scrollTop = was.top || 0;
 }
 function foodAdd(k) {
   const it = foodItem(k);
-  if (!it || !ui.fa) return;
+  if (!it || it.w || !ui.fa) return;
   foodPut(ui.fa.d, it);
   foodSaved(ui.fa.d);
   // прячем клавиатуру, чтобы было видно количество; при следующем нажатии на поиск он очистится
@@ -2295,42 +2453,134 @@ function foodAdd(k) {
   if (f && f.value) { ui.fa.picked = true; f.blur(); }
 }
 
-/* Своя еда: название и калории за порцию */
+/* Еда по весу: граммы × ккал на 100 г */
+const foodDec = (id) => {
+  const v = (($(id) || {}).value || '').replace(/\s/g, '').replace(',', '.');
+  return /^\d+(\.\d*)?$/.test(v) ? food1(Number(v)) : NaN;
+};
+// Поля с весом есть в трёх окнах: «граммы», правка записи и новая своя еда
+function foodGrams() {
+  const g = foodDec('#fg-g'), c = foodDec($('#fg-c') ? '#fg-c' : '#fo-kc');
+  const err = !foodOkG(g) ? `Вес: больше 0 и до ${fmtNum(FOOD_MAXG)} г` : !foodOkPer(c) ? `Калории на 100 г: от 0 до ${FOOD_MAXPER}`
+    : foodGramKc(g, c) > FOOD_MAXKC ? `В одной записи — до ${fmtNum(FOOD_MAXKC)} ккал` : '';
+  return { g, c, kc: foodGramKc(g, c), err };
+}
+function foodGramsSum() {
+  const el = $('#fg-sum');
+  if (el) {
+    const x = foodGrams();
+    el.innerHTML = x.err ? '<b class="dim">—</b><span>Введите вес и калории на 100 г</span>' : `<b>${foodKc(x.kc)}</b><span>${foodQ(x.g)} г × ${foodQ(x.c)} ккал на 100 г</span>`;
+  }
+  const def = $('#fg-def');
+  if (def) def.hidden = foodDec('#fg-c') === foodItem(ui.fg).per;
+}
+const foodGramsCell = (g) => `<label class="cell">Вес, г<input id="fg-g" type="text" inputmode="decimal" autocomplete="off" placeholder="сколько" value="${g}"></label>`;
+const foodGramsHtml = (g, c) => `<div class="group">${foodGramsCell(g)}
+      <label class="cell">Ккал на 100 г<input id="fg-c" type="text" inputmode="decimal" autocomplete="off" value="${foodQ(c)}"></label></div>
+    <div id="fg-sum" class="fd-sum" aria-live="polite"></div>`;
+function foodWhat(it) {
+  return `${it && it.what ? `Взвешивайте ${it.what}. ` : ''}${it && (it.g === 'drink' && it.k !== 'protein' || ['milk', 'kefir'].includes(it.k)) ? 'Если на упаковке указано «на 100 мл», введите это число, а вместо граммов — миллилитры. ' : ''}`;
+}
+function openFoodGrams(k) {
+  const it = foodItem(k);
+  if (!it || foodPer(it) === null || !ui.fa) return;
+  foodKeep();
+  ui.fg = k;
+  foodSheet(`<div class="sheet-head"><button class="link" data-action="food-back">Отмена</button><div class="sheet-title">${esc(it.n)}</div><button class="link strong" data-action="food-gr-save">Добавить</button></div>
+    ${foodGramsHtml('', foodPer(it))}
+    <div class="hint">${foodWhat(it)}Можно ввести калории с упаковки — они запомнятся для этой еды.</div>
+    ${it.g === 'my' ? '' : `<button id="fg-def" class="pg-link fd-def" data-action="food-gr-def">Вернуть из списка: ${it.per} ккал</button>`}`, true);
+  foodGramsSum();
+  $('#fg-g').focus();
+}
+// Вернуть число из списка: своё забываем сразу
+function foodGramsDef() {
+  const it = foodItem(ui.fg);
+  delete S.food.per[it.k];
+  save();
+  $('#fg-c').value = foodQ(it.per);
+  foodGramsSum();
+}
+const foodPutGrams = (d, it, x) => (S.food.days[d] ||= []).push({ id: uid(), k: it.k, ...(it.g === 'my' ? { n: it.n } : {}), kc: x.kc, q: 1, g: x.g, c: x.c });
+function saveFoodGrams() {
+  const it = foodItem(ui.fg), x = foodGrams(), d = ui.fa.d;
+  if (!it) return;
+  if (x.err) { toast(x.err); return; }
+  if (it.g === 'my') S.food.my.find((m) => m.id === it.k).kc = x.c;
+  else if (x.c === it.per) delete S.food.per[it.k];
+  else S.food.per[it.k] = x.c;
+  foodPutGrams(d, it, x);
+  foodSaved(d);
+  ui.fa.picked = !!ui.fa.q; // как после обычного добавления: следующий поиск начнётся заново
+  openFood(d, true);
+  toast(`Добавлено: ${it.n}, ${foodQ(x.g)} г`);
+}
+
+/* Своя еда: название и калории на 100 г или за порцию */
+function ownFoodBox() {
+  const { id, w, v } = ui.fo;
+  return `<div class="group"><label class="cell">${w ? 'Ккал на 100 г' : 'Ккал за порцию'}<input id="fo-kc" type="text" inputmode="${w ? 'decimal' : 'numeric'}" autocomplete="off" placeholder="сколько" value="${esc(v[w ? 1 : 0])}"></label>
+      ${w && !id ? foodGramsCell(esc(ui.fo.g)) : ''}</div>
+    ${w && !id ? '<div id="fg-sum" class="fd-sum" aria-live="polite"></div>' : ''}
+    <div class="hint">${id ? 'Прошлые записи не изменятся.' : w ? 'Калории на 100 г написаны на упаковке. В следующий раз понадобится только вес. Если указано «на 100 мл», вводите миллилитры.' : 'Добавится одна порция. В следующий раз вводить ничего не нужно.'}</div>`;
+}
+function ownFoodMode(w) {
+  const fo = ui.fo;
+  if (fo.w === w) return;
+  fo.v[fo.w ? 1 : 0] = $('#fo-kc').value;
+  if ($('#fg-g')) fo.g = $('#fg-g').value;
+  fo.w = w;
+  document.querySelectorAll('#fo-mode button').forEach((b) => { const on = (b.dataset.v === '1') === w; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $('#fo-box').innerHTML = ownFoodBox();
+  foodGramsSum();
+}
 function openOwnFood(k) {
   const m = S.food.my.find((x) => x.id === k);
-  ui.fo = { id: m ? m.id : '', d: ui.fa.d };
+  foodKeep();
+  const w = m ? !!m.w : true;
+  ui.fg = '';
+  ui.fo = { id: m ? m.id : '', d: ui.fa.d, w, g: '', v: m ? (w ? ['', foodQ(m.kc)] : [String(m.kc), '']) : ['', ''] };
   foodSheet(`<div class="sheet-head"><button class="link" data-action="food-back">Отмена</button><div class="sheet-title">Своя еда</div><button class="link strong" data-action="food-own-save">Готово</button></div>
-    <div class="group"><input id="fo-name" class="field" placeholder="Название" aria-label="Название" maxlength="${FOOD_NAME}" value="${esc(m ? m.n : ui.fa.q.trim().slice(0, FOOD_NAME))}">
-      <label class="cell">Ккал за порцию<input id="fo-kc" type="text" inputmode="numeric" placeholder="300" value="${m ? m.kc : ''}"></label></div>
-    <div class="hint">${m ? 'Прошлые записи не изменятся.' : 'Если на упаковке указаны калории на 100 г, пересчитайте их на свою порцию. Вводить нужно один раз.'}</div>
-    ${m ? '<button class="danger-btn" data-action="food-own-del">Удалить из своей еды</button>' : ''}`);
+    <div class="group"><input id="fo-name" class="field" placeholder="Название" aria-label="Название" maxlength="${FOOD_NAME}" value="${esc(m ? m.n : ui.fa.q.trim().slice(0, FOOD_NAME))}"></div>
+    <div class="seg fd-mode" id="fo-mode">${[[1, 'На 100 г'], [0, 'На порцию']].map(([v, t]) => `<button class="${w === !!v ? 'on' : ''}" data-action="food-own-mode" data-v="${v}" aria-pressed="${w === !!v}">${t}</button>`).join('')}</div>
+    <div id="fo-box">${ownFoodBox()}</div>
+    ${m ? '<button class="danger-btn" data-action="food-own-del">Удалить из своей еды</button>' : ''}`, true);
+  foodGramsSum();
 }
 const foodNum = (id) => { const v = ($(id) || {}).value || ''; return v.trim() ? Math.round(parseKg(v.replace(/\s/g, ''))) : NaN; };
 function saveOwnFood() {
-  const n = (($('#fo-name') || {}).value || '').trim().slice(0, FOOD_NAME), kc = foodNum('#fo-kc'), { id, d } = ui.fo;
+  const n = (($('#fo-name') || {}).value || '').trim().slice(0, FOOD_NAME), { id, d, w } = ui.fo, kc = w ? foodDec('#fo-kc') : foodNum('#fo-kc');
+  const x = w && !id ? foodGrams() : null;
   if (!n) { toast('Введите название'); return; }
-  if (!(kc >= 0 && kc <= FOOD_MAXKC)) { toast(`Калории: от 0 до ${fmtNum(FOOD_MAXKC)}`); return; }
-  if (S.food.my.some((x) => x.id !== id && x.n.toLowerCase() === n.toLowerCase())) { toast('Такая еда уже есть'); return; }
-  if (id) Object.assign(S.food.my.find((x) => x.id === id), { n, kc });
-  else {
-    const m = { id: 'my-' + uid(), n, kc };
+  if (w && !foodOkPer(kc)) { toast(`Калории на 100 г: от 0 до ${FOOD_MAXPER}`); return; }
+  if (x && x.err) { toast(x.err); return; }
+  if (!w && !(kc >= 0 && kc <= FOOD_MAXKC)) { toast(`Калории: от 0 до ${fmtNum(FOOD_MAXKC)}`); return; }
+  if (S.food.my.some((o) => o.id !== id && o.n.toLowerCase() === n.toLowerCase())) { toast('Такая еда уже есть'); return; }
+  if (id) {
+    const m = S.food.my.find((o) => o.id === id);
+    Object.assign(m, { n, kc });
+    if (w) m.w = 1; else delete m.w;
+  } else {
+    const m = { id: 'my-' + uid(), n, kc, ...(w ? { w: 1 } : {}) };
     S.food.my.push(m);
-    foodPut(d, foodItem(m.id));
+    if (x) foodPutGrams(d, foodItem(m.id), x); else foodPut(d, foodItem(m.id));
   }
   ui.fo = null;
   foodSaved(d);
   openFood(d);
 }
 
-/* Одна запись: исправить калории или удалить */
+/* Одна запись: исправить вес и калории или удалить */
 function openFoodEdit(d, id) {
   const e = foodDay(d).find((x) => x.id === id);
   if (!e) return;
   ui.fe = { d, id, day: !!$('#fd-day') };
-  foodSheet(`<div class="sheet-head"><button class="link" data-action="food-edit-end">Отмена</button><div class="sheet-title">${esc(foodName(e))}</div><button class="link strong" data-action="food-edit-save">Готово</button></div>
-    <div class="group"><label class="cell">Ккал за 1 ${{ порция: 'порцию', тарелка: 'тарелку', чашка: 'чашку', ложка: 'ложку', банка: 'банку', бутылка: 'бутылку', рюмка: 'рюмку', упаковка: 'упаковку' }[foodUnit(e.k, 1)] || foodUnit(e.k, 1)}<input id="fe-kc" type="text" inputmode="numeric" value="${e.kc}"></label></div>
-    <div class="hint">Изменится только эта запись.</div>
-    <button class="danger-btn" data-action="food-del" data-d="${d}" data-id="${id}">Удалить запись</button>`);
+  ui.fg = '';
+  foodSheet(`<div id="fd-edit" class="sheet-head"><button class="link" data-action="food-edit-end">Отмена</button><div class="sheet-title">${esc(foodName(e))}</div><button class="link strong" data-action="food-edit-save">Готово</button></div>
+    ${e.g ? foodGramsHtml(foodQ(e.g), e.c) : `<div class="group"><label class="cell">Ккал за 1 ${{ порция: 'порцию', тарелка: 'тарелку', чашка: 'чашку', ложка: 'ложку', банка: 'банку', бутылка: 'бутылку', рюмка: 'рюмку', упаковка: 'упаковку' }[foodUnit(e.k, 1)] || foodUnit(e.k, 1)}<input id="fe-kc" type="text" inputmode="numeric" value="${e.kc}"></label></div>`}
+    <div class="hint">${e.g ? foodWhat(FOOD_MAP.get(e.k)) : ''}Изменится только эта запись.</div>
+    <button class="danger-btn" data-action="food-del" data-d="${d}" data-id="${id}">Удалить запись</button>`, true);
+  foodGramsSum();
 }
 function foodEditEnd() {
   const x = ui.fe;
@@ -2338,7 +2588,16 @@ function foodEditEnd() {
   if (x && x.day) foodSheet(foodDayHtml(x.d)); else closeSheet();
 }
 function saveFoodEdit() {
-  const { d, id } = ui.fe, e = foodDay(d).find((x) => x.id === id), kc = foodNum('#fe-kc');
+  const { d, id } = ui.fe, e = foodDay(d).find((x) => x.id === id);
+  if (e && e.g) {
+    const x = foodGrams();
+    if (x.err) { toast(x.err); return; }
+    Object.assign(e, { g: x.g, c: x.c, kc: x.kc });
+    foodSaved(d);
+    foodEditEnd();
+    return;
+  }
+  const kc = foodNum('#fe-kc');
   if (!(kc >= 0 && kc <= FOOD_MAXKC)) { toast(`Калории: от 0 до ${fmtNum(FOOD_MAXKC)}`); return; }
   if (e) e.kc = kc;
   foodSaved(d);
@@ -2349,7 +2608,7 @@ function saveFoodEdit() {
 function foodListHtml(d) {
   return `<div class="list hist-list">${foodDay(d).map((e) => `<div class="sw"><button class="sw-del" data-action="food-del" data-d="${d}" data-id="${e.id}" aria-label="Удалить: ${esc(foodName(e))}">${ico('trash')}<span>Удалить</span></button>
       <div class="row fd-e"><button class="fd-t" data-action="food-edit" data-d="${d}" data-id="${e.id}" aria-label="Исправить: ${esc(foodName(e))}"><b>${esc(foodName(e))}</b>
-        <span>${foodQ(e.q)} ${foodUnit(e.k, e.q)} ${foodKc(e.kc * e.q)}</span></button>${foodStepper(d, e)}</div></div>`).join('')}</div>`;
+        <span>${foodAmount(e)} ${foodKc(e.kc * e.q)}</span></button>${e.g ? '<span class="chev">›</span>' : foodStepper(d, e)}</div></div>`).join('')}</div>`;
 }
 function foodDayHtml(d) {
   return `<div id="fd-day" class="sheet-head"><span class="en-gap"></span><div class="sheet-title fd-title">${fmtDayTitle(d)}<span>${foodDay(d).length ? foodKc(foodSum(d)) : 'Записей нет'}</span></div><button class="link strong" data-action="close-sheet">Готово</button></div>
@@ -2382,7 +2641,7 @@ function renderFood() {
       ${goal ? `<div class="w-goal"><div class="row-sub">${foodGoalText(sum)}</div><div class="bar"><i style="width:${Math.min(100, Math.round(sum / goal * 100))}%"></i></div></div>` : ''}</div>
     <button class="btn primary" data-action="food-open" data-d="${t}">Добавить еду</button>
     ${foodDay(t).length ? `<div class="section-title">Сегодня</div>${foodListHtml(t)}
-      <div class="hint">Нажмите на запись, чтобы исправить калории. Чтобы удалить её, сдвиньте влево.</div>` : ''}
+      <div class="hint">Нажмите на запись, чтобы исправить калории или вес. Чтобы удалить её, сдвиньте влево.</div>` : ''}
     <div class="section-title">Прошлые дни</div>
     ${avg.n ? `<div class="hint fd-avg">В среднем ${foodKc(avg.v)} в день за прошлые 7 дней. Считаются только дни с записями: ${avg.n}.</div>` : ''}
     <div class="group">${shown.map((d) => `<button class="set-row" data-action="food-day" data-d="${d}"><span class="lbl">${fmtDayTitle(d)}${d.slice(0, 4) !== t.slice(0, 4) ? ' ' + d.slice(0, 4) : ''}</span><span class="val">${foodDay(d).length ? foodKc(foodSum(d)) : 'записей нет'}</span><span class="chev">›</span></button>`).join('')}</div>
@@ -2396,6 +2655,255 @@ function setFoodGoal() {
   if (raw && !(g >= FOOD_GOAL[0] && g <= FOOD_GOAL[1])) { toast(`Норма: от ${fmtNum(FOOD_GOAL[0])} до ${fmtNum(FOOD_GOAL[1])} ккал`); render(); return; }
   S.food.goal = raw ? g : 0;
   save(); render();
+}
+
+/* ----- Шаги -----
+   Считает айфон, а «Быстрые команды» присылают число на сервер (POST /steps).
+   stp — то, что получили с сервера. Хранится только в этом телефоне и не попадает в общую копию:
+     { login, on, created, list: [{ d, n, at }], got, key, hide }. key — ключ команды, только пока команда не прислала шаги.
+   S.steps = { goal, days: { день: шаги } } — цель и прошлые дни, хранятся в общей копии. Появляется, только когда нужна:
+   иначе обновление само меняло бы копию. Сегодня и вчера остаются в stp, более ранние дни переносятся сюда. Очков за шаги нет. */
+const STEPS_KEY = 'kachalka.steps', STEPS_MAX = 200000, STEPS_GOAL = [1000, 100000];
+let stp = null, stpBusy = false, stpWork = false, stpTried = 0, stpErr = '', stpGen = 0; // stpGen растёт при подключении и отключении: старый ответ сервера уже не годится
+
+function cleanSteps(x) {
+  if (!x || typeof x !== 'object') return null;
+  const days = {};
+  Object.entries(x.days && typeof x.days === 'object' ? x.days : {}).forEach(([d, n]) => { if (goodDay(d) && Number.isInteger(n) && n >= 0 && n <= STEPS_MAX) days[d] = n; });
+  const goal = Number.isFinite(x.goal) && x.goal ? clampN(Math.round(x.goal), ...STEPS_GOAL) : 0;
+  return goal || Object.keys(days).length ? { goal, days } : null;
+}
+const stepsSaved = () => S.steps || { goal: 0, days: {} };
+function stpLoad() {
+  try { stp = JSON.parse(localStorage.getItem(STEPS_KEY) || 'null'); } catch (e) { stp = null; }
+  if (!stp || typeof stp !== 'object') stp = {};
+  if (!Array.isArray(stp.list)) stp.list = [];
+}
+function stpSet(x) {
+  stp = { ...stp, ...x };
+  try { localStorage.setItem(STEPS_KEY, JSON.stringify(stp)); } catch (e) { /* покажем то, что уже получили */ }
+}
+// Шаги другой учётной записи не показываем
+function stpOwn() {
+  if (!stp) stpLoad();
+  if (acc && stp.login !== acc.login) stpSet({ login: acc.login, on: false, created: 0, list: [], got: 0, key: '' });
+  return !!acc;
+}
+function stpForget() { stp = { list: [] }; stpTried = 0; stpErr = ''; try { localStorage.removeItem(STEPS_KEY); } catch (e) { /* нечего удалять */ } }
+const stepsOn = () => stpOwn() && !!stp.on;
+const stepsRow = (d) => (stpOwn() ? stp.list.find((x) => x.d === d) : null);
+const stepsOf = (d) => { const r = stepsRow(d); return r ? r.n : stepsSaved().days[d]; };
+const stepsLast = () => (stpOwn() ? Math.max(0, ...stp.list.map((x) => x.at)) : 0);
+const stepsTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Moscow'; } catch (e) { return 'Europe/Moscow'; } };
+const stepsSay = (e) => (e.status === 404 ? 'Сервер ещё не обновлён. Шаги пока подключить нельзя' : e.status === 401 ? 'Сначала войдите в учётную запись снова'
+  : e.status === 0 ? 'Нет связи с сервером. Проверьте интернет' : 'Сервер не ответил. Попробуйте ещё раз');
+const stepsWord = (n) => plural(n, 'шаг', 'шага', 'шагов');
+
+/* Связь с сервером */
+async function stepsSync() {
+  if (!stpOwn() || acc.need === 'login' || stpBusy || stpWork) return;
+  const me = acc, gen = stpGen;
+  stpBusy = true; stpTried = Date.now();
+  try {
+    const r = await accPost('/acc/steps', { token: me.token, tz: stepsTz() });
+    if (acc !== me || gen !== stpGen) return;
+    const list = (Array.isArray(r.list) ? r.list : []).filter((x) => x && goodDay(x.d) && Number.isInteger(x.n) && Number.isInteger(x.at));
+    // ключ больше не нужен: команда прислала шаги, ключ заменили или шаги отключили
+    const dropKey = !r.on || r.created !== stp.created || list.some((x) => x.at > r.created);
+    stpSet({ on: !!r.on, created: r.created || 0, list, got: Date.now(), ...(dropKey ? { key: '' } : {}) });
+    stpErr = '';
+    await stepsMove(me);
+  } catch (e) {
+    if (acc !== me) return;
+    stpErr = e.status === 404 ? 'old' : e.status === 0 ? 'net' : 'server';
+    if (e.status === 401) accSync();
+  } finally { stpBusy = false; stepsPaint(); }
+}
+/* Дни раньше вчерашнего переносим в общую зашифрованную копию. С сервера удаляем их только тогда,
+   когда копия с этими днями уже сохранена. Переносит одно устройство за раз, иначе приложение решило бы,
+   что данные менялись в двух местах. */
+async function stepsMove(me) {
+  const edge = addDays(todayKey(), -1), old = stp.list.filter((x) => x.d < edge);
+  if (!old.length || me.need || me.dirty || accBusy) return;
+  const text = accText();
+  if (await accHash(text) !== me.sent) return;
+  const same = () => acc === me && !me.need && !accBusy && accText() === text && !ui.wk && !ui.timer && !$('#sheet-root.open');
+  const fresh = old.filter((x) => stepsSaved().days[x.d] !== x.n);
+  if (fresh.length && !(await accPost('/acc/steps-lease', { token: me.token })).mine) return;
+  const head = await accPost('/acc/head', { token: me.token });
+  if (!same()) return;
+  if (head.rev !== me.rev) { accSync(); return; }
+  if (fresh.length) {
+    S.steps = { goal: stepsSaved().goal, days: { ...stepsSaved().days, ...Object.fromEntries(fresh.map((x) => [x.d, x.n])) } };
+    save(); // дальше копию отправит автосохранение, а при следующей проверке удалим эти дни с сервера
+    return;
+  }
+  await accPost('/acc/steps-ack', { token: me.token, days: old.map(({ d, n, at }) => ({ d, n, at })) });
+  if (acc === me) stpSet({ list: stp.list.filter((x) => x.d >= edge) });
+}
+// Раз в минуту, а пока ждём первые шаги — чаще. Если шаги не подключены, проверяем редко
+function stepsTick() {
+  if (!acc || document.hidden) return;
+  if (Date.now() - stpTried >= ($('#steps-wait') ? 5000 : stepsOn() ? 60000 : 300000)) stepsSync();
+}
+async function stepsConnect() {
+  if (!stpOwn() || stpWork) return;
+  const me = acc, key = toB64u(crypto.getRandomValues(new Uint8Array(32)));
+  stpWork = true; stpGen++; stepsPaint();
+  try {
+    const r = await accPost('/acc/steps-on', { token: me.token, hash: await accHash(key), tz: stepsTz() });
+    if (acc !== me) return;
+    stpSet({ on: true, created: r.created, key, hide: false }); stpErr = '';
+  } catch (e) { if (e.status === 401) accSync(); toast(stepsSay(e)); } finally { stpWork = false; stepsPaint(); }
+}
+async function stepsDisconnect() {
+  if (!stpOwn() || stpWork) return;
+  const me = acc;
+  stpWork = true; stpGen++; stepsPaint();
+  try {
+    const r = await accPost('/acc/steps', { token: me.token });
+    if (acc !== me) return;
+    // сначала оставляем все полученные шаги в «Ежедневнике», потом удаляем их с сервера
+    const days = Object.fromEntries((r.list || []).filter((x) => x && goodDay(x.d) && Number.isInteger(x.n)).map((x) => [x.d, x.n]));
+    if (Object.keys(days).length) { S.steps = cleanSteps({ goal: stepsSaved().goal, days: { ...stepsSaved().days, ...days } }); save(); }
+    await accPost('/acc/steps-off', { token: me.token });
+    if (acc !== me) return;
+    stpSet({ on: false, created: 0, list: [], key: '', hide: true });
+    toast('Шаги отключены');
+  } catch (e) { if (e.status === 401) accSync(); toast(stepsSay(e)); } finally { stpWork = false; stepsPaint(); }
+}
+
+/* Строка на «Сегодня» и карточка в «Здоровье» */
+function stepsRowHtml(k) {
+  const on = stepsOn(), n = stepsOf(k), today = k === todayKey(), goal = stepsSaved().goal, at = (stepsRow(k) || {}).at;
+  const row = (body) => `<button class="steps-row" data-action="steps-open"><span class="steps-ic">${ico('shoe')}</span><span class="steps-t">${body}</span></button>`;
+  if (n !== undefined) {
+    return row(`<span class="steps-l"><span><b>${fmtNum(n)}</b> ${goal ? `из ${fmtNum(goal)} шагов` : stepsWord(n)}</span>${today && at ? `<span class="steps-w">${fmtStamp(at).replace('сегодня, ', 'в ')}</span>` : ''}</span>
+      ${goal ? `<span class="bar"><i style="width:${Math.min(100, Math.round(n / goal * 100))}%"></i></span>` : ''}`);
+  }
+  if (!today) return '';
+  if (on) return row(`<b>Шагов за сегодня пока нет</b><span class="steps-w">${stepsLast() ? `Последние данные: ${fmtStamp(stepsLast()).replace(', ', ' в ')}` : 'Ждём первые данные с айфона'}</span>`);
+  // предлагаем подключить, только если сервер это умеет и шаги не отключали
+  return acc && stp.got && stpErr !== 'old' && !stp.hide ? row('<b>Подключить шаги</b><span class="steps-w">Их считает айфон</span>') : '';
+}
+function stepsCardHtml() {
+  const t = todayKey(), n = stepsOf(t), on = stepsOn(), goal = stepsSaved().goal, at = (stepsRow(t) || {}).at;
+  return `<div class="h-card" data-action="steps-open">
+      <div class="h-top"><span class="h-ic green">${ico('shoe')}</span><span class="h-name">Шаги</span><span class="h-when">${at ? fmtStamp(at) : ''}</span><span class="chev">›</span></div>
+      ${n !== undefined ? `<div class="h-val"><b>${fmtNum(n)}</b><span>${stepsWord(n)}</span></div>${goal ? `<div class="h-foot"><span class="h-sub">${stepsGoalText(n)}</span></div>` : ''}`
+    : `<div class="h-val"><b class="dim">—</b><span>${on ? 'за сегодня пока нет' : 'не подключены'}</span></div>`}
+      ${on || n !== undefined ? '' : '<button class="btn primary h-add" data-action="steps-open">Подключить шаги</button>'}</div>`;
+}
+function stepsGoalText(n) {
+  const left = stepsSaved().goal - n;
+  return left > 0 ? `До цели ${plural(left, 'остался', 'осталось', 'осталось')} ${fmtNum(left)} ${stepsWord(left)}` : `Цель ${fmtNum(stepsSaved().goal)} достигнута`;
+}
+
+/* Окно шагов */
+function stepsMainHtml() {
+  const t = todayKey(), n = stepsOf(t), goal = stepsSaved().goal, at = (stepsRow(t) || {}).at;
+  const week = [6, 5, 4, 3, 2, 1, 0].map((i) => { const d = addDays(t, -i); return { d, n: stepsOf(d) }; });
+  const max = Math.max(1, ...week.map((x) => x.n || 0)), past = week.slice(0, 6).filter((x) => x.n !== undefined);
+  return `<div class="sheet-head"><span style="width:70px"></span><div class="sheet-title">Шаги</div><button class="link strong" data-action="close-sheet" style="width:70px;text-align:right">Готово</button></div>
+    <div class="steps-when">${n === undefined ? 'Сегодня' : at ? `Обновлено ${fmtStamp(at).replace(', ', ' в ')}` : 'Сегодня'}</div>
+    <div class="steps-big">${n === undefined ? '—' : fmtNum(n)}</div>
+    <div>${n === undefined ? 'Шагов за сегодня пока нет' : goal ? stepsGoalText(n) : stepsWord(n)}</div>
+    <div class="steps-wk" role="img" aria-label="Шаги за 7 дней: ${week.map((x) => `${fmtDayTitle(x.d)} — ${x.n === undefined ? 'нет данных' : fmtNum(x.n)}`).join(', ')}">
+      ${week.map((x) => `<div class="${x.d === t ? 't' : ''}"><span>${x.n === undefined ? '—' : fmtNum(x.n)}</span><i style="height:${x.n ? Math.max(3, Math.round(x.n / max * 100)) : 0}%"></i><span>${DAY_NAMES[weekday(x.d) - 1]}</span></div>`).join('')}</div>
+    <div class="group">
+      ${past.length ? `<div class="cell"><span>Среднее за ${past.length} ${plural(past.length, 'прошлый день', 'прошлых дня', 'прошлых дней')}</span><b>${fmtNum(past.reduce((s, x) => s + x.n, 0) / past.length)}</b></div>` : ''}
+      <label class="cell">Цель на день<input id="steps-goal" type="text" inputmode="numeric" autocomplete="off" placeholder="не задана" value="${goal || ''}"></label>
+      <button class="set-row" data-action="steps-setup"><span class="lbl">${stepsOn() ? 'Настройка передачи' : 'Подключить шаги'}</span><span class="chev">›</span></button>
+    </div>
+    <div class="hint">В среднее входят только дни с данными. Цель можно не задавать.${stpErr === 'net' && stepsOn() ? ' Сейчас нет связи с сервером, показаны последние полученные шаги.' : ''}</div>`;
+}
+const stepsTextHtml = () => {
+  const text = ui.stepsShow === 'key' ? stp.key : ui.stepsShow === 'url' ? ACC_SERVER + '/steps' : '';
+  return text ? `<div class="group"><textarea id="steps-text" class="field" rows="2" readonly aria-label="${ui.stepsShow === 'key' ? 'Ключ' : 'Адрес'}">${esc(text)}</textarea></div>` : '';
+};
+// Что сделать в «Быстрых командах»
+function stepsGuideHtml() {
+  return `<ol class="steps-ol">
+      <li>Откройте свою команду с шагами. Первым в ней должно быть действие «Найти данные Здоровья»: шаги за сегодня, группировка по дням. Действие, которое показывало число, уберите.</li>
+      <li>Добавьте действие «Получить содержимое URL» и вставьте в него адрес.</li>
+      <li>Раскройте его настройки. Выберите метод POST, а тело запроса — JSON.</li>
+      <li>Добавьте текстовое поле key и вставьте в него ключ.</li>
+      <li>Добавьте текстовое поле today. Вместо значения выберите результат «Найти данные Здоровья». Если айфон предложит, что из него взять, выберите «Значение».</li>
+      <li>Ниже добавьте действие, которое показывает «Содержимое URL», и запустите команду. Если айфон спросит, разрешите отправку на этот сервер. Должно появиться «Шаги отправлены». После проверки это последнее действие можно убрать.</li>
+      <li>Чтобы итог за вчера тоже обновлялся, добавьте перед «Получить содержимое URL» ещё одно «Найти данные Здоровья», только за вчера. Его результат вставьте в новое текстовое поле yesterday.</li>
+      <li>Откройте «Автоматизация» → «Приложение» и выберите приложение, которым часто пользуетесь, но не банк. Отметьте только «Открыто», включите немедленный запуск и выберите эту команду.</li>
+    </ol>
+    <div class="hint">Названия полей пишите точно так: key, today и yesterday. Другие названия на вашем айфоне могут немного отличаться. Если автоматизация не сработает, запустите команду вручную.</div>`;
+}
+function stepsSetupHtml() {
+  const head = (t) => `<div class="sheet-head"><button class="link" data-action="steps-main" style="width:70px;text-align:left">Назад</button><div class="sheet-title">${t}</div><button class="link strong" data-action="close-sheet" style="width:70px;text-align:right">Готово</button></div>`;
+  if (!stpOwn() || acc.need === 'login') {
+    return `${head('Шаги')}<div class="hint steps-p">Шаги приходят через вашу учётную запись. ${acc ? 'Войдите в неё снова.' : 'Войдите в неё или создайте новую.'}</div>
+      <button class="btn primary" data-action="acc-enter">Войти</button>`;
+  }
+  if (stpErr === 'old') return `${head('Шаги')}<div class="hint steps-p">Сервер ещё не обновлён, поэтому шаги пока подключить нельзя.</div>`;
+  if (!stp.on) {
+    return `${head('Подключить шаги')}
+      <div class="hint steps-p">Шаги считает айфон. Бесплатная команда из «Быстрых команд» отправит «Ежедневнику» только их число.</div>
+      <div class="hint steps-p">Шаги за сегодня и вчера хранятся на сервере без дополнительного шифрования. Более ранние дни переносятся в вашу зашифрованную копию и удаляются с сервера. Если долго не открывать «Ежедневник», сервер хранит их не дольше 31 дня. В истории базы удалённое может оставаться ещё до 7 дней.</div>
+      <button class="btn primary" data-action="steps-on" ${stpWork ? 'disabled' : ''}>${stpWork ? 'Подключаю…' : 'Создать ключ'}</button>`;
+  }
+  const last = stepsLast();
+  const manage = `<div class="menu-list"><button class="menu-item" data-action="steps-new" ${stpWork ? 'disabled' : ''}>Создать новый ключ</button><button class="menu-item red" data-action="steps-off" ${stpWork ? 'disabled' : ''}>Отключить шаги</button></div>`;
+  if (stp.key) {
+    return `${head('Настройка команды')}
+      <div class="steps-state" id="steps-wait"><b>Ждём шаги от команды</b><span>Когда они придут, это сообщение изменится само.</span></div>
+      <button class="btn primary" data-action="steps-copy" data-v="url">Скопировать адрес</button>
+      <button class="btn primary" data-action="steps-copy" data-v="key">Скопировать ключ</button>
+      ${stepsTextHtml()}
+      <div class="hint">Никому не отправляйте ключ и команду с ним. Ключ позволяет только отправлять шаги. После первых шагов «Ежедневник» удалит его с этого телефона, а в команде он останется.</div>
+      ${stepsGuideHtml()}${manage}`;
+  }
+  return `${head('Настройка передачи')}
+    <div class="steps-state ok"><b>${last ? 'Шаги подключены' : 'Ключ создан, шагов пока нет'}</b><span>${last ? `Последние пришли ${fmtStamp(last).replace(', ', ' в ')}` : 'Если ключ не успели вставить в команду, создайте новый.'}</span></div>
+    <button class="btn plain" data-action="steps-copy" data-v="url">Скопировать адрес</button>
+    ${stepsTextHtml()}
+    <details class="group fd-g steps-d"><summary>Как настроить команду<span class="chev">›</span></summary>${stepsGuideHtml()}</details>
+    ${manage}
+    <div class="hint">Новый ключ нужно вставить в команду вместо прежнего.</div>`;
+}
+const stepsSheetHtml = () => `<div id="steps-box">${ui.stepsSetup ? stepsSetupHtml() : stepsMainHtml()}</div>`;
+function openSteps(setup) {
+  ui.stepsShow = '';
+  ui.stepsSetup = setup !== undefined ? setup : !stepsOn() && stepsOf(todayKey()) === undefined && !Object.keys(stepsSaved().days).length;
+  if ($('#steps-box') && $('#sheet-root.show')) { updateSheet(stepsSheetHtml()); $('#sheet-root .sheet').scrollTop = 0; } else openSheet(stepsSheetHtml());
+  if (acc && Date.now() - stpTried > 5000) stepsSync();
+}
+// Обновить то, что сейчас на экране. Во время ввода цели и если ничего не изменилось, окно не трогаем
+function stepsPaint() {
+  const put = (el, html) => { if (el && el.stepsHtml !== html) { el.innerHTML = html; el.stepsHtml = html; } };
+  put($('#steps-slot'), stepsRowHtml(ui.day));
+  put($('#steps-card'), stepsCardHtml());
+  const box = $('#steps-box');
+  if (!box || (document.activeElement && document.activeElement.id === 'steps-goal')) return;
+  const open = !!box.querySelector('details[open]'), was = box.querySelector('details');
+  put(box, ui.stepsSetup ? stepsSetupHtml() : stepsMainHtml());
+  const now = box.querySelector('details');
+  if (open && now && now !== was) now.open = true;
+}
+function setStepsGoal() {
+  const raw = (($('#steps-goal') || {}).value || '').trim(), g = foodNum('#steps-goal');
+  if (raw && !(g >= STEPS_GOAL[0] && g <= STEPS_GOAL[1])) toast(`Цель: от ${fmtNum(STEPS_GOAL[0])} до ${fmtNum(STEPS_GOAL[1])} шагов`);
+  else if ((raw ? g : 0) !== stepsSaved().goal) {
+    const next = cleanSteps({ goal: raw ? g : 0, days: stepsSaved().days });
+    if (next) S.steps = next; else delete S.steps;
+    save(); render();
+  }
+  if ($('#steps-box')) updateSheet(stepsSheetHtml());
+}
+function stepsCopy(what) {
+  const text = what === 'key' ? (stpOwn() && stp.key) || '' : ACC_SERVER + '/steps';
+  if (!text) { toast('Ключ уже удалён с телефона. Создайте новый'); return; }
+  // айфон разрешает копировать только сразу после нажатия. Не получилось — показываем текст, чтобы скопировать его вручную
+  const fail = () => { ui.stepsShow = what; stepsPaint(); const f = $('#steps-text'); if (f) { f.focus(); f.select(); } toast('Скопируйте текст вручную'); };
+  let job;
+  try { job = navigator.clipboard.writeText(text); } catch (e) { fail(); return; }
+  job.then(() => { toast(what === 'key' ? 'Ключ скопирован' : 'Адрес скопирован'); }, fail);
 }
 
 /* ----- Вес ----- */
@@ -3901,7 +4409,7 @@ function habitEditorHtml() {
     ${h.type === 'timer' ? `<div class="group"><label class="cell">Сколько минут<input id="f-min" type="number" inputmode="numeric" min="1" max="240" value="${Math.max(1, Math.round(h.target / 60))}"></label></div>
       <div class="hint">Запускаете таймер — когда время выйдет, дело отметится само.</div>` : ''}
 
-    <div class="group-title">Плитка</div>
+    <div class="group-title">Раздел</div>
     <div class="chips">${S.parts.map((p) => `<button class="chip ${h.part === p.id ? 'on' : ''}" data-action="seg" data-name="part" data-v="${p.id}">${esc(p.name)}</button>`).join('')}</div>
 
     <div class="group-title">Дни недели</div>
@@ -3916,7 +4424,7 @@ function habitEditorHtml() {
       <div class="cell">Очки за выполнение<div class="stepper"><button data-action="pts" data-d="-5" aria-label="Меньше">−</button><b>${h.points}</b><button data-action="pts" data-d="5" aria-label="Больше">+</button></div></div>
       ${remindRows('Напоминание', 'habit', 'f-remind', h.remind)}
     </div>
-    <div class="hint">${h.remind ? `В это время придёт уведомление, если дело ещё не отмечено.${S.settings.push.on ? '' : ' Нужны включённые уведомления: профиль (кружок вверху справа) → «Напоминания».'}` : 'Выключено: об этом деле Ежедневник напоминать не будет.'}</div>
+    <div class="hint">${h.remind ? `В это время придёт уведомление, если дело ещё не отмечено.${isNewLook() && (findPart(h.part) || {}).from ? ' В ленте дело стоит на этом времени.' : ''}${S.settings.push.on ? '' : ' Нужны включённые уведомления: профиль (кружок вверху справа) → «Напоминания».'}` : 'Выключено: об этом деле Ежедневник напоминать не будет.'}</div>
     ${h.id ? '<button class="danger-btn" data-action="delete-habit">Удалить дело</button>' : ''}`;
 }
 function syncHabitFields() {
@@ -3939,13 +4447,15 @@ function saveHabit() {
     const orig = findHabit(h.id);
     Object.assign(orig, h);
   } else {
-    S.habits.push({ ...h, id: uid(), created: todayKey(), archived: false });
+    h.id = uid();
+    S.habits.push({ ...h, created: todayKey(), archived: false });
   }
   ui.edit = null;
   ui.part = h.part;
   closeSheet();
   commit();
   toast('Сохранено');
+  tapeShow(`.sw[data-id="${h.id}"]`);
 }
 
 /* ----- Редактор награды ----- */
@@ -4090,9 +4600,8 @@ function celebrate(emoji, title, text) {
    ========================================================= */
 let themeNow = ''; // что уже применено: без перемен цвета заново не записываем
 function applyTheme() {
-  const s = S.settings, root = document.documentElement;
-  const sk = THEMES[s.skin] ? s.skin : 'night';
-  const ac = ACCENTS[s.accent] || ACCENTS.aqua;
+  const look = lookTheme(), root = document.documentElement;
+  const sk = look.skin, ac = ACCENTS[look.accent];
   if (themeNow === sk + ac) return;
   themeNow = sk + ac;
   root.dataset.theme = 'night';
@@ -4209,7 +4718,9 @@ const accSay = (e) => ({ wrong: 'Неверный логин или пароль
 // Ключи уведомлений этого телефона в копию не попадают
 function accText() {
   const { id, token, on, ...push } = S.settings.push;
-  return JSON.stringify({ ...S, settings: { ...S.settings, push } });
+  // пустое «per» появилось в версии 55: без него обновление само не меняет копию, и второй телефон не спрашивает, какие данные оставить
+  const { per, ...food } = S.food;
+  return JSON.stringify({ ...S, food: Object.keys(per).length ? S.food : food, settings: { ...S.settings, push } });
 }
 // Заменить данные, а уведомления этого телефона оставить как есть
 function replaceState(data) {
@@ -4224,7 +4735,7 @@ function accEmpty() {
   const d = defaultState(), names = (a) => JSON.stringify(a.map((x) => [x.name, x.points, x.price, x.part, x.remind]));
   return !S.ledger.length && !S.bp.length && !S.weight.length && !S.workouts.length && !S.goals.length && !S.tasks.length && !Object.keys(S.log).length
     && !S.en.days.length && !S.en.cur.length && !S.en.skip.length
-    && !S.food.my.length && !S.food.goal && !Object.keys(S.food.days).length
+    && !S.food.my.length && !S.food.goal && !Object.keys(S.food.per).length && !Object.keys(S.food.days).length && !S.steps
     && names(S.habits) === names(d.habits) && names(S.rewards) === names(d.rewards);
 }
 
@@ -4471,6 +4982,7 @@ function accEnter(login, key, r) {
   acc = same ? { ...acc, token: r.token, need: acc.need === 'login' ? acc.prev || '' : acc.need, prev: '' }
     : { login, key, token: r.token, rev: 0, at: 0, sent: '', ops: [], dirty: true, dirtyAt: Date.now(), keepNext: false, need: r.rev > 0 ? 'choose' : '' };
   accErr = ''; accStore(); accPaint();
+  stpTried = 0; // шаги проверим сразу после входа
   if (acc.need) accChoose(); else { closeSheet(); toast('Вы вошли'); accSync(); }
 }
 function accLogout() {
@@ -4478,7 +4990,7 @@ function accLogout() {
   confirmSheet({ emoji: 'person', title: 'Выйти из учётной записи?', text: `Данные останутся на телефоне, но перестанут сохраняться на сервер.${unsaved ? ' Последние изменения ещё не сохранены на сервере!' : ''}`, ok: 'Выйти', danger: true }, () => {
     if (!acc) return;
     const token = acc.token;
-    acc = null; accErr = ''; clearTimeout(accTimer); accStore(); accPaint();
+    acc = null; accErr = ''; clearTimeout(accTimer); accStore(); stpForget(); accPaint(); stepsPaint();
     accPost('/acc/logout', { token }).catch(() => {});
     toast('Вы вышли');
   });
@@ -4683,6 +5195,7 @@ document.addEventListener('click', (ev) => {
       if (ui.tab === 'bp') { ui.tab = 'health'; ui.healthView = 'bp'; } else if (ui.tab === 'health') ui.healthView = 'main'; if (ui.tab === 'today') { ui.day = todayKey(); ui.part = null; } ui.spPicking = false; ui.sportView = 'main'; ui.planView = 'tasks'; showPage(); break;
     case 'pick-day': ui.day = el.dataset.day; ui.part = null; closeSheet(); render(); break;
     case 'part-pick': ui.part = el.dataset.v; render(); break;
+    case 'part-menu': openPartMenu(el.dataset.v); break;
     case 'pt-add': openHabitEditor(null, ui.pm); break;
     case 'pt-rename': openPartForm('name'); break;
     case 'pt-time': openPartForm('time'); break;
@@ -4690,8 +5203,9 @@ document.addEventListener('click', (ev) => {
     case 'pt-timed': syncPartForm(); ui.pe.timed = !ui.pe.timed; updateSheet(partFormHtml()); break;
     case 'pt-save': savePartForm(); break;
     case 'pt-move': {
-      const i = S.parts.findIndex((x) => x.id === ui.pm), j = i + Number(el.dataset.dir);
-      if (i < 0 || j < 0 || j >= S.parts.length) break;
+      const free = movable(), at = free.findIndex((x) => x.id === ui.pm), other = free[at + Number(el.dataset.dir)];
+      if (at < 0 || !other) break;
+      const i = S.parts.indexOf(free[at]), j = S.parts.indexOf(other);
       [S.parts[i], S.parts[j]] = [S.parts[j], S.parts[i]];
       commit(); updateSheet(partMenuHtml()); break;
     }
@@ -4708,7 +5222,7 @@ document.addEventListener('click', (ev) => {
       const n = activeHabits().filter((x) => x.part === p.id).length;
       if (!n) { deletePart(p.id); break; }
       openSheet(`<div class="sheet-title big" style="text-align:center">Куда перенести ${nDel(n)}?</div>
-        <div class="hint" style="text-align:center">Дела из плитки «${esc(p.name)}» не удалятся.</div>
+        <div class="hint" style="text-align:center">Дела из раздела «${esc(p.name)}» не удалятся.</div>
         <div class="menu-list">${S.parts.filter((x) => x.id !== p.id).map((x) => `<button class="menu-item" data-action="pt-del-to" data-v="${x.id}">${esc(partFull(x))}</button>`).join('')}</div>
         <button class="btn plain" data-action="close-sheet">Отмена</button>`);
       break;
@@ -4842,8 +5356,9 @@ document.addEventListener('click', (ev) => {
 
     /* настройки */
     case 'theme': S.settings.theme = el.dataset.v; save(); render(); break;
-    case 'accent': S.settings.accent = el.dataset.v; save(); render(); break;
-    case 'skin': S.settings.skin = el.dataset.v; S.settings.accent = THEMES[el.dataset.v].accent; save(); render(); break;
+    case 'look': S.settings.look = el.dataset.v; ui.part = null; save(); render(); break;
+    case 'accent': setTheme(lookTheme().skin, el.dataset.v); break;
+    case 'skin': setTheme(el.dataset.v, THEMES[el.dataset.v].accent); break;
     case 'acc-form': accForm(el.dataset.v); break;
     case 'acc-enter':
       if (acc) { accForm('in'); break; } // вход закончился — сразу просим пароль
@@ -4939,6 +5454,17 @@ document.addEventListener('click', (ev) => {
       confirmSheet({ emoji: 'flag', title: 'Закончить тренировку?', text: 'Незаконченная тренировка не попадёт в журнал. Можно продолжить с того же места.', ok: 'Закончить', danger: true }, wkCloseUi);
       break;
     }
+    case 'steps-open': openSteps(); break;
+    case 'steps-main': if (!stepsOn() && !S.steps && !(stp && stp.list.length)) closeSheet(); else openSteps(false); break;
+    case 'steps-setup': openSteps(true); break;
+    case 'steps-on': stepsConnect(); break;
+    case 'steps-copy': stepsCopy(el.dataset.v); break;
+    case 'steps-new':
+      confirmSheet({ emoji: 'warn', title: 'Создать новый ключ?', text: 'Прежний сразу перестанет работать. Новый нужно будет вставить в команду.', ok: 'Создать' }, () => { stepsConnect().then(() => { if (!$('#sheet-root.show')) openSteps(true); }); });
+      break;
+    case 'steps-off':
+      confirmSheet({ emoji: 'warn', title: 'Отключить шаги?', text: 'Ключ перестанет работать, а шаги удалятся с сервера. Полученные шаги останутся в «Ежедневнике». Автоматизацию в «Быстрых командах» выключите сами.', ok: 'Отключить', danger: true }, () => { stepsDisconnect(); });
+      break;
     case 'food-open': openFood(el.dataset.d); break;
     case 'food-add': foodAdd(el.dataset.k); break;
     case 'food-step': foodStep(el.dataset.d, id, Number(el.dataset.v)); break;
@@ -4951,11 +5477,15 @@ document.addEventListener('click', (ev) => {
       });
       break;
     }
-    case 'food-back': openFood(ui.fa.d); break;
+    case 'food-back': openFood(ui.fa.d, true); break;
+    case 'food-gr': openFoodGrams(el.dataset.k); break;
+    case 'food-gr-save': saveFoodGrams(); break;
+    case 'food-gr-def': foodGramsDef(); break;
+    case 'food-own-mode': ownFoodMode(el.dataset.v === '1'); break;
     case 'food-edit': openFoodEdit(el.dataset.d, id); break;
     case 'food-edit-save': saveFoodEdit(); break;
     case 'food-edit-end': foodEditEnd(); break;
-    case 'food-del': foodDrop(el.dataset.d, id); foodSaved(el.dataset.d); if ($('#fe-kc')) foodEditEnd(); break;
+    case 'food-del': foodDrop(el.dataset.d, id); foodSaved(el.dataset.d); if ($('#fd-edit')) foodEditEnd(); break;
     case 'food-day': foodSheet(foodDayHtml(el.dataset.d)); break;
     case 'food-more': ui.foodN = (ui.foodN || 14) + 30; render(); break;
     case 'w-new': openWeightEditor(null); break;
@@ -5109,11 +5639,12 @@ document.addEventListener('click', (ev) => {
 
 // Выбрали еду из поиска и снова нажали на него — начинаем новый поиск
 document.addEventListener('focusin', (ev) => {
-  if (ev.target.id !== 'fd-search' || !ui.fa || !ui.fa.picked) return;
-  ui.fa.picked = false; ui.fa.q = ''; ev.target.value = '';
-  $('#fd-body').innerHTML = foodBodyHtml();
+  if (ev.target.id !== 'fd-search' || !ui.fa) return;
+  ui.fa.kb = true; // клавиатура открыта: снизу нужен запас, чтобы долистать список до конца
+  $('#fd-body').classList.add('kb');
+  if (ui.fa.picked) { ev.target.value = ''; foodFind(''); }
 });
-document.addEventListener('input', (ev) => { if (ev.target.id === 'fd-search' && ui.fa) { ui.fa.q = ev.target.value; ui.fa.picked = false; $('#fd-body').innerHTML = foodBodyHtml(); } if (ev.target.id === 'en-search') enFilter(ev.target.value); if (ev.target.id === 'ex-search') { ui.exQuery = ev.target.value; filterExSearch(); } });
+document.addEventListener('input', (ev) => { if (ev.target.id === 'fd-search' && ui.fa) foodFind(ev.target.value); if (['fg-g', 'fg-c', 'fo-kc'].includes(ev.target.id)) foodGramsSum(); if (ev.target.id === 'en-search') enFilter(ev.target.value); if (ev.target.id === 'ex-search') { ui.exQuery = ev.target.value; filterExSearch(); } });
 
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 'tk-due') { const b = $('#tk-nodue'); if (b) b.hidden = !ev.target.value; }
@@ -5122,6 +5653,7 @@ document.addEventListener('change', (ev) => {
   const pp = S.settings.push;
   if (ev.target.id === 'p-summary') { pp.summary = ev.target.value || ''; save(); }
   if (ev.target.id === 'food-goal') setFoodGoal();
+  if (ev.target.id === 'steps-goal') setStepsGoal();
   if (ev.target.id === 'w-goal') setWeightGoal(ev.target.value || '');
   if (ev.target.id === 'sp-rtime') { remindSet(S.settings.sport, 'rTime', ev.target.value); save(); render(); if ($('#sheet-root.open')) updateSheet(sportSettingsHtml()); }
   if (ev.target.id === 'w-rtime') { remindSet(S.settings.weight, 'rTime', ev.target.value); save(); render(); }
@@ -5139,9 +5671,10 @@ document.addEventListener('keydown', (ev) => {
   if (ev.target.id === 'tk-name') { ev.preventDefault(); saveTask(); }
   if (ev.target.id === 'g-name') { ev.preventDefault(); saveGoal(); }
   if (ev.target.id === 'w-kg') { ev.preventDefault(); $('[data-action="w-save"]').click(); }
-  if (['w-goal', 'food-goal', 'fd-search'].includes(ev.target.id)) { ev.preventDefault(); ev.target.blur(); }
+  if (['w-goal', 'food-goal', 'fd-search', 'steps-goal'].includes(ev.target.id)) { ev.preventDefault(); ev.target.blur(); }
   if (ev.target.id === 'fo-name') { ev.preventDefault(); $('#fo-kc').focus(); }
-  if (ev.target.id === 'fo-kc') { ev.preventDefault(); saveOwnFood(); }
+  if (ev.target.id === 'fo-kc' && $('#fg-g')) { ev.preventDefault(); $('#fg-g').focus(); }
+  else if (['fo-kc', 'fg-g', 'fg-c'].includes(ev.target.id)) { ev.preventDefault(); $('#sheet-root .sheet-head .strong').click(); }
   if (ev.target.id === 'fe-kc') { ev.preventDefault(); saveFoodEdit(); }
   if (ev.target.id === 'r-name' || ev.target.id === 'r-price') { ev.preventDefault(); $('[data-action="reward-save"]').click(); }
 });
@@ -5160,9 +5693,12 @@ function checkNewDay() {
 }
 // сворачивают приложение — сразу отправляем несохранённое
 document.addEventListener('visibilitychange', () => { if (document.hidden && acc && acc.dirty) accSync(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewDay(); if (ui.part && ui.day === todayKey() && ui.partClock !== partNow()) { ui.part = null; if (ui.tab === 'today') render(); } pushSync(); checkUpdate(); if (ui.wk) keepAwake(true); } });
-window.addEventListener('online', () => { pushSync(); accSync(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkNewDay(); tapeTick(); if (!isNewLook() && ui.part && ui.day === todayKey() && ui.partClock !== partNow()) { ui.part = null; if (ui.tab === 'today') render(); } pushSync(); checkUpdate(); if (ui.wk) keepAwake(true); } });
+window.addEventListener('online', () => { pushSync(); accSync(); stpTried = 0; stepsTick(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { stpTried = 0; stepsTick(); } });
 setInterval(checkNewDay, 60000);
+setInterval(tapeTick, 5000);
+setInterval(stepsTick, 5000);
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
 /* ---------- Без увеличения экрана ----------
@@ -5177,6 +5713,7 @@ load();
 { const n = S.ledger.length; checkGoals(); if (S.ledger.length !== n) save(); }
 render();
 accSync();
+stepsTick();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 /* ---------- Обновление приложения ----------
    При каждом открытии проверяем, нет ли новой версии на GitHub.
