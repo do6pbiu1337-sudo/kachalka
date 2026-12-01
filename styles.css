@@ -549,7 +549,6 @@ html,body{touch-action:manipulation}
 .s-tile .bar{margin:8px 0 2px;height:6px}
 .s-lbl{font-size:13px;color:var(--text2);font-weight:500}
 .s-sub{font-size:12px;color:var(--text2);margin-top:auto}
-.spark{width:100%;height:28px;margin:4px 0}
 .s-tile.wide{grid-column:1/-1;flex-direction:row;align-items:center;gap:12px;min-height:0}
 .g-ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
 .g-ic .ico{width:22px;height:22px}
@@ -610,7 +609,6 @@ html,body{touch-action:manipulation}
 .h-val b.dim{color:var(--text3)}
 .h-val span{color:var(--text2);font-size:15px}
 .h-foot{display:flex;align-items:center;gap:12px;min-height:30px}
-.h-foot .spark{flex:1;height:30px;max-width:160px;margin-left:auto}
 .h-sub{color:var(--text2);font-size:14px}
 .h-add{margin-top:12px}
 

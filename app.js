@@ -934,7 +934,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-v3-180.png" alt="">Ежедневник · версия 50</div>
+    <div class="about"><img src="icons/icon-v3-180.png" alt="">Ежедневник · версия 51</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -1691,13 +1691,6 @@ function rings3(vals) {
   }).join('')}</svg>`;
 }
 const SPORT_GOAL_MIN = 30; // цель по спорту на день, минут
-function sparkline(vals) {
-  if (vals.length < 2) return '';
-  const lo = Math.min(...vals), hi = Math.max(...vals), sp = hi - lo || 1;
-  const pts = vals.map((v, i) => `${(i / (vals.length - 1) * 100).toFixed(1)},${(26 - (v - lo) / sp * 22).toFixed(1)}`).join(' ');
-  return `<svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--bp-sys)" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
-}
-
 function goalCardHtml(g, big) {
   const pr = goalProg(g), pace = goalPace(g, pr), kind = g.kind || 'steps';
   const plus = (kind === 'monthly' || (kind === 'count' && g.source !== 'workouts')) && !g.doneAt
@@ -1813,11 +1806,10 @@ function renderHealth() {
   const d = new Date();
   // давление
   const bAll = bpSorted(), b = bAll[0];
-  const b30 = bAll.filter((e) => e.ts >= Date.now() - 30 * 86400000).reverse();
   const bpCard = `<div class="h-card" data-action="health-view" data-v="bp">
       <div class="h-top"><span class="h-ic red">${ico('heartpulse')}</span><span class="h-name">Давление</span><span class="h-when">${b ? fmtStamp(b.ts) : ''}</span><span class="chev">›</span></div>
       ${b ? `<div class="h-val"><b>${b.sys}/${b.dia}</b>${b.pulse ? `<span>пульс ${b.pulse}</span>` : ''}${bpMarks(b)}</div>
-        <div class="h-foot">${bpBadge(bpLevel(b.sys, b.dia))}${sparkline(b30.map((e) => e.sys))}</div>`
+        <div class="h-foot">${bpBadge(bpLevel(b.sys, b.dia))}</div>`
         : '<div class="h-val"><b class="dim">—</b><span>записей пока нет</span></div>'}
       <button class="btn primary h-add" data-action="bp-new">Записать давление</button></div>`;
   // вес
@@ -1827,7 +1819,7 @@ function renderHealth() {
   const wCard = `<div class="h-card" data-action="health-view" data-v="weight">
       <div class="h-top"><span class="h-ic blue">${ico('scale')}</span><span class="h-name">Вес</span><span class="h-when">${w ? fmtStamp(w.ts) : ''}</span><span class="chev">›</span></div>
       ${w ? `<div class="h-val"><b>${fmtKg(w.kg)}</b><span>кг</span></div>
-        <div class="h-foot"><span class="h-sub">${w90.length > 1 ? `${wd > 0 ? '+' : wd < 0 ? '−' : ''}${fmtKg(Math.abs(wd))} кг за 3 мес.` : 'первая запись'}${goal ? ` · цель ${fmtKg(goal)}` : ''}</span>${sparkline(w90.map((e) => e.kg))}</div>`
+        <div class="h-foot"><span class="h-sub">${w90.length > 1 ? `${wd > 0 ? '+' : wd < 0 ? '−' : ''}${fmtKg(Math.abs(wd))} кг за 3 мес.` : 'первая запись'}${goal ? ` · цель ${fmtKg(goal)}` : ''}</span></div>`
         : '<div class="h-val"><b class="dim">—</b><span>записей пока нет</span></div>'}
       <button class="btn primary h-add" data-action="w-new">Записать вес</button></div>`;
   return `<header class="lg-header"><div><div class="eyebrow">${WEEKDAYS[weekday(todayKey()) - 1]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>Здоровье</h1></div></header>
