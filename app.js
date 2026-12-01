@@ -1183,7 +1183,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 58</div>
+    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 59</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -3758,37 +3758,112 @@ function bpWarnHtml() {
 function renderSport() {
   return ({ ex: renderExercises, morning: renderMorning, progs: renderProgs, journal: renderJournal }[ui.sportView] || renderSportHome)();
 }
-function renderSportHome() {
-  const weekN = S.workouts.filter((w) => w.ts >= Date.now() - 7 * 86400000).length;
-  const slot = S.sport.home, p = findProg(slot.prog);
-  let hero;
-  if (p) { // следующая тренировка выбранной программы
-    const total = progTotal(p), next = buildWorkout(p, slot.done, nextDay(p)), sets = p.type === 'sets';
-    const face = next.steps.find((x) => x.k === 'ex' && x.n) || next.steps.find((x) => x.k === 'ex');
-    hero = `<div class="sp-next"><button class="sp-next-t" data-action="${sets ? 'sp-prog' : 'sp-plan'}" data-p="${p.id}">${thumbImg(face.ex, 'sp-pimg')}
-        <span class="sp-pt"><span class="hero-eyebrow">Следующая · ${Math.min(slot.done + 1, total)} из ${total}</span><b>${esc(p.name.split(' · ')[0])}${progDays(p).length > 1 ? ' · ' + LETTERS[next.day] : ''}</b><span>Неделя ${next.week} · ≈ ${Math.round(next.sec / 60)} мин</span></span><span class="chev">›</span></button>
-      <div class="hero-bar"><i style="width:${Math.round(slot.done / total * 100)}%"></i></div>
-      <div class="sp-btns"><button class="btn primary" data-action="sp-start" data-p="${p.id}">Начать</button>
-        <button class="btn plain" data-action="${sets ? 'sp-prog' : 'sp-view'}" data-p="${p.id}" data-v="progs">Выбрать другую</button></div></div>`;
-  } else {
-    hero = `<div class="sp-next"><button class="sp-next-t" data-action="sp-view" data-v="progs">${thumbImg('pushup', 'sp-pimg')}
-        <span class="sp-pt"><b>Программа не выбрана</b><span>Новичкам подойдёт «Всё тело дома»</span></span><span class="chev">›</span></button>
-      <button class="btn primary" data-action="sp-view" data-v="progs">Выбрать программу</button></div>`;
-  }
-  const tile = (v, icon, title, sub) => `<button class="sp-tile" data-action="sp-view" data-v="${v}"><span class="t-ic">${ico(icon)}</span><b>${title}</b><span>${sub}</span></button>`;
-  return `<header class="lg-header"><div><div class="eyebrow">${esc(greeting())}</div><h1>Чем займёмся?</h1></div>
-      <div class="hdr-actions"><button class="icon-btn gray" data-action="sp-settings" aria-label="Напоминание">${ico('bell')}</button></div></header>
-    ${bpWarnHtml()}
-    ${hero}
-    <div class="sp-tiles">
-      ${tile('morning', 'sun', 'Зарядка', '5, 10 или 15 минут')}
-      ${tile('progs', 'dumbbell', 'Программы', '3 программы для дома')}
-      ${tile('ex', 'list', 'Упражнения', `${Object.keys(EX).length} с роликами`)}
-      ${tile('journal', 'calcheck', 'История', weekN ? `${weekN} ${plural(weekN, 'тренировка', 'тренировки', 'тренировок')} за 7 дней` : 'Прошлые тренировки')}
-    </div>
-    <div class="sp-tip">${ico('bulb', 'sm')} ${esc(tipOfDay())}</div>
-    <div class="hint">До начала тренировок посоветуйтесь с врачом, если бывает повышенное давление, боль в груди или обмороки, есть болезни сердца, травмы или боль в спине и суставах. ${HEART_SOS}</div>`;
+/* ----- «Умный день» (версия 59): главный экран сам подсказывает, что делать сегодня ----- */
+const isHomeWk = (w) => (findProg(w.prog) || {}).sec === 'home';
+// st: done — тренировка дома уже была сегодня, rest — была вчера, go — можно заниматься. Зарядка не считается.
+// w — последняя тренировка дома, next — первый день, когда можно заниматься
+function sportDay() {
+  const t = todayKey();
+  let w = null;
+  S.workouts.forEach((x) => { if (isHomeWk(x) && dkey(new Date(x.ts)) <= t && (!w || x.ts > w.ts)) w = x; });
+  const k = w ? dkey(new Date(w.ts)) : '', st = k === t ? 'done' : k === addDays(t, -1) ? 'rest' : 'go';
+  return { st, w, k, next: addDays(t, { go: 0, rest: 1, done: 2 }[st]) };
 }
+const dayLetter = (p) => (progDays(p).length > 1 ? LETTERS[nextDay(p)] : '');
+// «Следующая тренировка — завтра»
+function nextWkText() {
+  const p = findProg(S.sport.home.prog), d = sportDay(), L = p && dayLetter(p);
+  return p ? `Следующая тренировка${L ? ' ' + L : ''} — ${{ go: 'сегодня', rest: 'завтра', done: 'послезавтра' }[d.st]}.` : '';
+}
+// Текущая неделя: галочка — тренировка дома, точка — зарядка, буква — следующая тренировка
+function weekDaysHtml() {
+  const t = todayKey(), mon = addDays(t, 1 - weekday(t)), p = findProg(S.sport.home.prog), next = p ? sportDay().next : '';
+  const home = new Set(), morning = new Set();
+  let cnt = 0, dots = 0;
+  S.workouts.forEach((w) => {
+    const k = dkey(new Date(w.ts));
+    if (isHomeWk(w)) { home.add(k); if (k >= mon && k <= t) cnt++; } else if ((findProg(w.prog) || {}).sec === 'morning') morning.add(k);
+  });
+  const days = DAY_NAMES.map((n, i) => {
+    const k = addDays(mon, i), done = home.has(k), z = morning.has(k), nx = !done && k === next;
+    if (z) dots++;
+    return `<span class="${done ? 'done' : nx ? 'next' : ''} ${k === t ? 'today' : ''}"><small>${n}</small><i>${done ? '✓' : nx ? dayLetter(p) || ico('dumbbell') : ''}</i><em class="${z ? 'on' : ''}"></em></span>`;
+  }).join('');
+  return `<div class="sd-wh"><b>Эта неделя</b><span>${cnt ? `${cnt} ${plural(cnt, 'тренировка', 'тренировки', 'тренировок')}` : ''}${dots ? `${cnt ? ' · ' : ''}<i></i> зарядка` : ''}</span></div><div class="sd-week" aria-hidden="true">${days}</div>`;
+}
+/* Сравнение с прошлым разом: для каждого упражнения берём последнюю тренировку до этой, где оно было,
+   и складываем все подходы. was — null, если сравнивать не с чем */
+function wkCompare(rec) {
+  const sum = (w, e) => (Array.isArray(w.ex) ? w.ex : []).filter((x) => x && x.e === e && Array.isArray(x.r)).flatMap((x) => x.r).map(Number).filter((x) => x > 0).reduce((a, b) => a + b, 0);
+  const list = [...new Set((Array.isArray(rec.ex) ? rec.ex : []).filter((x) => x && EX[x.e]).map((x) => x.e))];
+  return list.map((e) => {
+    let old = null;
+    S.workouts.forEach((w) => { if (w.id !== rec.id && w.ts < rec.ts && (!old || w.ts > old.ts) && sum(w, e)) old = w; });
+    return { e, now: sum(rec, e), was: old ? sum(old, e) : null };
+  }).filter((x) => x.now);
+}
+const cmpHtml = (rows) => rows.map((x) => `<div class="sd-cmp"><span>${esc(EX[x.e].n)}<small>${isTimed(x.e) ? 'секунды' : 'повторения'}${EX[x.e].side ? ' на сторону' : ''}</small></span>
+    <b class="${x.was !== null && x.now > x.was ? 'up' : ''}">${x.was === null ? `${x.now}<small>впервые</small>` : `${x.was} → ${x.now}`}</b></div>`).join('');
+const wkSetsN = (w) => (Array.isArray(w.ex) ? w.ex : []).reduce((n, x) => n + (x && Array.isArray(x.r) ? x.r.length : 0), 0);
+const wkMin = (w) => Math.max(1, Math.round(w.sec / 60));
+// Кадр для большой картинки. В широкой карточке этим двум стоячим позам обрезало бы голову
+const faceOf = (w) => {
+  const main = w.steps.filter((x) => x.k === 'ex' && x.n);
+  return (main.find((x) => !['calf', 'wallpush'].includes(x.ex)) || main[0] || w.steps.find((x) => x.k === 'ex')).ex;
+};
+
+function renderSportHome() {
+  const t = todayKey(), p = findProg(S.sport.home.prog), d = sportDay(), warn = bpWarnHtml();
+  let title, hero;
+  if (d.st === 'done') {
+    title = 'Отличная работа!';
+    const prog = findProg(d.w.prog), L = prog.type === 'sets' && Number.isInteger(d.w.day) ? LETTERS[d.w.day] || '' : '', n = wkSetsN(d.w);
+    const rows = wkCompare(d.w).filter((x) => x.was !== null).sort((a, b) => (b.now > b.was) - (a.now > a.was)).slice(0, 3);
+    hero = `<section class="sd-hero done"><div class="sd-body"><div class="sd-ok">✓</div><div class="sd-t">Тренировка${L ? ' ' + L : ''} сделана</div>
+        <div class="sd-s">${esc(prog.name.split(' · ')[0])} · ${wkMin(d.w)} мин${n ? ` · ${n} ${plural(n, 'подход', 'подхода', 'подходов')}` : ''}</div>
+        ${rows.length ? `<div class="sd-rows">${cmpHtml(rows)}</div><div class="sd-s">Прошлый раз → сегодня, все подходы вместе</div>` : ''}
+        <div class="sd-why">${nextWkText() || 'Теперь пусть мышцы отдохнут.'}</div>
+        ${p ? '' : '<button class="btn plain" data-action="sp-view" data-v="progs">Выбрать программу</button>'}</div></section>`;
+  } else if (!p) {
+    title = 'Чем займёмся?';
+    hero = `<section class="sd-hero"><button class="sd-pic" data-action="sp-view" data-v="progs" aria-label="Открыть программы">${thumbImg('pushup')}</button><div class="sd-body">
+        <div class="sd-t">Программа не выбрана</div><div class="sd-s">Новичкам подойдёт «Всё тело дома»</div>
+        <button class="btn primary" data-action="sp-view" data-v="progs">Выбрать программу</button></div></section>`;
+  } else if (d.st === 'rest') {
+    title = 'Сегодня отдых';
+    const z = findProg('z5'), zDone = S.workouts.some((w) => (findProg(w.prog) || {}).sec === 'morning' && dkey(new Date(w.ts)) === t);
+    hero = `<section class="sd-hero rest"><div class="sd-pic">${thumbImg('child')}</div><div class="sd-body">
+        <div class="sd-t">Мышцам нужен отдых</div><div class="sd-s">${nextWkText()}</div>
+        ${zDone ? `<div class="sd-why">${ico('checkcircle')}Зарядка сегодня уже сделана</div>`
+    : warn ? '' : `<button class="btn plain" data-action="sp-plan" data-p="z5">Лёгкая зарядка · ${Math.round(buildWorkout(z, 0).sec / 60)} мин</button>`}
+        ${zDone || warn ? '' : `<div class="sd-why">${ico('checkcircle')}Отдых тоже часть плана</div>`}</div></section>`;
+  } else {
+    // при высоком давлении выше стоит совет отложить тренировку — не зовём заниматься
+    title = warn ? 'Спорт' : 'Сегодня тренировка';
+    const sets = p.type === 'sets', done = S.sport.home.done, total = progTotal(p), next = buildWorkout(p, done, nextDay(p)), L = dayLetter(p);
+    const n = new Set(next.steps.filter((x) => x.k === 'ex' && x.n).map((x) => x.ex)).size;
+    const name = `${esc(p.name.split(' · ')[0])}${L ? ' · ' + L : ''}`;
+    hero = `<section class="sd-hero"><button class="sd-pic" data-action="${sets ? 'sp-prog' : 'sp-plan'}" data-p="${p.id}" aria-label="Открыть тренировку: ${name}">${thumbImg(faceOf(next))}</button><div class="sd-body">
+        <div class="sd-eye">Неделя ${next.week} · тренировка ${Math.min(done + 1, total)} из ${total}</div>
+        <div class="sd-t">${name}</div><div class="sd-line"><span class="sd-s">${n} ${plural(n, 'упражнение', 'упражнения', 'упражнений')} · ≈ ${Math.round(next.sec / 60)} мин</span>
+          <button class="pg-link" data-action="${sets ? 'sp-prog' : 'sp-view'}" data-p="${p.id}" data-v="progs">Выбрать другую</button></div>
+        <div class="hero-bar"><i style="width:${Math.round(done / total * 100)}%"></i></div>
+        <button class="btn primary" data-action="sp-start" data-p="${p.id}">Начать</button>
+        ${warn || !d.w ? '' : `<div class="sd-why">${d.k < addDays(t, -6) ? 'Начните спокойно, без спешки' : `${ico('checkcircle')}Вчера мышцы отдыхали`}</div>`}</div></section>`;
+  }
+  const quick = (v, icon, name) => `<button data-action="sp-view" data-v="${v}"><span class="t-ic">${ico(icon)}</span>${name}</button>`;
+  return `<header class="lg-header sd-head"><div><div class="eyebrow">${fmtDayFull(t)}</div><h1>${title}</h1></div>
+      <div class="hdr-actions"><button class="icon-btn gray" data-action="sp-settings" aria-label="Напоминание">${ico('bell')}</button></div></header>
+    ${warn}
+    ${hero}
+    <button class="sd-wk" data-action="sp-view" data-v="journal" aria-label="Эта неделя. Открыть историю">${weekDaysHtml()}</button>
+    <div class="sd-quick">${quick('morning', 'sun', 'Зарядка')}${quick('progs', 'dumbbell', 'Программы')}${quick('ex', 'list', 'Упражнения')}${quick('journal', 'calcheck', 'История')}</div>
+    <div class="sp-tip">${ico('bulb', 'sm')} ${esc(tipOfDay())}</div>
+    <button class="sd-safe" data-action="sp-safe">${ico('stethoscope')}<span>О здоровье перед тренировкой</span><span class="chev">›</span></button>`;
+}
+const sportSafeHtml = () => `<div class="sheet-head"><span></span><div class="sheet-title">О здоровье</div><button class="link strong" data-action="close-sheet">Готово</button></div>
+    <div class="card sd-note">До начала тренировок посоветуйтесь с врачом, если бывает повышенное давление, боль в груди или обмороки, есть болезни сердца, травмы или боль в спине и суставах.</div>
+    <div class="card sd-note"><b>${HEART_SOS}</b></div>`;
 function renderMorning() {
   return `${spBack('Зарядка')}${bpWarnHtml()}<div class="sp-progs">${PROGRAMS.filter((x) => x.sec === 'morning').map((x) =>
     spRow('sp-plan', x.id, PROG_POSE[x.id] || 'reach', esc(x.name), esc(x.desc))).join('')}</div>`;
@@ -4126,10 +4201,8 @@ function goWorkout(pid, day, ok = {}) {
     }
   }
   if (p.sec === 'home' && !ok.rest) {
-    const t = todayKey(), y = addDays(t, -1);
-    const days = S.workouts.filter((w) => (findProg(w.prog) || {}).sec === 'home').map((w) => dkey(new Date(w.ts)));
-    const today = days.includes(t);
-    if (today || days.includes(y)) {
+    const { st } = sportDay(), today = st === 'done';
+    if (st !== 'go') {
       confirmSheet({ emoji: 'bed', title: 'Сделать день отдыха?', ok: 'Всё равно начать',
         text: `${today ? 'Сегодня' : 'Вчера'} уже была домашняя тренировка. Мышцам нужен целый день отдыха, поэтому лучше продолжить ${today ? 'послезавтра' : 'завтра'}.` },
       () => goWorkout(pid, day, { ...ok, rest: true }));
@@ -4160,45 +4233,61 @@ function wkEnterStep() {
   W.total = wkStepMs(st); W.left = W.total; W.endAt = Date.now() + W.left; W.lastSec = null;
   wkRender();
 }
+const wkCount = (W) => ({ all: W.steps.filter((x) => x.k === 'ex').length, done: W.steps.slice(0, W.i).filter((x) => x.k === 'ex').length });
+// Подпись сверху: подход, круг или часть тренировки
+function wkPhase(W, st) {
+  if (st.k === 'rest') return 'Отдых';
+  if (st.n) return st.label || (findProg(W.pid).sec === 'morning' ? 'Зарядка' : 'Упражнение');
+  return W.steps.indexOf(st) < W.steps.findIndex((x) => x.n) ? 'Разминка' : 'Заминка';
+}
+const wkAmount = (st) => (st.mode === 'time' ? `${st.v} сек` : `${st.v} ${plural(st.v, 'повторение', 'повторения', 'повторений')}${EX[st.ex].side ? ' на сторону' : ''}`);
 function wkRender() {
-  const W = ui.wk, st = W.steps[W.i], o = $('#workout');
-  const next = W.steps.slice(W.i + 1).find((s) => s.k === 'ex');
-  const exCount = W.steps.filter((s) => s.k === 'ex').length, exDone = W.steps.slice(0, W.i).filter((s) => s.k === 'ex').length;
-  const top = `<div class="timer-top wk-top"><button class="link" data-action="wk-close">Закончить</button>
-      <div class="wk-progress" id="wk-prog">${exDone + (st.k === 'ex' ? 1 : 0)} / ${exCount}</div></div>
-      <div class="wk-bar"><i id="wk-bar" style="width:${Math.round(exDone / exCount * 100)}%"></i></div>`;
-  let body;
-  if (st.k === 'rest') {
-    body = `<div class="timer-emoji">${ico('wind')}</div><div class="timer-name">${esc(st.label || 'Отдых')}</div>
-      <div class="timer-ring">${ring(1, 240, 14, 'big rest')}<div class="timer-time" id="wk-time"></div></div>
-      ${next ? `<div class="wk-next">Дальше: ${EX[next.ex].n}${next.mode === 'reps' ? ` — ${next.v}${EX[next.ex].side ? ' на каждую сторону' : ''}` : ''}</div>` : ''}
-      <div class="timer-btns"><button class="round-lg gray" data-action="wk-plus">+15 сек</button>
-        <button class="round-lg accent" data-action="wk-next">Пропуск</button></div>`;
-  } else {
-    const x = EX[st.ex];
-    const isTime = st.mode === 'time';
-    const cir = (b, l, cls = '') => `<div class="wk-c ${cls}"><b>${b}</b><span>${l}</span></div>`;
-    const mmss = (t) => `${Math.floor(t / 60)}:${pad(t % 60)}`;
-    const center = isTime ? `<div class="wk-time" id="wk-time"></div><div class="wk-tbar"><i id="wk-tfill"></i></div>`
-      : `<div class="wk-cs">${cir(st.v, `${plural(st.v, 'повторение', 'повторения', 'повторений')}${x.side ? '<br>на сторону' : ''}`)}${cir(mmss(st.rest || 60), 'отдых', 'big')}${cir(`<span id="wk-of">${st.n - 1}/${st.of}</span>`, 'подходов<br>сделано', 'soft')}</div>`;
-    const lv = st.n && findProg(W.pid).sec === 'home' ? pushOk().indexOf(st.ex) : -1;
-    const level = lv < 0 ? '' : `<div class="wk-lv"><button data-action="wk-level" data-d="-1" ${lv === 0 ? 'disabled' : ''}>Легче</button><button data-action="wk-level" data-d="1" ${lv === pushOk().length - 1 ? 'disabled' : ''}>Сложнее</button></div>`;
-    body = `<div class="mq-box wk-mq" id="mq-wk"></div>
-      <div class="timer-name wk-name">${esc(x.n)}</div>
-      <div class="wk-label" id="wk-lab">${esc(x.m)}${st.label ? ' · ' + esc(st.label) : ''}</div>
-      ${W.plan && st.n && lastText(st.ex) ? `<div class="wk-last">${lastText(st.ex)}</div>` : ''}
-      ${center}
-      ${level}
-      ${W.plan && st.n ? `<div class="wk-tools" id="wk-tools">${wkToolsHtml()}</div>` : ''}
-      <div class="wk-desc">${exDesc(x)}</div>
-      <div class="timer-btns ${st.mode === 'time' ? '' : 'wk-wide'}">${st.mode === 'time'
-        ? `<button class="round-lg gray" id="wk-pause" data-action="wk-pause">${W.running ? 'Пауза' : 'Дальше'}</button><button class="round-lg accent" data-action="wk-next">Готово</button>`
-        : `<button class="wk-back" data-action="wk-prev" aria-label="Назад">‹</button><button class="btn primary wk-done" data-action="wk-next">Подход сделан</button>`}</div>`;
-  }
+  const W = ui.wk, st = W.steps[W.i], o = $('#workout'), isEx = st.k === 'ex';
+  const { all, done } = wkCount(W);
+  const top = `<div class="wx-top"><button class="wx-btn" data-action="wk-close" aria-label="Закончить тренировку">✕</button>
+      <div class="wx-mid"><b id="wk-lab">${esc(wkPhase(W, st))}</b><span id="wk-prog">${isEx ? done + 1 : done} из ${all}</span></div>
+      ${isEx ? '<button class="wx-btn" data-action="wk-menu" aria-label="Техника и настройки упражнения">•••</button>' : '<span class="wx-btn none"></span>'}</div>
+    <div class="wk-bar"><i id="wk-bar" style="width:${Math.round(done / all * 100)}%"></i></div>`;
   mqStop('wk');
-  o.innerHTML = `<div class="timer-box">${top}${body}</div>`;
-  if (st.k === 'ex') mqShow('wk', $('#mq-wk'), st.ex);
+  if (!isEx) {
+    const next = W.steps.slice(W.i + 1).find((x) => x.k === 'ex'), own = st.label && st.label !== 'Отдых';
+    o.innerHTML = `<div class="wx wx-rest">${top}
+      ${own ? `<div class="wx-own">${esc(st.label)}</div>` : ''}
+      <div class="wx-clock" id="wk-time"></div><div class="wk-tbar"><i id="wk-tfill"></i></div>
+      ${next ? `<div class="wx-nexth"><b>Дальше</b><span>${esc(next.n ? next.label : wkPhase(W, next))}</span></div>
+        <div class="wx-stage next"><div class="wx-sq">${thumbImg(next.ex)}</div></div>
+        <div class="wx-nn">${esc(EX[next.ex].n)}</div><div class="wx-sub">${wkAmount(next)}</div>` : ''}
+      <div class="wx-btns"><button class="btn plain" data-action="wk-plus">+15 сек</button><button class="btn primary" data-action="wk-next">Пропустить</button></div></div>`;
+  } else {
+    const x = EX[st.ex], isTime = st.mode === 'time', last = W.plan && st.n ? lastText(st.ex) : '';
+    o.innerHTML = `<div class="wx wx-ex">${top}
+      <div class="wx-stage"><div class="mq-box wx-sq" id="mq-wk"></div></div>
+      <div class="wx-panel"><div class="wx-name">${esc(x.n)}</div>
+        ${!st.n && st.label ? `<div class="wx-sub">${esc(st.label[0].toUpperCase() + st.label.slice(1))}</div>` : ''}
+        ${isTime ? '<div class="wx-num" id="wk-time"></div><div class="wk-tbar"><i id="wk-tfill"></i></div>'
+    : `<div class="wx-reps"><b class="wx-num">${st.v}</b><span>${plural(st.v, 'повторение', 'повторения', 'повторений')}${x.side ? '<br>на сторону' : ''}</span></div>`}
+        ${last ? `<div class="wx-sub">${last}</div>` : ''}
+        ${x.hold && !FIXING.size ? '<div class="wx-hold">Ролик показывает, как войти в позу. Оставайтесь в ней.</div>' : ''}
+        <div class="wx-safe">Двигайтесь только без боли</div>
+        <div class="wx-btns">${isTime ? `<button class="btn plain" id="wk-pause" data-action="wk-pause">${W.running ? 'Пауза' : 'Дальше'}</button><button class="btn primary" data-action="wk-next">Готово</button>`
+    : '<button class="btn primary" data-action="wk-next">Подход сделан</button>'}</div></div></div>`;
+    mqShow('wk', $('#mq-wk'), st.ex);
+  }
+  o.scrollTop = 0;
   wkTick();
+}
+// Окно «•••»: подходы, «Легче» и «Сложнее», замена, возврат и техника. Пока оно открыто, время стоит
+function wkMenuHtml() {
+  const W = ui.wk, st = W.steps[W.i], x = EX[st.ex], push = pushOk();
+  const lv = st.n && findProg(W.pid).sec === 'home' ? push.indexOf(st.ex) : -1;
+  const sets = W.plan && st.n;
+  return `<div class="sheet-head"><span></span><div class="sheet-title">Упражнение</div><button class="link strong" data-action="close-sheet">Готово</button></div>
+    <div id="wk-menu"><div class="sheet-title big" style="text-align:center">${esc(x.n)}</div>
+    <div class="hint" style="text-align:center">${esc(x.m)}${st.rest && st.n ? ` · отдых ${Math.floor(st.rest / 60)}:${pad(st.rest % 60)}` : ''}</div>
+    ${sets ? `<div class="wk-tools" id="wk-tools">${wkToolsHtml()}</div>` : ''}
+    ${lv < 0 ? '' : `<div class="wk-lv"><button data-action="wk-level" data-d="-1" ${lv === 0 ? 'disabled' : ''}>Легче</button><button data-action="wk-level" data-d="1" ${lv === push.length - 1 ? 'disabled' : ''}>Сложнее</button></div>`}
+    <div class="card sd-note wk-tech"><b>Как делать</b>${exDesc(x)}</div>
+    ${st.mode === 'reps' ? `<button class="btn plain" data-action="wk-back" ${W.steps.slice(0, W.i).some((y) => y.k === 'ex') ? '' : 'disabled'}>‹ Вернуться к предыдущему</button>` : ''}</div>`;
 }
 // «Легче» и «Сложнее»: меняем все оставшиеся подходы этих отжиманий и запоминаем выбор
 function wkLevel(dir) {
@@ -4258,9 +4347,9 @@ function wkSets(dir) {
   W.plan.forEach((x) => { if (x.o === o) x.of = to; });
   wkRebuild(st.it, st.n, st.sd);
   // обновляем только числа, чтобы ролик и время не сбивались
-  const now = W.steps[W.i], all = W.steps.filter((x) => x.k === 'ex').length, done = W.steps.slice(0, W.i).filter((x) => x.k === 'ex').length;
+  const now = W.steps[W.i], { all, done } = wkCount(W);
   const set = (id, t) => { const el = $(id); if (el) el.textContent = t; };
-  set('#wk-lab', `${EX[now.ex].m} · ${now.label}`); set('#wk-of', `${now.n - 1}/${now.of}`); set('#wk-prog', `${done + 1} / ${all}`);
+  set('#wk-lab', wkPhase(W, now)); set('#wk-prog', `${done + 1} из ${all}`);
   const bar = $('#wk-bar'); if (bar) bar.style.width = Math.round(done / all * 100) + '%';
   const tools = $('#wk-tools'); if (tools) tools.innerHTML = wkToolsHtml();
 }
@@ -4332,7 +4421,7 @@ function wkTick() {
   let left = W.running ? W.endAt - Date.now() : W.left;
   if (left < 0) left = 0;
   const s = Math.ceil(left / 1000);
-  const t = $('#wk-time'); if (t) t.textContent = pad(Math.floor(s / 60)) + ':' + pad(s % 60);
+  const t = $('#wk-time'); if (t) t.textContent = Math.floor(s / 60) + ':' + pad(s % 60);
   const tf = $('#wk-tfill'); if (tf) tf.style.width = (100 * (1 - left / W.total)).toFixed(1) + '%';
   const fg = $('#workout .ring-fg');
   if (fg) { const c = parseFloat(fg.getAttribute('stroke-dasharray')); fg.setAttribute('stroke-dashoffset', c * (1 - left / W.total)); fg.style.opacity = left > 0 ? 1 : 0; }
@@ -4369,7 +4458,7 @@ function wkFinish() {
   const lv = levelInfo().i, p = findProg(W.pid);
   const sec = Math.round((Date.now() - W.started) / 1000);
   const rec = { id: uid(), ts: Date.now(), prog: W.pid, title: W.title, sec, steps: W.steps.filter((s) => s.k === 'ex').length };
-  const res = wkResult(), changes = wkSetChanges();
+  const res = wkResult(), changes = wkSetChanges(), exN = new Set(W.steps.filter((x) => x.k === 'ex' && x.n).map((x) => x.ex)).size;
   if (W.plan) rec.day = W.day;
   if (res.length) rec.ex = res;
   S.workouts.push(rec);
@@ -4395,8 +4484,9 @@ function wkFinish() {
   }
   wkCloseUi();
   commit(lv);
-  const party = () => celebrate(bonusText ? 'trophy' : 'dumbbell', bonusText ? 'Программа пройдена!' : 'Тренировка сделана!',
-    `${Math.max(1, Math.round(sec / 60))} мин. ${paid < 2 ? `+${WORKOUT_POINTS} ★.` : ''}${bonusText}`);
+  const info = { stars: paid < 2 ? WORKOUT_POINTS : 0, bonus: bonusText ? PROGRAM_BONUS : 0, exN,
+    prog: W.isProg && p.weeks && !bonusText ? [S.sport[p.sec].done, progTotal(p)] : null };
+  const party = () => { wkSummary(rec, info); if (bonusText) celebrate('trophy', 'Программа пройдена!', `+${PROGRAM_BONUS} ★ за всю программу`); };
   if (!changes.length) { party(); return; }
   // тренировка уже записана, осталось решить, что с подходами дальше
   ui.wkAsk = (keep) => {
@@ -4408,6 +4498,30 @@ function wkFinish() {
     <div class="alert-text">${changes.map((c) => `${esc(EX[c.e].n)}: было ${c.was}, стало ${c.s}`).join('<br>')}<br><br>Если сохранить, нагрузка у ${changes.length > 1 ? 'этих упражнений' : 'этого упражнения'} не будет расти по неделям. Это можно изменить в настройках тренировки ${LETTERS[W.day]}.</div>
     <button class="btn primary" data-action="wk-keep">Сохранить</button>
     <button class="btn plain" data-action="close-sheet">Только сегодня</button></div>`);
+}
+
+/* ----- Итог тренировки (версия 59) -----
+   Показываем на месте плеера. stars — сколько звёзд за тренировку, bonus — за всю программу, exN — сколько разных упражнений,
+   prog — [сделано, всего] или null. Если результат меньше прошлого, показываем просто числа. */
+function wkSummary(rec, { stars, bonus, exN, prog }) {
+  const p = findProg(rec.prog), rows = wkCompare(rec), known = rows.filter((x) => x.was !== null), n = wkSetsN(rec);
+  const more = known.some((x) => x.now > x.was) && known.every((x) => x.now >= x.was);
+  const cell = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+  $('#workout').innerHTML = `<div class="wx wx-fin" role="dialog" aria-label="Итог тренировки"><div class="sd-ok">✓</div>
+    <h1>${bonus ? 'Программа пройдена!' : more ? 'Стало больше!' : p.sec === 'morning' ? 'Зарядка сделана!' : 'Тренировка сделана!'}</h1>
+    <div class="wx-sub">${esc(rec.title)}</div>
+    <div class="wx-cells">${cell(wkMin(rec), plural(wkMin(rec), 'минута', 'минуты', 'минут'))}${n ? cell(n, plural(n, 'подход', 'подхода', 'подходов')) : cell(exN, plural(exN, 'упражнение', 'упражнения', 'упражнений'))}${stars + bonus ? cell(`+${stars + bonus}`, '★') : ''}</div>
+    ${known.length ? `<div class="card wx-cmp">${cmpHtml(rows)}</div><div class="wx-sub">Прошлый раз → сегодня. Сложили все подходы.</div>` : `<div class="card">${weekDaysHtml()}</div>`}
+    ${prog ? `<div class="card wx-prog"><div class="sd-wh"><b>Программа</b><span>${prog[0]} из ${prog[1]}</span></div><div class="hero-bar"><i style="width:${Math.round(prog[0] / prog[1] * 100)}%"></i></div></div>` : ''}
+    ${bonus ? `<div class="wx-sub">За всю программу: +${bonus} ★</div>` : ''}
+    ${p.sec === 'home' && nextWkText() ? `<div class="wx-sub">${nextWkText()}</div>` : ''}
+    <div class="wx-btns"><button class="btn primary" data-action="wk-ok">Готово</button></div></div>`;
+  $('#workout').classList.add('show'); $('#workout').scrollTop = 0;
+  document.body.classList.add('noscroll');
+}
+function wkSummaryClose() {
+  const o = $('#workout'); o.classList.remove('show'); o.innerHTML = '';
+  document.body.classList.remove('noscroll');
 }
 
 // Короткий сигнал для обратного отсчёта 3-2-1
@@ -5559,6 +5673,7 @@ document.addEventListener('click', (ev) => {
     case 'sp-back': ui.sportView = 'main'; showPage(); break;
     case 'sp-group': ui.exFilter = el.dataset.v; render(); filterExSearch(); break;
     case 'sp-settings': openSheet(sportSettingsHtml()); break;
+    case 'sp-safe': openSheet(sportSafeHtml()); break;
     case 'sp-scroll-progs': { const t = $('#sp-progs'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); break; }
     case 'sp-choose': {
       chooseProg(el.dataset.p);
@@ -5571,18 +5686,20 @@ document.addEventListener('click', (ev) => {
       if (findProg(el.dataset.p).type === 'sets' && !ui.pg) ui.pg = { pid: el.dataset.p, open: nextDay(findProg(el.dataset.p)), edit: false, pick: null };
       openSheet(planHtml(el.dataset.p, el.dataset.day === undefined ? undefined : Number(el.dataset.day))); break;
     case 'mq-play': mqPlay(el.dataset.slot); break;
-    case 'wk-level': wkLevel(Number(el.dataset.d)); break;
+    case 'wk-level': wkLevel(Number(el.dataset.d)); if ($('#wk-menu')) updateSheet(wkMenuHtml()); break;
     case 'sp-rday': {
       const d = Number(el.dataset.d), r = S.settings.sport.rDays;
       S.settings.sport.rDays = r.includes(d) ? r.filter((x) => x !== d) : [...r, d].sort();
       save(); render(); if ($('#sheet-root.open')) updateSheet(sportSettingsHtml()); break;
     }
     case 'wk-next': wkNext(); break;
-    case 'wk-prev': wkPrev(); break;
+    case 'wk-menu': if (ui.wk) { wkHold(); openSheet(wkMenuHtml()); } break;
+    case 'wk-back': closeSheet(); wkPrev(); break;
+    case 'wk-ok': wkSummaryClose(); break;
     case 'wk-pause': wkPause(); break;
     case 'wk-plus': if (ui.wk) { ui.wk.total += 15000; if (ui.wk.running) ui.wk.endAt += 15000; else ui.wk.left += 15000; wkTick(); } break;
     case 'wk-close': {
-      if (ui.wk) ui.wk.running && wkPause();
+      wkHold();
       confirmSheet({ emoji: 'flag', title: 'Закончить тренировку?', text: 'Незаконченная тренировка не попадёт в журнал. Можно продолжить с того же места.', ok: 'Закончить', danger: true }, wkCloseUi);
       break;
     }
