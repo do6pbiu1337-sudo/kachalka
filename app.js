@@ -786,12 +786,16 @@ function foldTick() {
 }
 const foldBtn = (x, k, name) => (x.items.length ? `<button class="tp-fold ${foldOf(x, k) ? 'off' : ''}" data-action="fold" data-v="${x.p ? esc(x.p.id) : ''}" aria-expanded="${!foldOf(x, k)}" aria-label="${name}: показать дела">${ICON_CHEV}</button>` : '');
 
+// Свёрнутый раздел, где всё выполнено (пропущенные дела не мешают, но хотя бы одно должно быть выполнено)
+const foldedDone = (x, k) => foldOf(x, k) && x.items.every((h) => habitClosed(h, k)) && x.items.some((h) => isDone(h, k));
+// Нажатие на название со счётчиком открывает настройки раздела, а правее них — сворачивает и открывает раздел
 function tapeHead(x, k) {
-  if (!x.p) return x.items.length ? `<div class="tp-head" data-part=""><div class="tp-title"><b>До ${x.to}</b></div>${foldBtn(x, k, 'До ' + x.to)}</div>` : '';
+  const cls = `tp-head${foldedDone(x, k) ? ' ok' : ''}`;
+  if (!x.p) return x.items.length ? `<div class="${cls}" data-part=""><div class="tp-title"><b>До ${x.to}</b></div>${foldBtn(x, k, 'До ' + x.to)}</div>` : '';
   const done = x.items.filter((h) => isDone(h, k)).length;
   const total = x.items.filter((h) => isDone(h, k) || !habitClosed(h, k)).length; // пропущенные не считаем
   const name = esc(partFull(x.p)), state = !x.items.length ? 'дел нет' : !total ? 'пропущено' : `${done} из ${total}`;
-  return `<div class="tp-head" data-part="${esc(x.p.id)}"><button class="tp-title" data-action="part-menu" data-v="${esc(x.p.id)}" aria-label="${name}: ${state}. Настроить"><b>${name}</b><span>${state}</span></button>
+  return `<div class="${cls}" data-part="${esc(x.p.id)}"><button class="tp-title" data-action="part-menu" data-v="${esc(x.p.id)}" aria-label="${name}: ${state}. Настроить"><b>${name}</b><span>${state}</span></button>
     ${foldBtn(x, k, name)}<button class="tp-add" data-action="new-habit" data-part="${esc(x.p.id)}" aria-label="Новое дело: ${name}">${ICON_PLUS}</button></div>`;
 }
 let tapeClock = ''; // какое время сейчас показывает линия

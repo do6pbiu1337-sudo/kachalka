@@ -1330,3 +1330,14 @@ html:is([data-skin="light"],[data-skin="tape"]){--steps-c:#146B4C}
 .tp-fold:last-child{margin-right:50px}
 .tp-fold svg{width:20px;height:20px}
 .tp-fold.off svg{transform:rotate(-90deg)}
+
+/* ---------- версия 57: зоны нажатия в заголовке раздела, выполненный раздел ---------- */
+.tp-head{gap:0}
+.tp-title{position:relative;flex:0 1 auto;padding-right:10px}
+.tp-add{margin-left:auto}
+.tp-fold{flex:1 0 44px;width:auto;margin:0;padding-right:12px;justify-items:end}
+.tp-fold:last-child{margin:0;padding-right:62px}
+/* светлее, полупрозрачный и перечёркнут тонкой линией */
+.tp-head.ok :is(.tp-title,.tp-fold){opacity:.62}
+.tp-head.ok .tp-title span{color:inherit}
+.tp-head.ok .tp-title::after{content:"";position:absolute;left:0;right:10px;top:25px;height:1px;background:currentColor;opacity:.6}
