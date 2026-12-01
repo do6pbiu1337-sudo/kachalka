@@ -245,6 +245,7 @@ function defaultState() {
     ],
     ach: [],
     en: defaultEn(),
+    food: defaultFood(),
     settings: { theme: 'night', accent: 'aqua', design: 2, name: 'Босс', hideInstall: false, push: defaultPush(), bp: { remind: '' }, weight: defaultWeight(), sport: { rTime: '', rDays: [1, 3, 5], section: 'morning' } },
   };
 }
@@ -272,9 +273,10 @@ function normalize(data) {
   data.goals = Array.isArray(data.goals) ? data.goals : [];
   data.tasks = cleanTasks(data.tasks);
   data.en = cleanEn(data.en);
+  data.food = cleanFood(data.food);
   data.workouts = Array.isArray(data.workouts) ? data.workouts : [];
   const sp = data.sport || {};
-  data.sport = { home: { prog: '', done: 0 }, db: { prog: '', done: 0 }, finished: sp.finished || 0, push: sp.push && typeof sp.push === 'object' ? sp.push : {}, was: sp.was && typeof sp.was === 'object' ? sp.was : {}, my: cleanMy(sp.my), ...(sp.home ? { home: sp.home } : {}), ...(sp.db ? { db: sp.db } : {}) };
+  data.sport = { home: { prog: '', done: 0 }, db: { prog: '', done: 0 }, finished: sp.finished || 0, push: sp.push && typeof sp.push === 'object' ? sp.push : {}, was: sp.was && typeof sp.was === 'object' ? sp.was : {}, my: cleanMy(sp.my), rest: cleanRest(sp.rest), ...(sp.home ? { home: sp.home } : {}), ...(sp.db ? { db: sp.db } : {}) };
   if (sp.prog && !sp.home) { // старый формат: одна программа на всё
     const sec = { fat: 'home', body: 'home', back: 'home', mass: 'db' }[sp.prog];
     if (sec) data.sport[sec] = { prog: sp.prog, done: sp.done || 0 };
@@ -936,11 +938,12 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-v4-180.png" alt="">Ежедневник · версия 53</div>
+    <div class="about"><img src="icons/icon-v4-180.png" alt="">Ежедневник · версия 54</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
     <div class="about-src">Английские слова взяты из списка <a href="https://www.newgeneralservicelist.com/ngsl-spoken" target="_blank" rel="noopener">New General Service List – Spoken 1.2</a> (Browne, C. и Culligan, B.). Изменения: выбраны 600 слов, добавлены русские переводы, примеры и группы похожих слов. Всё это — по лицензии <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
+    <div class="about-src">Калории рассчитаны по данным <a href="https://fdc.nal.usda.gov" target="_blank" rel="noopener">FoodData Central</a>: U.S. Department of Agriculture, Agricultural Research Service, SR Legacy, 2018 (<a href="https://creativecommons.org/publicdomain/zero/1.0/deed.ru" target="_blank" rel="noopener">CC0 1.0</a>). Русские названия, порции и рецепты блюд составлены для «Ежедневника».</div>
     <div class="about-src">Ролики упражнений сделаны на основе моделей <a href="https://github.com/Z-Anatomy/The-blend" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0) и <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science (<a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" target="_blank" rel="noopener">CC BY-SA 2.1 Japan</a>). Изменения: части тела объединены, добавлены скелет, движения и цвет. Лицензия роликов — <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>`;
 }
 
@@ -1780,9 +1783,10 @@ function saveTask() {
 }
 /* ----- Английский: 10 новых слов в день (слова — в words-en.js) -----
    S.en = { days: [{ d, w: [слова] }], cur: [слова на сейчас], skip: [уже знаю],
-            st: { слово: [сколько было ошибок, сколько раз ещё повторить] }, tests: [{ k, d, ok, all, best }], remind } */
+            st: { слово: [сколько было ошибок, сколько раз ещё повторить] }, tests: [{ k, d, ok, all, best }], remind,
+            prev: { d: когда пройден тест по прошлому дню, of: какой это был день, all, best } } */
 const EN_DAY = 10, EN_BLOCK = 10, EN_TEST = 30, EN_HARD = 15, EN_AGAIN = 2;
-const EN_POINTS = 10, EN_TEST_POINTS = 50;
+const EN_POINTS = 10, EN_TEST_POINTS = 50, EN_PREV_POINTS = 5;
 const EN_LIST = Array.isArray(window.EN_WORDS) ? window.EN_WORDS : [];
 const EN_GROUPS = Array.isArray(window.EN_SAME) ? window.EN_SAME : [];
 const EN_MAP = new Map(EN_LIST.map((x) => [x.w, x]));
@@ -1800,8 +1804,9 @@ function cleanEn(x) {
   const ks = new Set();
   const tests = arr(x.tests).filter((y) => y && num(y.k) && !ks.has(num(y.k)) && ks.add(num(y.k)))
     .map((y) => ({ k: num(y.k), d: goodDay(y.d) ? y.d : '', ok: num(y.ok), all: num(y.all), best: num(y.best) }));
-  const was = hm(x.remindWas);
-  return { days, cur, skip, st, tests, remind: hm(x.remind), ...(was ? { remindWas: was } : {}) };
+  const was = hm(x.remindWas), p = x.prev;
+  const prev = p && goodDay(p.d) && goodDay(p.of) && num(p.all) ? { prev: { d: p.d, of: p.of, all: num(p.all), best: Math.min(num(p.best), num(p.all)) } } : {};
+  return { days, cur, skip, st, tests, remind: hm(x.remind), ...prev, ...(was ? { remindWas: was } : {}) };
 }
 const enDoneToday = () => S.en.days.some((x) => x.d === todayKey());
 const enLearned = () => S.en.days.flatMap((x) => x.w).filter((w) => EN_MAP.has(w));
@@ -1816,6 +1821,15 @@ const enBlocks = () => Math.floor(S.en.days.length / EN_BLOCK) + (S.en.days.leng
 const enBlockWords = (k) => S.en.days.slice((k - 1) * EN_BLOCK, k * EN_BLOCK).flatMap((x) => x.w).filter((w) => EN_MAP.has(w));
 const enTest = (k) => S.en.tests.find((x) => x.k === k);
 function enDue() { for (let k = 1; k <= enBlocks(); k++) if (!enTest(k)) return k; return 0; }
+// Тест по прошлому дню: последний день со словами до сегодняшнего
+function enPrevDay() {
+  const t = todayKey(), y = S.en.days.filter((x) => x.d < t).pop();
+  const w = y ? y.w.filter((v) => EN_MAP.has(v)) : [];
+  return w.length ? { d: y.d, w } : null;
+}
+const enPrevRes = () => { const y = enPrevDay(), p = S.en.prev; return y && p && p.of === y.d ? p : null; };
+// Раз в день; когда все слова кончились, последний день второй раз не предлагаем
+function enPrevDue() { const p = enPrevRes(); return !!enPrevDay() && !(p && (p.d === todayKey() || enOver())); }
 function enShuffle(list) {
   const a = list.slice();
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -1843,11 +1857,11 @@ function enStatus() {
 function enCardHtml() {
   const s = enStatus();
   return `<button class="gal-open en-open" data-action="plan-view" data-v="en"><span class="t-ic">${ico('book')}</span>
-    <span class="gal-t"><b>Английский: 10 слов</b><span>${s.main} · ${s.sub.split(' · ')[0].replace(/^./, (c) => c.toLowerCase())}</span></span>
+    <span class="gal-t"><b>Английский: 10 слов</b><span>${s.main} · ${enPrevDue() ? 'тест по прошлому дню' : s.sub.split(' · ')[0].replace(/^./, (c) => c.toLowerCase())}</span></span>
     ${enDoneToday() ? `<span class="check on en-ok" role="img" aria-label="Сегодня выполнено">${ICON_CHECK}</span>` : '<span class="chev">›</span>'}</button>`;
 }
 function renderEn() {
-  const s = enStatus(), n = S.en.days.length, due = enDue(), over = enOver(), today = enDoneToday(), hard = enHard().length;
+  const s = enStatus(), n = S.en.days.length, due = enDue(), over = enOver(), today = enDoneToday(), hard = enHard().length, prev = enPrevDue(), res = prev ? null : enPrevRes();
   const full = over || (today && n % EN_BLOCK === 0) ? EN_BLOCK : n % EN_BLOCK;
   const tests = [];
   for (let k = enBlocks(); k > 0; k--) if (enTest(k)) tests.push(enTest(k));
@@ -1855,12 +1869,14 @@ function renderEn() {
     <h1 class="sub-title">Английский</h1>
     <div class="card en-main"><b>${s.main}</b><div class="en-dots" aria-hidden="true">${Array.from({ length: EN_BLOCK }, (_, i) => `<i class="${i < full ? 'on' : ''}"></i>`).join('')}</div>
       <span>${s.sub}</span>
-      ${EN_LIST.length && !today && !over ? `<button class="btn primary" data-action="en-learn">${S.en.cur.length ? 'Продолжить' : 'Учить 10 слов'}</button>` : ''}
+      ${prev ? `<button class="btn primary" data-action="en-yest">${enLive('prev', 0) ? 'Продолжить тест' : 'Тест'} по прошлому дню</button>` : ''}
+      ${EN_LIST.length && !today && !over ? `<button class="btn ${prev ? 'plain' : 'primary'}" data-action="en-learn">${S.en.cur.length ? 'Продолжить' : 'Учить 10 слов'}</button>` : ''}
       ${today && !over ? '<div class="en-note">Новые слова появятся завтра.</div>' : ''}
       ${today ? '<button class="btn plain" data-action="en-view">Слова за сегодня</button>' : ''}
-      ${due ? `<button class="btn ${today || over ? 'primary' : 'plain'}" data-action="en-test" data-k="${due}">${enLive('test', due) ? 'Продолжить тест' : 'Пройти тест'} ${due}</button>` : ''}
+      ${due ? `<button class="btn ${(today || over) && !prev ? 'primary' : 'plain'}" data-action="en-test" data-k="${due}">${enLive('test', due) ? 'Продолжить тест' : 'Пройти тест'} ${due}</button>` : ''}
     </div>
     <div class="group" style="margin-top:14px">
+      ${res ? `<button class="set-row" data-action="en-yest"><span class="ic">${ico('checkcircle')}</span><span class="lbl">Тест по прошлому дню</span><span class="val">${res.best} из ${res.all}</span><span class="chev">›</span></button>` : ''}
       <button class="set-row" data-action="en-hard" ${hard ? '' : 'disabled'}><span class="ic">${ico('target')}</span><span class="lbl">Повторить сложные</span><span class="val">${hard || 'нет'}</span><span class="chev">›</span></button>
       <button class="set-row" data-action="en-list"><span class="ic">${ico('list')}</span><span class="lbl">Мои слова</span><span class="val">${fmtNum(enLearned().length)}</span><span class="chev">›</span></button>
     </div>
@@ -1869,7 +1885,7 @@ function renderEn() {
     <div class="section-title">Напоминание</div>
     <div class="group">${remindRows('Напомнить о словах', 'en', 'en-remind', S.en.remind)}</div>
     <div class="hint">${S.en.remind ? `Если слова за этот день уже пройдены — напоминание не придёт.${S.settings.push.on ? '' : ' Нужны включённые уведомления: профиль (кружок вверху справа) → «Напоминания».'}` : 'Выключено. Если включить, Ежедневник будет напоминать каждый день.'}</div>
-    <div class="hint">За 10 слов — +${EN_POINTS} очков, за первое прохождение каждого теста — +${EN_TEST_POINTS}. Тест можно отложить: новые слова всё равно будут появляться. Если пропустить день, ничего не сгорит.</div>`;
+    <div class="hint">За 10 слов — +${EN_POINTS} очков, за тест по прошлому дню — +${EN_PREV_POINTS} один раз в день, за первое прохождение каждого большого теста — +${EN_TEST_POINTS}. Тесты необязательны: новые слова появляются и без них. Если пропустить день, ничего не сгорит.</div>`;
 }
 
 /* Карточки со словами */
@@ -1911,7 +1927,9 @@ function enKnown() {
 }
 
 /* Вопросы: проверка за день, тест и сложные слова */
-const enSig = (mode, k) => (mode === 'day' ? S.en.cur.join() : mode === 'test' ? k + ':' + enBlockWords(k).join() : 'hard');
+const enSig = (mode, k) => (mode === 'day' ? S.en.cur.join() : mode === 'test' ? k + ':' + enBlockWords(k).join()
+  : mode === 'prev' ? JSON.stringify(enPrevDay()) : 'hard');
+const enOnce = (mode) => mode === 'test' || mode === 'prev'; // в тестах слово с ошибкой второй раз не спрашиваем
 const enLive = (mode, k) => !!(ui.eq && !ui.eq.done && ui.eq.mode === mode && ui.eq.k === k && ui.eq.sig === enSig(mode, k));
 const enNear = (a, b) => a.ru.split(', ').some((x) => b.ru.split(', ').includes(x)) || EN_GROUPS.some((g) => g.includes(a.w) && g.includes(b.w));
 function enOpts(w) { // верный ответ и три неверных: та же часть речи, без похожих значений
@@ -1924,7 +1942,8 @@ function enOpts(w) { // верный ответ и три неверных: та
 }
 function enStart(mode, k = 0) {
   if (!enLive(mode, k)) {
-    let list = mode === 'day' ? enShuffle(S.en.cur.filter((w) => EN_MAP.has(w))) : mode === 'hard' ? enShuffle(enHard().slice(0, EN_HARD)) : [];
+    let list = mode === 'day' ? enShuffle(S.en.cur.filter((w) => EN_MAP.has(w))) : mode === 'hard' ? enShuffle(enHard().slice(0, EN_HARD))
+      : mode === 'prev' ? enShuffle((enPrevDay() || { w: [] }).w) : [];
     if (mode === 'test') { // сначала слова, в которых были ошибки, остальные случайные
       const err = (w) => (S.en.st[w] || [0])[0];
       list = enShuffle(enShuffle(enBlockWords(k)).sort((a, b) => err(b) - err(a)).slice(0, EN_TEST));
@@ -1940,12 +1959,12 @@ function enQuizHtml() {
   const q = ui.eq, { w, dir } = q.list[q.i], x = EN_MAP.get(w), right = q.pick === w;
   const label = (o) => (dir ? EN_MAP.get(o).w : esc(EN_MAP.get(o).ru));
   return `<div class="en-q"><div class="sheet-head"><button class="link" data-action="close-sheet">Закрыть</button>
-      <div class="sheet-title">${q.mode === 'test' ? `Тест ${q.k}` : q.mode === 'hard' ? 'Сложные слова' : 'Проверка'}</div><span class="en-gap">${q.i + 1} из ${q.list.length}</span></div>
+      <div class="sheet-title">${q.mode === 'test' ? `Тест ${q.k}` : q.mode === 'prev' ? 'Прошлый день' : q.mode === 'hard' ? 'Сложные слова' : 'Проверка'}</div><span class="en-gap">${q.i + 1} из ${q.list.length}</span></div>
     <div class="bar"><i style="width:${Math.round(q.i / q.list.length * 100)}%"></i></div>
     <div class="en-ask"><span>${dir ? 'Как это по-английски?' : 'Как переводится?'}</span>
       <div class="en-word"><b ${dir ? 'class="ru"' : 'lang="en"'}>${dir ? esc(x.ru) : x.w}</b>${dir && !q.pick ? '' : enSayBtn(x.w, 'Произнести слово')}</div></div>
     <div class="en-opts">${q.opts.map((o) => `<button class="${q.pick ? (o === w ? 'good' : o === q.pick ? 'bad' : 'dim') : ''}" data-action="en-pick" data-w="${o}" ${q.pick ? 'disabled' : ''} ${dir ? 'lang="en"' : ''}>${label(o)}</button>`).join('')}</div>
-    <div class="en-said ${q.pick ? (right ? 'good' : 'bad') : ''}" role="status">${!q.pick ? '' : right ? 'Верно!' : `Правильно: ${x.w} — ${esc(x.ru)}${q.mode === 'test' ? '' : '. Слово появится ещё раз'}`}</div>
+    <div class="en-said ${q.pick ? (right ? 'good' : 'bad') : ''}" role="status">${!q.pick ? '' : right ? 'Верно!' : `Правильно: ${x.w} — ${esc(x.ru)}${enOnce(q.mode) ? '' : '. Слово появится ещё раз'}`}</div>
     <button class="btn primary" data-action="en-go" ${q.pick ? '' : 'disabled'}>${q.i === q.list.length - 1 ? 'Завершить' : 'Дальше'}</button></div>`;
 }
 function enPick(o) {
@@ -1962,7 +1981,7 @@ function enPick(o) {
       S.en.st[it.w] = [Math.min(999, ((st || [0])[0]) + 1), EN_AGAIN];
       save();
     }
-    if (q.mode !== 'test') q.list.push({ ...it });
+    if (!enOnce(q.mode)) q.list.push({ ...it });
   }
   updateSheet(enQuizHtml());
   if (o === it.w && q.i < q.list.length - 1) { // верный ответ — дальше само
@@ -1987,6 +2006,11 @@ function enGo() {
     S.en.days.push({ d: t, w: S.en.cur.slice() });
     S.en.cur = []; ui.ec = null;
     pay('en|' + t, EN_POINTS, 'Английский: 10 слов');
+  } else if (q.mode === 'prev') {
+    const due = enPrevDue(), old = enPrevRes(), of = enPrevDay().d;
+    // за сегодня показываем лучший результат, на следующий день — уже новый
+    S.en.prev = { d: t, of, all: q.all, best: !due && old ? Math.max(Math.min(old.best, q.all), q.ok) : q.ok };
+    if (due) pay('enp|' + t, EN_PREV_POINTS, 'Английский: тест по прошлому дню');
   } else if (q.mode === 'test') {
     const old = enTest(q.k);
     if (old) Object.assign(old, { d: t, ok: q.ok, all: q.all, best: Math.max(Math.min(old.best, q.all), q.ok) });
@@ -1998,11 +2022,13 @@ function enGo() {
 }
 function enResultHtml() {
   const q = ui.eq, due = enDue();
-  return `<div class="sheet-head"><span class="en-gap"></span><div class="sheet-title">${q.mode === 'test' ? `Тест ${q.k}` : q.mode === 'hard' ? 'Сложные слова' : 'На сегодня всё'}</div><button class="link strong" data-action="close-sheet">Готово</button></div>
+  return `<div class="sheet-head"><span class="en-gap"></span><div class="sheet-title">${q.mode === 'test' ? `Тест ${q.k}` : q.mode === 'prev' ? 'Прошлый день' : q.mode === 'hard' ? 'Сложные слова' : 'На сегодня всё'}</div><button class="link strong" data-action="close-sheet">Готово</button></div>
     <div class="en-res"><b>${q.ok} из ${q.all}</b><span>верно с первого раза</span>${q.paid ? `<i>+${q.paid} очков</i>` : ''}</div>
     ${q.miss.length ? `<div class="group-title">Ошибки</div><div class="group">${q.miss.map((w) => enRow(w)).join('')}</div>
       <div class="hint">Эти слова добавлены в «Повторить сложные». Слово уйдёт оттуда после двух верных ответов с первого раза в этом повторении.</div>` : '<div class="hint en-mid">Без ошибок!</div>'}
     ${q.mode === 'day' && due ? `<button class="btn primary" data-action="en-test" data-k="${due}">Пройти тест ${due}</button>` : ''}
+    ${q.mode === 'prev' && !enDoneToday() && !enOver() ? `<button class="btn primary" data-action="en-learn">${S.en.cur.length ? 'Продолжить новые слова' : 'Учить 10 новых слов'}</button>` : ''}
+    ${q.mode === 'prev' ? '<button class="btn plain" data-action="en-yest">Пройти ещё раз</button>' : ''}
     ${q.mode === 'test' ? `<button class="btn plain" data-action="en-test" data-k="${q.k}">Пройти ещё раз</button>` : ''}
     ${enHard().length ? '<button class="btn plain" data-action="en-hard">Повторить сложные</button>' : ''}`;
 }
@@ -2058,10 +2084,11 @@ function planGoalsHtml() {
       ${ui.showDoneGoals ? `<div class="gl-list">${done.map((g) => goalCardHtml(g)).join('')}</div>` : ''}` : ''}`;
 }
 
-/* ----- Здоровье: давление и вес ----- */
+/* ----- Здоровье: давление, вес и калории ----- */
 function renderHealth() {
   const v = ui.healthView || 'main';
   if (v === 'bp') return renderBp();
+  if (v === 'food') return renderFood();
   if (v === 'weight') {
     return `<header class="sub-header"><button class="link back" data-action="health-view" data-v="main">‹ Здоровье</button></header>
       <h1 class="sub-title">Вес</h1>${goalsHtml('weight')}`;
@@ -2086,8 +2113,289 @@ function renderHealth() {
         : '<div class="h-val"><b class="dim">—</b><span>записей пока нет</span></div>'}
       <button class="btn primary h-add" data-action="w-new">Записать вес</button></div>`;
   return `<header class="lg-header"><div><div class="eyebrow">${WEEKDAYS[weekday(todayKey()) - 1]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>Здоровье</h1></div></header>
-    ${bpCrisisCard()}${bpCard}${wCard}
-    <div class="hint">Нажмите на карточку — откроются график, все записи, напоминание и отчёт для врача.</div>`;
+    ${bpCrisisCard()}${bpCard}${wCard}${foodCardHtml()}
+    <div class="hint">Нажмите на карточку, чтобы открыть все записи, графики и настройки.</div>`;
+}
+
+/* ----- Калории: готовый список еды, нажал — записалось -----
+   Список — в foods.js (window.FOODS). Калории примерные, за одну порцию.
+   S.food = { goal: норма на день или 0, my: [{ id, n, kc }] — своя еда,
+              days: { день: [{ id, k: ключ еды, n: название своей еды, kc: ккал за одну порцию, q: сколько порций }] } }
+   Калории хранятся в самой записи, поэтому при изменении списка прошлые дни не меняются. Очков за еду нет. */
+const FOOD_MAXQ = 20, FOOD_MAXKC = 5000, FOOD_NAME = 40, FOOD_GOAL = [1000, 6000], FOOD_TOP = 12;
+// Что показать сверху, пока своей истории мало
+const FOOD_START = ['coffeemilk', 'teasugar', 'egg', 'cheesebread', 'oat', 'banana', 'apple', 'borsch', 'chicken', 'buckwheat', 'pelmeni', 'candy', 'bread', 'cutlet', 'pasta', 'vegsalad', 'yogurt', 'potato', 'kefir', 'cookie', 'sausage', 'rice', 'curd', 'orange'];
+const FOOD_UNITS = {
+  'шт': ['шт', 'шт', 'шт'], 'порция': ['порция', 'порции', 'порций'], 'кусок': ['кусок', 'куска', 'кусков'], 'тарелка': ['тарелка', 'тарелки', 'тарелок'],
+  'чашка': ['чашка', 'чашки', 'чашек'], 'стакан': ['стакан', 'стакана', 'стаканов'], 'горсть': ['горсть', 'горсти', 'горстей'], 'ложка': ['ложка', 'ложки', 'ложек'],
+  'лист': ['лист', 'листа', 'листов'], 'банка': ['банка', 'банки', 'банок'], 'бутылка': ['бутылка', 'бутылки', 'бутылок'], 'бокал': ['бокал', 'бокала', 'бокалов'],
+  'рюмка': ['рюмка', 'рюмки', 'рюмок'], 'упаковка': ['упаковка', 'упаковки', 'упаковок'],
+};
+const FOOD_GROUPS = [['fruit', 'Фрукты и ягоды'], ['veg', 'Овощи и гарниры из овощей'], ['bread', 'Хлеб и выпечка'], ['milk', 'Яйца и молочное'], ['grain', 'Каши и макароны'],
+  ['soup', 'Супы'], ['meat', 'Мясо и колбаса'], ['fish', 'Рыба и морепродукты'], ['salad', 'Салаты'], ['sweet', 'Сладкое'], ['snack', 'Орехи, снеки и соусы'], ['fast', 'Фастфуд'], ['drink', 'Напитки']];
+const FOOD_LIST = (window.FOODS || '').split('\n').filter(Boolean).map((l) => {
+  const [k, n, u, note, g, syn, kc, pop] = l.split('|');
+  return { k, n, u, note, g, syn, kc: Number(kc), pop: !!pop };
+});
+// Когда калории неизвестны: самая грубая оценка
+const FOOD_SIZES = [['size-s', 'Перекус', 200], ['size-m', 'Небольшая еда', 400], ['size-l', 'Обычная еда', 600], ['size-x', 'Большая еда', 900]]
+  .map(([k, n, kc]) => ({ k, n, u: 'порция', note: '', g: 'size', syn: 'не знаю', kc }));
+const FOOD_MAP = new Map([...FOOD_LIST, ...FOOD_SIZES].map((x) => [x.k, x]));
+
+function defaultFood() { return { goal: 0, my: [], days: {} }; }
+function cleanFood(x) {
+  x = x && typeof x === 'object' ? x : {};
+  const okId = (v) => typeof v === 'string' && /^[\w-]{1,40}$/.test(v);
+  const okKc = (v) => Number.isFinite(v) && v >= 0 && v <= FOOD_MAXKC;
+  const name = (v) => (typeof v === 'string' ? v.trim().slice(0, FOOD_NAME) : '');
+  const seen = new Set();
+  const my = (Array.isArray(x.my) ? x.my : []).filter((m) => m && okId(m.id) && name(m.n) && okKc(m.kc) && !seen.has(m.id) && seen.add(m.id))
+    .map((m) => ({ id: m.id, n: name(m.n), kc: Math.round(m.kc) }));
+  const days = {};
+  Object.entries(x.days && typeof x.days === 'object' ? x.days : {}).forEach(([d, list]) => {
+    if (!goodDay(d) || !Array.isArray(list)) return;
+    const ids = new Set();
+    const ok = list.filter((e) => e && okId(e.k) && okKc(e.kc) && Number.isFinite(e.q) && e.q > 0).map((e) => {
+      const id = okId(e.id) && !ids.has(e.id) ? e.id : uid();
+      ids.add(id);
+      return { id, k: e.k, ...(name(e.n) ? { n: name(e.n) } : {}), kc: Math.round(e.kc), q: clampN(Math.round(e.q * 2) / 2, 0.5, FOOD_MAXQ) };
+    });
+    if (ok.length) days[d] = ok;
+  });
+  return { goal: Number.isFinite(x.goal) && x.goal ? clampN(Math.round(x.goal), ...FOOD_GOAL) : 0, my, days };
+}
+
+const foodDay = (d) => S.food.days[d] || [];
+const foodSum = (d) => Math.round(foodDay(d).reduce((s, e) => s + e.kc * e.q, 0));
+const foodQ = (q) => String(q).replace('.', ',');
+const foodMy = () => S.food.my.map((m) => ({ k: m.id, n: m.n, u: 'порция', note: '', g: 'my', syn: '', kc: m.kc }));
+const foodItem = (k) => FOOD_MAP.get(k) || foodMy().find((x) => x.k === k);
+const foodName = (e) => e.n || (FOOD_MAP.get(e.k) || { n: 'Еда' }).n;
+const foodUnit = (k, q) => {
+  const f = FOOD_UNITS[(FOOD_MAP.get(k) || {}).u] || FOOD_UNITS['порция'];
+  return q % 1 ? f[1] : plural(q, ...f);
+};
+const foodKc = (n) => `≈ ${fmtNum(n)} ккал`;
+// Запись этой еды за день: если такая уже есть, меняем количество, а не добавляем новую строку
+const foodSame = (d, it) => foodDay(d).find((e) => e.k === it.k && e.kc === it.kc && (it.g !== 'my' || e.n === it.n));
+function foodPut(d, it) {
+  const e = foodSame(d, it);
+  if (e) e.q = Math.min(FOOD_MAXQ, e.q + 1);
+  else (S.food.days[d] ||= []).push({ id: uid(), k: it.k, ...(it.g === 'my' ? { n: it.n } : {}), kc: it.kc, q: 1 });
+}
+function foodDrop(d, id) {
+  const left = foodDay(d).filter((e) => e.id !== id);
+  if (left.length) S.food.days[d] = left; else delete S.food.days[d];
+}
+function foodStep(d, id, delta) {
+  const e = foodDay(d).find((x) => x.id === id);
+  if (!e) return;
+  const q = Math.min(FOOD_MAXQ, e.q + delta);
+  if (q > 0) e.q = q; else foodDrop(d, id);
+  foodSaved(d);
+}
+// Сохранить и обновить страницу и открытое окно, не сбивая прокрутку и поиск
+function foodSaved(d) {
+  save();
+  render();
+  if ($('#fd-day')) updateSheet(foodDayHtml(d));
+  if (!$('#fd-body') || !ui.fa) return;
+  $('#fd-sum').textContent = foodSumText(ui.fa.d);
+  document.querySelectorAll('#fd-body .fd-row').forEach((r) => { const it = foodItem(r.dataset.k); if (it) r.outerHTML = foodRowHtml(it, r.classList.contains('own')); });
+}
+function foodSheet(html) {
+  if (!$('#sheet-root.show')) { openSheet(html); return; }
+  updateSheet(html);
+  const s = $('#sheet-root .sheet'); if (s) s.scrollTop = 0;
+}
+const foodSumText = (d) => `${fmtDayTitle(d)} ${foodKc(foodSum(d))}`;
+const foodStepper = (d, e) => `<span class="pg-st"><button data-action="food-step" data-d="${d}" data-id="${e.id}" data-v="-0.5" aria-label="${esc(foodName(e))}: меньше на половину">−</button><b>${foodQ(e.q)}</b><button data-action="food-step" data-d="${d}" data-id="${e.id}" data-v="0.5" aria-label="${esc(foodName(e))}: больше на половину" ${e.q >= FOOD_MAXQ ? 'disabled' : ''}>+</button></span>`;
+
+/* Окно «Добавить еду» */
+function foodRowHtml(it, own) {
+  const d = ui.fa.d, e = foodSame(d, it);
+  return `<div class="fd-row ${own ? 'own' : ''} ${e ? 'on' : ''}" data-k="${it.k}"><button class="fd-t" data-action="food-add" data-k="${it.k}" aria-label="Добавить: ${esc(it.n)}"><b>${esc(it.n)}</b>
+      <span>1 ${foodUnit(it.k, 1)}${it.note ? ` (${esc(it.note)})` : ''} ${foodKc(it.kc)}</span></button>
+    ${own ? `<button class="fd-btn" data-action="food-own" data-k="${it.k}" aria-label="Изменить: ${esc(it.n)}">${ico('pencil')}</button>` : ''}
+    ${e ? foodStepper(d, e) : `<button class="fd-btn plus" data-action="food-add" data-k="${it.k}" aria-hidden="true" tabindex="-1">+</button>`}</div>`;
+}
+// Еда, которую записывали чаще всего за последние 60 дней
+function foodOften() {
+  const from = addDays(todayKey(), -60), n = new Map();
+  Object.keys(S.food.days).filter((d) => d >= from).sort().reverse()
+    .forEach((d) => new Set(S.food.days[d].map((e) => e.k)).forEach((k) => n.set(k, (n.get(k) || 0) + 1)));
+  return [...n].filter(([k]) => foodItem(k)).sort((a, b) => b[1] - a[1]).slice(0, FOOD_TOP).map(([k]) => k);
+}
+const foodNorm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/).filter(Boolean);
+const FOOD_SKIP = new Set(foodNorm('с со и в на из я съел съела выпил выпила один одна одно два две три четыре пять пол половина половину'));
+function foodSearch(text) {
+  const all = foodNorm(text), short = all.filter((w) => !FOOD_SKIP.has(w) && !/^\d+$/.test(w));
+  const words = short.length ? short : all;
+  if (!words.length) return [];
+  const often = ui.fa.often, start = all.join(' ');
+  // слово в другой форме: «бананы», «котлету»
+  const form = (a, b) => {
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    return i >= 3 && a.length > 3 && a.length - i <= 2 && b.length - i <= 2;
+  };
+  const score = (w, name, syn, loose) => (name.includes(w) ? 0 : name.some((x) => x.startsWith(w)) ? 1 : syn.includes(w) ? 2
+    : syn.some((x) => x.startsWith(w)) ? 3 : loose && [...name, ...syn].some((x) => form(w, x)) ? 4 : -1);
+  const find = (loose, every) => {
+    const out = [];
+    [...foodMy(), ...FOOD_LIST, ...FOOD_SIZES].forEach((it) => {
+      const name = foodNorm(it.n), syn = foodNorm(it.syn);
+      const got = words.map((w) => score(w, name, syn, loose)), hit = got.filter((v) => v >= 0);
+      if (!hit.length || (every && hit.length < got.length)) return;
+      const at = often.indexOf(it.k);
+      out.push([hit.reduce((s, v) => s + v, 0) / hit.length - hit.length - (name.join(' ').startsWith(start) ? 0.5 : 0)
+        - (at >= 0 ? 0.3 : it.pop || it.g === 'my' ? 0.1 : 0), it]);
+    });
+    return out.sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, 30);
+  };
+  for (const [loose, every] of [[false, true], [true, true], [true, false]]) {
+    const r = find(loose, every);
+    if (r.length) return r;
+  }
+  return [];
+}
+function foodBodyHtml() {
+  const rows = (list, own) => `<div class="group">${list.map((it) => foodRowHtml(it, own)).join('')}</div>`;
+  const text = ui.fa.q.trim();
+  if (text) {
+    const found = foodSearch(text);
+    return `${found.length ? rows(found) : '<div class="hint en-mid">Ничего не найдено</div>'}
+      <button class="btn plain fd-new" data-action="food-own">${found.length ? 'Нет в списке? Добавить свою' : `Добавить «${esc(text.slice(0, FOOD_NAME))}»`}</button>`;
+  }
+  const often = ui.fa.often.map(foodItem).filter(Boolean), my = foodMy();
+  const pop = FOOD_START.filter((k) => !ui.fa.often.includes(k)).map(foodItem).filter(Boolean).slice(0, FOOD_TOP - often.length);
+  const sec = (t, html) => `<div class="group-title">${t}</div>${html}`;
+  return `${often.length ? sec('Вы часто едите', rows(often)) : ''}
+    ${pop.length ? sec('Популярное', rows(pop)) : ''}
+    ${my.length ? sec('Своя еда', rows(my, true)) : ''}
+    <button class="btn plain fd-new" data-action="food-own">Добавить свою еду</button>
+    ${sec('Не знаю калории', rows(FOOD_SIZES))}
+    ${sec('Весь список', FOOD_GROUPS.map(([g, t]) => `<details class="group fd-g"><summary>${t}<span class="chev">›</span></summary>${FOOD_LIST.filter((x) => x.g === g).map((it) => foodRowHtml(it)).join('')}</details>`).join(''))}
+    <div class="hint">Калории примерные: они зависят от размера порции и рецепта.</div>`;
+}
+function openFood(d) {
+  ui.fa = { d, q: '', often: foodOften(), picked: false };
+  foodSheet(`<div class="sheet-head"><span class="en-gap"></span><div class="sheet-title fd-title">Добавить еду<span id="fd-sum">${foodSumText(d)}</span></div><button class="link strong" data-action="close-sheet">Готово</button></div>
+    <div class="group"><input id="fd-search" class="field" type="search" placeholder="Найти еду" aria-label="Найти еду" autocomplete="off" autocorrect="off" enterkeyhint="search"></div>
+    <div class="hint fd-tip">Нажмите на еду — добавится одна порция. «−» и «+» меняют на половину.</div>
+    <div id="fd-body">${foodBodyHtml()}</div>`);
+}
+function foodAdd(k) {
+  const it = foodItem(k);
+  if (!it || !ui.fa) return;
+  foodPut(ui.fa.d, it);
+  foodSaved(ui.fa.d);
+  // прячем клавиатуру, чтобы было видно количество; при следующем нажатии на поиск он очистится
+  const f = $('#fd-search');
+  if (f && f.value) { ui.fa.picked = true; f.blur(); }
+}
+
+/* Своя еда: название и калории за порцию */
+function openOwnFood(k) {
+  const m = S.food.my.find((x) => x.id === k);
+  ui.fo = { id: m ? m.id : '', d: ui.fa.d };
+  foodSheet(`<div class="sheet-head"><button class="link" data-action="food-back">Отмена</button><div class="sheet-title">Своя еда</div><button class="link strong" data-action="food-own-save">Готово</button></div>
+    <div class="group"><input id="fo-name" class="field" placeholder="Название" aria-label="Название" maxlength="${FOOD_NAME}" value="${esc(m ? m.n : ui.fa.q.trim().slice(0, FOOD_NAME))}">
+      <label class="cell">Ккал за порцию<input id="fo-kc" type="text" inputmode="numeric" placeholder="300" value="${m ? m.kc : ''}"></label></div>
+    <div class="hint">${m ? 'Прошлые записи не изменятся.' : 'Если на упаковке указаны калории на 100 г, пересчитайте их на свою порцию. Вводить нужно один раз.'}</div>
+    ${m ? '<button class="danger-btn" data-action="food-own-del">Удалить из своей еды</button>' : ''}`);
+}
+const foodNum = (id) => { const v = ($(id) || {}).value || ''; return v.trim() ? Math.round(parseKg(v.replace(/\s/g, ''))) : NaN; };
+function saveOwnFood() {
+  const n = (($('#fo-name') || {}).value || '').trim().slice(0, FOOD_NAME), kc = foodNum('#fo-kc'), { id, d } = ui.fo;
+  if (!n) { toast('Введите название'); return; }
+  if (!(kc >= 0 && kc <= FOOD_MAXKC)) { toast(`Калории: от 0 до ${fmtNum(FOOD_MAXKC)}`); return; }
+  if (S.food.my.some((x) => x.id !== id && x.n.toLowerCase() === n.toLowerCase())) { toast('Такая еда уже есть'); return; }
+  if (id) Object.assign(S.food.my.find((x) => x.id === id), { n, kc });
+  else {
+    const m = { id: 'my-' + uid(), n, kc };
+    S.food.my.push(m);
+    foodPut(d, foodItem(m.id));
+  }
+  ui.fo = null;
+  foodSaved(d);
+  openFood(d);
+}
+
+/* Одна запись: исправить калории или удалить */
+function openFoodEdit(d, id) {
+  const e = foodDay(d).find((x) => x.id === id);
+  if (!e) return;
+  ui.fe = { d, id, day: !!$('#fd-day') };
+  foodSheet(`<div class="sheet-head"><button class="link" data-action="food-edit-end">Отмена</button><div class="sheet-title">${esc(foodName(e))}</div><button class="link strong" data-action="food-edit-save">Готово</button></div>
+    <div class="group"><label class="cell">Ккал за 1 ${{ порция: 'порцию', тарелка: 'тарелку', чашка: 'чашку', ложка: 'ложку', банка: 'банку', бутылка: 'бутылку', рюмка: 'рюмку', упаковка: 'упаковку' }[foodUnit(e.k, 1)] || foodUnit(e.k, 1)}<input id="fe-kc" type="text" inputmode="numeric" value="${e.kc}"></label></div>
+    <div class="hint">Изменится только эта запись.</div>
+    <button class="danger-btn" data-action="food-del" data-d="${d}" data-id="${id}">Удалить запись</button>`);
+}
+function foodEditEnd() {
+  const x = ui.fe;
+  ui.fe = null;
+  if (x && x.day) foodSheet(foodDayHtml(x.d)); else closeSheet();
+}
+function saveFoodEdit() {
+  const { d, id } = ui.fe, e = foodDay(d).find((x) => x.id === id), kc = foodNum('#fe-kc');
+  if (!(kc >= 0 && kc <= FOOD_MAXKC)) { toast(`Калории: от 0 до ${fmtNum(FOOD_MAXKC)}`); return; }
+  if (e) e.kc = kc;
+  foodSaved(d);
+  foodEditEnd();
+}
+
+/* Записи за день и страница «Калории» */
+function foodListHtml(d) {
+  return `<div class="list hist-list">${foodDay(d).map((e) => `<div class="sw"><button class="sw-del" data-action="food-del" data-d="${d}" data-id="${e.id}" aria-label="Удалить: ${esc(foodName(e))}">${ico('trash')}<span>Удалить</span></button>
+      <div class="row fd-e"><button class="fd-t" data-action="food-edit" data-d="${d}" data-id="${e.id}" aria-label="Исправить: ${esc(foodName(e))}"><b>${esc(foodName(e))}</b>
+        <span>${foodQ(e.q)} ${foodUnit(e.k, e.q)} ${foodKc(e.kc * e.q)}</span></button>${foodStepper(d, e)}</div></div>`).join('')}</div>`;
+}
+function foodDayHtml(d) {
+  return `<div id="fd-day" class="sheet-head"><span class="en-gap"></span><div class="sheet-title fd-title">${fmtDayTitle(d)}<span>${foodDay(d).length ? foodKc(foodSum(d)) : 'Записей нет'}</span></div><button class="link strong" data-action="close-sheet">Готово</button></div>
+    ${foodDay(d).length ? foodListHtml(d) : ''}
+    <button class="btn primary" data-action="food-open" data-d="${d}">Добавить еду</button>`;
+}
+function foodGoalText(sum) {
+  const g = S.food.goal, left = g - sum;
+  return !g ? '' : left > 0 ? `Осталось ${foodKc(left)} из ${fmtNum(g)}` : left < 0 ? `На ${fmtNum(-left)} ккал больше нормы ${fmtNum(g)}` : `Норма ${fmtNum(g)} ккал набрана`;
+}
+// Среднее за 7 дней до сегодняшнего: только дни, где есть записи
+function foodAvg() {
+  const days = [1, 2, 3, 4, 5, 6, 7].map((i) => addDays(todayKey(), -i)).filter((d) => foodDay(d).length);
+  return { n: days.length, v: days.length ? days.reduce((s, d) => s + foodSum(d), 0) / days.length : 0 };
+}
+function foodCardHtml() {
+  const t = todayKey(), has = foodDay(t).length, sum = foodSum(t);
+  return `<div class="h-card" data-action="health-view" data-v="food">
+      <div class="h-top"><span class="h-ic orange">${ico('forkknife')}</span><span class="h-name">Калории</span><span class="h-when">сегодня</span><span class="chev">›</span></div>
+      ${has ? `<div class="h-val"><b>≈ ${fmtNum(sum)}</b><span>ккал</span></div>` : '<div class="h-val"><b class="dim">—</b><span>сегодня записей пока нет</span></div>'}
+      ${has && S.food.goal ? `<div class="h-foot"><span class="h-sub">${foodGoalText(sum)}</span></div>` : ''}
+      <button class="btn primary h-add" data-action="food-open" data-d="${t}">Добавить еду</button></div>`;
+}
+function renderFood() {
+  const t = todayKey(), y = addDays(t, -1), sum = foodSum(t), goal = S.food.goal, avg = foodAvg();
+  const past = [y, ...Object.keys(S.food.days).filter((d) => d < y).sort().reverse()], shown = past.slice(0, ui.foodN || 14);
+  return `<header class="sub-header"><button class="link back" data-action="health-view" data-v="main">‹ Здоровье</button></header>
+    <h1 class="sub-title">Калории</h1>
+    <div class="card"><div class="eyebrow">Сегодня</div><div class="bp-big"><b>≈ ${fmtNum(sum)}</b><span>ккал</span></div>
+      ${goal ? `<div class="w-goal"><div class="row-sub">${foodGoalText(sum)}</div><div class="bar"><i style="width:${Math.min(100, Math.round(sum / goal * 100))}%"></i></div></div>` : ''}</div>
+    <button class="btn primary" data-action="food-open" data-d="${t}">Добавить еду</button>
+    ${foodDay(t).length ? `<div class="section-title">Сегодня</div>${foodListHtml(t)}
+      <div class="hint">Нажмите на запись, чтобы исправить калории. Чтобы удалить её, сдвиньте влево.</div>` : ''}
+    <div class="section-title">Прошлые дни</div>
+    ${avg.n ? `<div class="hint fd-avg">В среднем ${foodKc(avg.v)} в день за прошлые 7 дней. Считаются только дни с записями: ${avg.n}.</div>` : ''}
+    <div class="group">${shown.map((d) => `<button class="set-row" data-action="food-day" data-d="${d}"><span class="lbl">${fmtDayTitle(d)}${d.slice(0, 4) !== t.slice(0, 4) ? ' ' + d.slice(0, 4) : ''}</span><span class="val">${foodDay(d).length ? foodKc(foodSum(d)) : 'записей нет'}</span><span class="chev">›</span></button>`).join('')}</div>
+    ${past.length > shown.length ? `<button class="btn plain" data-action="food-more">Показать ещё (${fmtNum(past.length - shown.length)})</button>` : ''}
+    <div class="section-title">Норма на день</div>
+    <div class="group"><label class="cell">Ккал в день<input id="food-goal" type="text" inputmode="numeric" placeholder="не задана" value="${goal || ''}"></label></div>
+    <div class="hint">Норму можно не задавать. Все калории примерные. Если хотите заметно урезать питание, сначала обсудите это с врачом.</div>`;
+}
+function setFoodGoal() {
+  const raw = (($('#food-goal') || {}).value || '').trim(), g = foodNum('#food-goal');
+  if (raw && !(g >= FOOD_GOAL[0] && g <= FOOD_GOAL[1])) { toast(`Норма: от ${fmtNum(FOOD_GOAL[0])} до ${fmtNum(FOOD_GOAL[1])} ккал`); render(); return; }
+  S.food.goal = raw ? g : 0;
+  save(); render();
 }
 
 /* ----- Вес ----- */
@@ -2477,21 +2785,21 @@ const PROGRAMS = [
     desc: 'Самая короткая зарядка: разогнать кровь и проснуться. Можно в домашней одежде.',
     type: 'circuit', days: [['march', 'armcircle', 'reach', 'torsotwist', 'sidebend', 'calf', 'march']],
     tmp: [['march', 'sidestep', 'reach', 'torsotwist', 'sidebend', 'calf', 'march']],
-    load: [{ work: 35, rest: 5, rounds: 1 }],
+    load: [{ work: 35, rest: 30, rounds: 1 }],
   },
   {
     id: 'z10', sec: 'morning', name: 'Бодрое утро · 10 минут', e: 'sun', per: 7, weeks: 0, eq: ['none'], noWarm: true,
     desc: 'Разминка всего тела: суставы, ноги, руки, лёгкий пульс. Без пота — можно сразу на работу.',
     type: 'circuit', days: [['march', 'armcircle', 'reach', 'torsotwist', 'sidebend', 'squat', 'wallpush', 'hiphinge', 'calf', 'balance', 'sidestep', 'quad', 'chest', 'march']],
     tmp: [['march', 'sidestep', 'reach', 'torsotwist', 'sidebend', 'calf', 'march', 'balance', 'sidestep', 'torsotwist', 'reach', 'calf', 'sidebend', 'march']],
-    load: [{ work: 37, rest: 5, rounds: 1 }],
+    load: [{ work: 37, rest: 30, rounds: 1 }],
   },
   {
     id: 'z15', sec: 'morning', name: 'Зарядка и растяжка · 15 минут', e: 'yoga', per: 7, weeks: 0, eq: ['none'], noWarm: true,
     desc: 'Полная зарядка: разминка, лёгкая силовая часть и растяжка в конце. Всё стоя.',
     type: 'circuit', days: [['march', 'armcircle', 'reach', 'torsotwist', 'sidebend', 'hiphinge', 'squat', 'wallpush', 'calf', 'sidestep', 'march', 'balance', 'squat', 'wallpush', 'torsotwist', 'quad', 'chest', 'reach', 'march']],
     tmp: [['march', 'sidestep', 'reach', 'torsotwist', 'sidebend', 'calf', 'march', 'balance', 'sidestep', 'torsotwist', 'reach', 'calf', 'march', 'balance', 'sidestep', 'sidebend', 'torsotwist', 'reach', 'march']],
-    load: [{ work: 42, rest: 5, rounds: 1 }],
+    load: [{ work: 42, rest: 30, rounds: 1 }],
   },
   // Дома: без инвентаря
   {
@@ -2591,6 +2899,39 @@ function setDay(p, n, patch) {
 }
 const progWeek = (p, index) => (p.weeks ? Math.min(p.weeks - 1, Math.floor(index / p.per)) : 0);
 const loadOf = (p, index) => p.load[Math.min(progWeek(p, index), p.load.length - 1)];
+/* Свой отдых в тренировках на время (зарядки, «Похудение», «Здоровая спина»): S.sport.rest = { программа: секунды }.
+   Нет записи — отдых как в программе. У «Всё тело дома» своя настройка, см. setDay */
+const restLim = (p) => [p.sec === 'morning' ? 5 : 15, 120];
+function cleanRest(r) {
+  const out = {};
+  PROGRAMS.forEach((p) => {
+    const v = r && typeof r === 'object' ? r[p.id] : 0;
+    if (p.type === 'circuit' && Number.isFinite(v) && v > 0) out[p.id] = clampN(Math.round(v / 5) * 5, ...restLim(p));
+  });
+  return out;
+}
+const myRest = (p) => (S.sport.rest || {})[p.id] || 0;
+const restOf = (p, index) => myRest(p) || loadOf(p, index).rest;
+// Какая тренировка программы следующая (у невыбранной программы — первая)
+const circuitIndex = (p) => { const slot = S.sport[p.sec]; return slot && slot.prog === p.id && p.weeks ? slot.done : 0; };
+function setRest(p, v) { // v = 0 — вернуть как в программе
+  const all = { ...(S.sport.rest || {}) };
+  if (v && !p.load.every((L) => L.rest === v)) all[p.id] = clampN(v, ...restLim(p)); else delete all[p.id];
+  S.sport.rest = all;
+  ui.sportDirty = true;
+  save();
+  // меняем только сам блок и время, чтобы окно не прыгало
+  document.querySelectorAll('#sheet-root .rest-ed').forEach((el) => { el.outerHTML = restHtml(p); });
+  document.querySelectorAll('#sheet-root .pl-min').forEach((el) => { el.textContent = Math.round(buildWorkout(p, Number(el.dataset.i)).sec / 60); });
+}
+function restHtml(p) {
+  if (p.type !== 'circuit') return '';
+  const i = circuitIndex(p), v = restOf(p, i), [lo, hi] = restLim(p), own = myRest(p), many = new Set(p.load.map((L) => L.rest)).size > 1;
+  const b = (d, off) => `<button data-action="rest-num" data-p="${p.id}" data-d="${d}" aria-label="Отдых: ${d < 0 ? 'меньше' : 'больше'}" ${off ? 'disabled' : ''}>${d < 0 ? '−' : '+'}</button>`;
+  return `<div class="pg-ed rest-ed"><div class="pg-num"><span>Отдых, сек</span><span class="pg-st">${b(-5, v <= lo)}<b>${v}</b>${b(5, v >= hi)}</span></div>
+      <div class="pg-load">Между упражнениями · ${i ? 'следующая' : 'вся'} тренировка ≈ ${Math.round(buildWorkout(p, i).sec / 60)} мин${many ? `<br>${own ? 'Ваш отдых, по неделям не меняется.' : 'Сейчас по программе: меняется по неделям.'}` : ''}</div>
+      ${own ? `<button class="pg-link" data-action="rest-reset" data-p="${p.id}">Вернуть как было</button>` : ''}</div>`;
+}
 const autoV = (e, L) => EX_START[e] + (isTimed(e) ? Math.round(L.plus * 2.5) : L.plus);
 const dayRest = (p, index, n) => (myDay(p, n) || {}).rest || loadOf(p, index).rest;
 /* План тренировки. o — место в настройках дня, base — исходное упражнение для «Легче» и «Сложнее»,
@@ -2697,7 +3038,7 @@ function setSteps(plan, rest) {
   return steps;
 }
 function buildWorkout(p, index, dayPick) {
-  const week = progWeek(p, index), L = loadOf(p, index);
+  const week = progWeek(p, index), L = { ...loadOf(p, index), rest: restOf(p, index) };
   const days = progDays(p), dayN = Number.isInteger(dayPick) && days[dayPick] ? dayPick : index % days.length;
   let plan = null, pre = 0, post = 0, rest = 0;
   const steps = [];
@@ -3054,7 +3395,8 @@ function progSheetHtml(id) {
     <div class="hint" style="text-align:center">${esc(p.desc)}</div>
     ${p.back ? BACK_NOTE : ''}
     ${FIXING.size ? '<div class="card safe-card">Часть роликов исправляется, поэтому упражнения временно изменены.</div>' : ''}
-    <div class="hint" style="text-align:center">Первая тренировка ≈ ${Math.round(w.sec / 60)} мин · ${p.eq.includes('mat') ? 'часть упражнений на полу' : 'без инвентаря'}</div>
+    <div class="hint" style="text-align:center">Первая тренировка ≈ <span class="pl-min" data-i="0">${Math.round(w.sec / 60)}</span> мин · ${p.eq.includes('mat') ? 'часть упражнений на полу' : 'без инвентаря'}</div>
+    ${restHtml(p)}
     ${days}
     ${(S.sport[p.sec] || {}).prog === p.id
       ? `<button class="btn primary" data-action="sp-start" data-p="${p.id}">Начать тренировку</button><div class="hint" style="text-align:center">Это ваша текущая программа</div>`
@@ -3094,8 +3436,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) Obje
 
 /* ----- Список упражнений перед тренировкой ----- */
 function planHtml(pid, day) {
-  const p = findProg(pid), slot = S.sport[p.sec], mine = !!(slot && slot.prog === pid && p.weeks), sets = p.type === 'sets';
-  const w = sets ? buildWorkout(p, progDone(p), Number.isInteger(day) ? day : nextDay(p)) : buildWorkout(p, mine ? slot.done : 0);
+  const p = findProg(pid), sets = p.type === 'sets', at = sets ? 0 : circuitIndex(p);
+  const w = sets ? buildWorkout(p, progDone(p), Number.isInteger(day) ? day : nextDay(p)) : buildWorkout(p, at);
   const rows = [];
   w.steps.forEach((x) => {
     if (x.k !== 'ex') return;
@@ -3118,8 +3460,9 @@ function planHtml(pid, day) {
   return `<div class="sheet-head"><button class="link" data-action="close-sheet">Закрыть</button><div class="sheet-title">Тренировка</div>
       ${sets ? '<button class="link" data-action="pg-back">О программе</button>' : p.weeks ? `<button class="link" data-action="sp-prog" data-p="${pid}">О программе</button>` : '<span style="width:70px"></span>'}</div>
     <div class="sheet-title big" style="text-align:center">${esc(w.title)}</div>
-    <div class="hint" style="text-align:center">≈ ${Math.round(w.sec / 60)} мин</div>
+    <div class="hint" style="text-align:center">≈ ${sets ? Math.round(w.sec / 60) : `<span class="pl-min" data-i="${at}">${Math.round(w.sec / 60)}</span>`} мин</div>
     ${p.back ? BACK_NOTE : ''}${FIXING.size ? '<div class="card safe-card">Часть роликов исправляется, поэтому упражнения временно изменены. Растяжек пока меньше.</div>' : ''}
+    ${restHtml(p)}
     ${parts.filter(([, l]) => l.length).map(([t, l]) => `${parts.length > 1 ? `<div class="group-title">${t}</div>` : ''}<div class="pl-list">${l.map(row).join('')}</div>`).join('')}
     <div class="hint">Не задерживайте дыхание. При боли или давлении в груди, сильной одышке или головокружении сразу остановитесь. ${HEART_SOS}</div>
     <button class="btn primary pl-go" data-action="sp-start" data-p="${pid}"${sets ? ` data-day="${w.day}"` : ''}>Начать</button>`;
@@ -3881,6 +4224,7 @@ function accEmpty() {
   const d = defaultState(), names = (a) => JSON.stringify(a.map((x) => [x.name, x.points, x.price, x.part, x.remind]));
   return !S.ledger.length && !S.bp.length && !S.weight.length && !S.workouts.length && !S.goals.length && !S.tasks.length && !Object.keys(S.log).length
     && !S.en.days.length && !S.en.cur.length && !S.en.skip.length
+    && !S.food.my.length && !S.food.goal && !Object.keys(S.food.days).length
     && names(S.habits) === names(d.habits) && names(S.rewards) === names(d.rewards);
 }
 
@@ -4528,6 +4872,7 @@ document.addEventListener('click', (ev) => {
     case 'en-known': enKnown(); break;
     case 'en-check': enStart('day'); break;
     case 'en-test': enStart('test', Number(el.dataset.k)); break;
+    case 'en-yest': enStart('prev'); break;
     case 'en-hard': enStart('hard'); break;
     case 'en-pick': enPick(el.dataset.w); break;
     case 'en-go': enGo(); break;
@@ -4554,6 +4899,8 @@ document.addEventListener('click', (ev) => {
     case 'sp-change': ui.spPicking = true; render(); break;
     case 'sp-change-cancel': ui.spPicking = false; render(); break;
     case 'sp-prog': openProg(el.dataset.p); break;
+    case 'rest-num': { const p = findProg(el.dataset.p); setRest(p, clampN(restOf(p, circuitIndex(p)) + Number(el.dataset.d), ...restLim(p))); break; }
+    case 'rest-reset': setRest(findProg(el.dataset.p), 0); break;
     case 'pg-open': case 'pg-edit': case 'pg-back': case 'pg-num': case 'pg-auto': case 'pg-move': case 'pg-del': case 'pg-pick': case 'pg-set': case 'pg-reset': case 'pg-reset-ok':
       pgAction(a, el.dataset); break;
     case 'wk-sets': wkSets(Number(el.dataset.d)); break;
@@ -4592,6 +4939,25 @@ document.addEventListener('click', (ev) => {
       confirmSheet({ emoji: 'flag', title: 'Закончить тренировку?', text: 'Незаконченная тренировка не попадёт в журнал. Можно продолжить с того же места.', ok: 'Закончить', danger: true }, wkCloseUi);
       break;
     }
+    case 'food-open': openFood(el.dataset.d); break;
+    case 'food-add': foodAdd(el.dataset.k); break;
+    case 'food-step': foodStep(el.dataset.d, id, Number(el.dataset.v)); break;
+    case 'food-own': openOwnFood(el.dataset.k); break;
+    case 'food-own-save': saveOwnFood(); break;
+    case 'food-own-del': {
+      const { id: fid, d } = ui.fo;
+      confirmSheet({ emoji: 'trash', title: 'Удалить из своей еды?', text: 'Прошлые записи останутся.', ok: 'Удалить', danger: true }, () => {
+        S.food.my = S.food.my.filter((x) => x.id !== fid); ui.fo = null; foodSaved(d); toast('Удалено');
+      });
+      break;
+    }
+    case 'food-back': openFood(ui.fa.d); break;
+    case 'food-edit': openFoodEdit(el.dataset.d, id); break;
+    case 'food-edit-save': saveFoodEdit(); break;
+    case 'food-edit-end': foodEditEnd(); break;
+    case 'food-del': foodDrop(el.dataset.d, id); foodSaved(el.dataset.d); if ($('#fe-kc')) foodEditEnd(); break;
+    case 'food-day': foodSheet(foodDayHtml(el.dataset.d)); break;
+    case 'food-more': ui.foodN = (ui.foodN || 14) + 30; render(); break;
     case 'w-new': openWeightEditor(null); break;
     case 'w-edit': openWeightEditor(id); break;
     case 'w-save': saveWeight(lv); break;
@@ -4741,7 +5107,13 @@ document.addEventListener('click', (ev) => {
   }
 });
 
-document.addEventListener('input', (ev) => { if (ev.target.id === 'en-search') enFilter(ev.target.value); if (ev.target.id === 'ex-search') { ui.exQuery = ev.target.value; filterExSearch(); } });
+// Выбрали еду из поиска и снова нажали на него — начинаем новый поиск
+document.addEventListener('focusin', (ev) => {
+  if (ev.target.id !== 'fd-search' || !ui.fa || !ui.fa.picked) return;
+  ui.fa.picked = false; ui.fa.q = ''; ev.target.value = '';
+  $('#fd-body').innerHTML = foodBodyHtml();
+});
+document.addEventListener('input', (ev) => { if (ev.target.id === 'fd-search' && ui.fa) { ui.fa.q = ev.target.value; ui.fa.picked = false; $('#fd-body').innerHTML = foodBodyHtml(); } if (ev.target.id === 'en-search') enFilter(ev.target.value); if (ev.target.id === 'ex-search') { ui.exQuery = ev.target.value; filterExSearch(); } });
 
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 'tk-due') { const b = $('#tk-nodue'); if (b) b.hidden = !ev.target.value; }
@@ -4749,6 +5121,7 @@ document.addEventListener('change', (ev) => {
   if (ev.target.id === 's-name') { S.settings.name = ev.target.value.trim().slice(0, 20); save(); }
   const pp = S.settings.push;
   if (ev.target.id === 'p-summary') { pp.summary = ev.target.value || ''; save(); }
+  if (ev.target.id === 'food-goal') setFoodGoal();
   if (ev.target.id === 'w-goal') setWeightGoal(ev.target.value || '');
   if (ev.target.id === 'sp-rtime') { remindSet(S.settings.sport, 'rTime', ev.target.value); save(); render(); if ($('#sheet-root.open')) updateSheet(sportSettingsHtml()); }
   if (ev.target.id === 'w-rtime') { remindSet(S.settings.weight, 'rTime', ev.target.value); save(); render(); }
@@ -4766,7 +5139,10 @@ document.addEventListener('keydown', (ev) => {
   if (ev.target.id === 'tk-name') { ev.preventDefault(); saveTask(); }
   if (ev.target.id === 'g-name') { ev.preventDefault(); saveGoal(); }
   if (ev.target.id === 'w-kg') { ev.preventDefault(); $('[data-action="w-save"]').click(); }
-  if (ev.target.id === 'w-goal') { ev.preventDefault(); ev.target.blur(); }
+  if (['w-goal', 'food-goal', 'fd-search'].includes(ev.target.id)) { ev.preventDefault(); ev.target.blur(); }
+  if (ev.target.id === 'fo-name') { ev.preventDefault(); $('#fo-kc').focus(); }
+  if (ev.target.id === 'fo-kc') { ev.preventDefault(); saveOwnFood(); }
+  if (ev.target.id === 'fe-kc') { ev.preventDefault(); saveFoodEdit(); }
   if (ev.target.id === 'r-name' || ev.target.id === 'r-price') { ev.preventDefault(); $('[data-action="reward-save"]').click(); }
 });
 

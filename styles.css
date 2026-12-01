@@ -1189,3 +1189,29 @@ html[data-skin="light"]{--m-beer:#B26A00;--m-weed:#1F8A45}
 .en-row span{font-size:15px;color:var(--text2)}
 .en-row .link{min-height:44px;padding:0 6px}
 .en-row[hidden],.en-sec[hidden]{display:none}
+
+/* ---------- версия 54: свой отдых в тренировках на время ---------- */
+.rest-ed{margin:12px 0 14px;padding:10px 14px}
+.rest-ed .pg-num{margin-top:0;font-size:17px}
+.rest-ed .pg-load{line-height:1.4}
+
+/* ---------- версия 54: калории ---------- */
+.h-ic.orange{background:#C93400}
+.fd-title{display:flex;flex-direction:column;align-items:center;line-height:1.25}
+.fd-title span{font-size:13px;font-weight:500;color:var(--text2);font-variant-numeric:tabular-nums}
+.fd-tip{margin-top:8px}
+.fd-row{display:flex;align-items:center;gap:4px;min-height:60px;padding:4px 10px 4px 0}
+.fd-row.on{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.fd-t{flex:1;min-width:0;min-height:52px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:4px 4px 4px 16px;text-align:left}
+.fd-t b{font-size:17px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.fd-t span{font-size:14px;line-height:1.3;color:var(--text2)}
+.fd-btn{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;color:var(--accent)}
+.fd-btn.plus{background:var(--fill);font-size:22px;line-height:1}
+.fd-btn .ico{width:20px;height:20px}
+.fd-new{margin:14px 0 4px}
+.fd-e{padding:4px 10px 4px 0;gap:4px}
+.fd-avg{margin:0 0 10px}
+.fd-g summary{display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:0 16px;font-size:17px;cursor:pointer;list-style:none}
+.fd-g summary::-webkit-details-marker{display:none}
+.fd-g summary .chev{color:var(--text3);font-size:20px;transition:transform .15s}
+.fd-g[open] summary .chev{transform:rotate(90deg)}
