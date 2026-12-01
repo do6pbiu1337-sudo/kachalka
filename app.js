@@ -244,6 +244,7 @@ function defaultState() {
       { id: uid(), name: 'Новая игра', emoji: 'gamepad', price: 1500 },
     ],
     ach: [],
+    en: defaultEn(),
     settings: { theme: 'night', accent: 'aqua', design: 2, name: 'Босс', hideInstall: false, push: defaultPush(), bp: { remind: '' }, weight: defaultWeight(), sport: { rTime: '', rDays: [1, 3, 5], section: 'morning' } },
   };
 }
@@ -270,6 +271,7 @@ function normalize(data) {
   data.weight = Array.isArray(data.weight) ? data.weight : [];
   data.goals = Array.isArray(data.goals) ? data.goals : [];
   data.tasks = cleanTasks(data.tasks);
+  data.en = cleanEn(data.en);
   data.workouts = Array.isArray(data.workouts) ? data.workouts : [];
   const sp = data.sport || {};
   data.sport = { home: { prog: '', done: 0 }, db: { prog: '', done: 0 }, finished: sp.finished || 0, push: sp.push && typeof sp.push === 'object' ? sp.push : {}, was: sp.was && typeof sp.was === 'object' ? sp.was : {}, my: cleanMy(sp.my), ...(sp.home ? { home: sp.home } : {}), ...(sp.db ? { db: sp.db } : {}) };
@@ -510,7 +512,7 @@ function render() {
 const PAGE_ORDER = ['today', 'goals', 'health', 'sport', 'rewards', 'settings'];
 let shownPage = null, pageFade = null, pageFadeEnd = 0;
 function pageNow() {
-  const sub = { goals: ui.planView === 'goals' ? 'goals' : 'main', health: ui.healthView, sport: ui.sportView }[ui.tab] || 'main';
+  const sub = { goals: ['goals', 'en'].includes(ui.planView) ? ui.planView : 'main', health: ui.healthView, sport: ui.sportView }[ui.tab] || 'main';
   return { tab: ui.tab, sub };
 }
 function stopFade() {
@@ -934,10 +936,11 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-v4-180.png" alt="">Ежедневник · версия 52</div>
+    <div class="about"><img src="icons/icon-v4-180.png" alt="">Ежедневник · версия 53</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
+    <div class="about-src">Английские слова взяты из списка <a href="https://www.newgeneralservicelist.com/ngsl-spoken" target="_blank" rel="noopener">New General Service List – Spoken 1.2</a> (Browne, C. и Culligan, B.). Изменения: выбраны 600 слов, добавлены русские переводы, примеры и группы похожих слов. Всё это — по лицензии <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
     <div class="about-src">Ролики упражнений сделаны на основе моделей <a href="https://github.com/Z-Anatomy/The-blend" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0) и <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science (<a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" target="_blank" rel="noopener">CC BY-SA 2.1 Japan</a>). Изменения: части тела объединены, добавлены скелет, движения и цвет. Лицензия роликов — <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>`;
 }
 
@@ -1020,6 +1023,10 @@ function pushPayload(sub) {
   if (sr.rTime && sr.rDays.length) {
     habits.push({ id: 'sp', name: 'Тренировка', emoji: '', days: sr.rDays, remind: sr.rTime, points: WORKOUT_POINTS });
     if (S.workouts.some((w) => dkey(new Date(w.ts)) === t)) closed.push('sp');
+  }
+  if (S.en.remind && !enOver()) {
+    habits.push({ id: 'en', name: 'Английский: 10 слов', emoji: '', days: [1, 2, 3, 4, 5, 6, 7], remind: S.en.remind, points: EN_POINTS });
+    if (enDoneToday()) closed.push('en');
   }
   return {
     id: p.id, token: p.token, sub: sub.toJSON ? sub.toJSON() : sub,
@@ -1156,8 +1163,8 @@ function renderBp() {
   const head = `<header class="sub-header"><button class="link back" data-action="health-view" data-v="main">‹ Здоровье</button></header>
     <h1 class="sub-title">Давление</h1>${bpCrisisCard()}`;
   const remind = `<div class="section-title">Напоминание</div>
-    <div class="group"><label class="cell">Напомнить измерить<input id="bp-remind" type="time" value="${S.settings.bp.remind}"></label></div>
-    <div class="hint">${S.settings.bp.remind ? 'Если в этот день давление уже записано — напоминание не придёт. Чтобы выключить, сотрите время.' : 'Сейчас выключено. Выберите время, если хотите напоминание каждый день.'}
+    <div class="group">${remindRows('Напомнить измерить', 'bp', 'bp-remind', S.settings.bp.remind)}</div>
+    <div class="hint">${S.settings.bp.remind ? 'Если в этот день давление уже записано — напоминание не придёт.' : 'Выключено. Если включить, Ежедневник будет напоминать каждый день.'}
       ${S.settings.push.on ? '' : ' Нужны включённые уведомления: профиль (кружок вверху справа) → «Напоминания».'}</div>`;
   if (!last) {
     return head + `<div class="card empty"><div class="e">${ico('stethoscope')}</div>Здесь будет дневник давления.<br>Измерьте давление и запишите три числа с экрана тонометра.
@@ -1738,7 +1745,7 @@ function taskRow(x) {
 }
 function tasksHtml() {
   const open = tasksOpen(), done = S.tasks.filter((x) => x.doneAt).sort((a, b) => b.doneAt - a.doneAt);
-  return `${open.length ? `<div class="tk-list">${open.map(taskRow).join('')}</div>`
+  return `${enCardHtml()}${open.length ? `<div class="tk-list">${open.map(taskRow).join('')}</div>`
     : `<div class="card empty"><div class="e">${ico('list')}</div>${done.length ? 'Все задания выполнены' : 'Записывайте сюда разовые задачи: позвонить, купить, починить. Они не повторяются и не попадают в «Сегодня».'}</div>`}
     <button class="btn ${open.length ? 'plain' : 'primary'}" data-action="tk-new">Новое задание</button>
     ${done.length ? `<button class="done-toggle" data-action="tk-done-toggle" aria-expanded="${!!ui.showDoneTasks}">${ico('checkcircle', 'sm')} Выполнено · ${done.length}<span class="chev">${ui.showDoneTasks ? '⌃' : '⌄'}</span></button>
@@ -1771,8 +1778,264 @@ function saveTask() {
   ui.tk = null; closeSheet(); commit();
   if (!old && !(ui.tab === 'goals' && ui.planView !== 'goals')) toast('Задание добавлено в «Мои планы»');
 }
+/* ----- Английский: 10 новых слов в день (слова — в words-en.js) -----
+   S.en = { days: [{ d, w: [слова] }], cur: [слова на сейчас], skip: [уже знаю],
+            st: { слово: [сколько было ошибок, сколько раз ещё повторить] }, tests: [{ k, d, ok, all, best }], remind } */
+const EN_DAY = 10, EN_BLOCK = 10, EN_TEST = 30, EN_HARD = 15, EN_AGAIN = 2;
+const EN_POINTS = 10, EN_TEST_POINTS = 50;
+const EN_LIST = Array.isArray(window.EN_WORDS) ? window.EN_WORDS : [];
+const EN_GROUPS = Array.isArray(window.EN_SAME) ? window.EN_SAME : [];
+const EN_MAP = new Map(EN_LIST.map((x) => [x.w, x]));
+const EN_CAN_SAY = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+const ICON_SAY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" fill-opacity=".2"/><path d="M15.5 9a4.2 4.2 0 010 6M18 6.5a7.8 7.8 0 010 11"/></svg>';
+function defaultEn() { return { days: [], cur: [], skip: [], st: {}, tests: [], remind: '' }; }
+function cleanEn(x) {
+  x = x && typeof x === 'object' ? x : {};
+  const seen = new Set(), arr = (v) => (Array.isArray(v) ? v : []), hm = (v) => (/^\d\d:\d\d$/.test(v || '') ? v : '');
+  const words = (v) => arr(v).filter((w) => typeof w === 'string' && /^[a-z]{1,20}$/.test(w) && !seen.has(w) && seen.add(w));
+  const num = (v) => Math.max(0, Math.min(999, Math.floor(Number(v)) || 0));
+  const days = arr(x.days).filter((y) => y && goodDay(y.d)).map((y) => ({ d: y.d, w: words(y.w) })).filter((y) => y.w.length);
+  const skip = words(x.skip), cur = words(x.cur).slice(0, EN_DAY), st = {};
+  Object.entries(x.st && typeof x.st === 'object' ? x.st : {}).forEach(([w, v]) => { if (/^[a-z]{1,20}$/.test(w) && Array.isArray(v)) st[w] = [num(v[0]), num(v[1])]; });
+  const ks = new Set();
+  const tests = arr(x.tests).filter((y) => y && num(y.k) && !ks.has(num(y.k)) && ks.add(num(y.k)))
+    .map((y) => ({ k: num(y.k), d: goodDay(y.d) ? y.d : '', ok: num(y.ok), all: num(y.all), best: num(y.best) }));
+  const was = hm(x.remindWas);
+  return { days, cur, skip, st, tests, remind: hm(x.remind), ...(was ? { remindWas: was } : {}) };
+}
+const enDoneToday = () => S.en.days.some((x) => x.d === todayKey());
+const enLearned = () => S.en.days.flatMap((x) => x.w).filter((w) => EN_MAP.has(w));
+function enFresh() { // слова, которых ещё не было
+  const used = new Set([...S.en.days.flatMap((x) => x.w), ...S.en.cur, ...S.en.skip]);
+  return EN_LIST.filter((x) => !used.has(x.w)).map((x) => x.w);
+}
+const enOver = () => EN_LIST.length > 0 && !S.en.cur.some((w) => EN_MAP.has(w)) && !enFresh().length;
+const enHard = () => Object.keys(S.en.st).filter((w) => S.en.st[w][1] > 0 && EN_MAP.has(w)).sort((a, b) => S.en.st[b][0] - S.en.st[a][0]);
+// Тест — после каждых 10 выполненных дней; когда слова кончились, последний может быть короче
+const enBlocks = () => Math.floor(S.en.days.length / EN_BLOCK) + (S.en.days.length % EN_BLOCK && enOver() ? 1 : 0);
+const enBlockWords = (k) => S.en.days.slice((k - 1) * EN_BLOCK, k * EN_BLOCK).flatMap((x) => x.w).filter((w) => EN_MAP.has(w));
+const enTest = (k) => S.en.tests.find((x) => x.k === k);
+function enDue() { for (let k = 1; k <= enBlocks(); k++) if (!enTest(k)) return k; return 0; }
+function enShuffle(list) {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function enSay(text) {
+  if (!EN_CAN_SAY || !text) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text), vs = speechSynthesis.getVoices();
+    const v = vs.find((x) => /^en[-_]US/i.test(x.lang)) || vs.find((x) => /^en/i.test(x.lang));
+    u.lang = v ? v.lang : 'en-US'; if (v) u.voice = v; u.rate = 0.9;
+    speechSynthesis.speak(u);
+  } catch (e) { /* голоса нет — просто промолчим */ }
+}
+const enSayBtn = (text, label) => (EN_CAN_SAY ? `<button class="en-say" data-action="en-say" data-t="${esc(text)}" aria-label="${label}">${ICON_SAY}</button>` : '');
+const enWords = (n) => `${fmtNum(n)} ${plural(n, 'слово', 'слова', 'слов')}`;
+
+function enStatus() {
+  const n = S.en.days.length, left = EN_BLOCK - (n % EN_BLOCK), due = enDue(), over = enOver(), today = enDoneToday();
+  if (!EN_LIST.length) return { main: 'Слова не загрузились', sub: 'Откройте приложение с интернетом' };
+  const sub = due ? `Можно пройти тест ${due}` : over ? `Пройдено ${enWords(enLearned().length)}` : `До теста ${left} ${plural(left, 'день', 'дня', 'дней')} · пройдено ${enWords(enLearned().length)}`;
+  return { main: over ? 'Все слова пройдены' : today ? 'На сегодня всё' : `День ${(n % EN_BLOCK) + 1} из ${EN_BLOCK}`, sub };
+}
+function enCardHtml() {
+  const s = enStatus();
+  return `<button class="gal-open en-open" data-action="plan-view" data-v="en"><span class="t-ic">${ico('book')}</span>
+    <span class="gal-t"><b>Английский: 10 слов</b><span>${s.main} · ${s.sub.split(' · ')[0].replace(/^./, (c) => c.toLowerCase())}</span></span>
+    ${enDoneToday() ? `<span class="check on en-ok" role="img" aria-label="Сегодня выполнено">${ICON_CHECK}</span>` : '<span class="chev">›</span>'}</button>`;
+}
+function renderEn() {
+  const s = enStatus(), n = S.en.days.length, due = enDue(), over = enOver(), today = enDoneToday(), hard = enHard().length;
+  const full = over || (today && n % EN_BLOCK === 0) ? EN_BLOCK : n % EN_BLOCK;
+  const tests = [];
+  for (let k = enBlocks(); k > 0; k--) if (enTest(k)) tests.push(enTest(k));
+  return `<header class="sub-header"><button class="link back" data-action="plan-view" data-v="tasks">‹ Мои планы</button></header>
+    <h1 class="sub-title">Английский</h1>
+    <div class="card en-main"><b>${s.main}</b><div class="en-dots" aria-hidden="true">${Array.from({ length: EN_BLOCK }, (_, i) => `<i class="${i < full ? 'on' : ''}"></i>`).join('')}</div>
+      <span>${s.sub}</span>
+      ${EN_LIST.length && !today && !over ? `<button class="btn primary" data-action="en-learn">${S.en.cur.length ? 'Продолжить' : 'Учить 10 слов'}</button>` : ''}
+      ${today && !over ? '<div class="en-note">Новые слова появятся завтра.</div>' : ''}
+      ${today ? '<button class="btn plain" data-action="en-view">Слова за сегодня</button>' : ''}
+      ${due ? `<button class="btn ${today || over ? 'primary' : 'plain'}" data-action="en-test" data-k="${due}">${enLive('test', due) ? 'Продолжить тест' : 'Пройти тест'} ${due}</button>` : ''}
+    </div>
+    <div class="group" style="margin-top:14px">
+      <button class="set-row" data-action="en-hard" ${hard ? '' : 'disabled'}><span class="ic">${ico('target')}</span><span class="lbl">Повторить сложные</span><span class="val">${hard || 'нет'}</span><span class="chev">›</span></button>
+      <button class="set-row" data-action="en-list"><span class="ic">${ico('list')}</span><span class="lbl">Мои слова</span><span class="val">${fmtNum(enLearned().length)}</span><span class="chev">›</span></button>
+    </div>
+    ${tests.length ? `<div class="section-title">Пройденные тесты</div><div class="group">${tests.map((t) => `<button class="set-row" data-action="en-test" data-k="${t.k}"><span class="ic">${ico('trophy')}</span><span class="lbl">Тест ${t.k}</span><span class="val">${t.best} из ${t.all}</span><span class="chev">›</span></button>`).join('')}</div>
+      <div class="hint">Показан лучший результат. Нажмите на тест, чтобы пройти его ещё раз.</div>` : ''}
+    <div class="section-title">Напоминание</div>
+    <div class="group">${remindRows('Напомнить о словах', 'en', 'en-remind', S.en.remind)}</div>
+    <div class="hint">${S.en.remind ? `Если слова за этот день уже пройдены — напоминание не придёт.${S.settings.push.on ? '' : ' Нужны включённые уведомления: профиль (кружок вверху справа) → «Напоминания».'}` : 'Выключено. Если включить, Ежедневник будет напоминать каждый день.'}</div>
+    <div class="hint">За 10 слов — +${EN_POINTS} очков, за первое прохождение каждого теста — +${EN_TEST_POINTS}. Тест можно отложить: новые слова всё равно будут появляться. Если пропустить день, ничего не сгорит.</div>`;
+}
+
+/* Карточки со словами */
+function enLearn() {
+  if (enDoneToday()) return;
+  S.en.cur = S.en.cur.filter((w) => EN_MAP.has(w));
+  const add = enFresh().slice(0, EN_DAY - S.en.cur.length);
+  if (add.length) { S.en.cur.push(...add); commit(); }
+  if (!S.en.cur.length) { render(); return; }
+  ui.ec = { i: Math.min((ui.ec && !ui.ec.view && ui.ec.i) || 0, S.en.cur.length - 1), view: null };
+  openSheet(enCardsHtml());
+}
+function enView() {
+  const day = S.en.days.find((x) => x.d === todayKey()), list = day ? day.w.filter((w) => EN_MAP.has(w)) : [];
+  if (!list.length) return;
+  ui.ec = { i: 0, view: list };
+  openSheet(enCardsHtml());
+}
+function enCardsHtml() {
+  const c = ui.ec, list = c.view || S.en.cur, x = EN_MAP.get(list[c.i]), last = c.i === list.length - 1;
+  return `<div class="sheet-head"><button class="link" data-action="close-sheet">Закрыть</button><div class="sheet-title">${c.i + 1} из ${list.length}</div>
+      ${c.view ? '<span class="en-gap"></span>' : '<button class="link" data-action="en-known">Уже знаю</button>'}</div>
+    <div class="bar"><i style="width:${Math.round((c.i + 1) / list.length * 100)}%"></i></div>
+    <div class="en-card"><div class="en-word"><b lang="en">${x.w}</b>${enSayBtn(x.w, 'Произнести слово')}</div>
+      <div class="en-ru">${esc(x.ru)}</div>
+      <div class="en-ex"><div><span lang="en">${esc(x.ex)}</span><span>${esc(x.exRu)}</span></div>${enSayBtn(x.ex, 'Произнести пример')}</div></div>
+    <div class="en-nav"><button class="btn plain" data-action="en-prev" ${c.i ? '' : 'disabled'}>Назад</button>
+      <button class="btn primary" data-action="${!last ? 'en-next' : c.view ? 'close-sheet' : 'en-check'}">${!last ? 'Дальше' : c.view ? 'Готово' : 'Проверить себя'}</button></div>`;
+}
+function enKnown() {
+  const c = ui.ec;
+  if (!c || c.view || !S.en.cur[c.i]) return;
+  const w = S.en.cur[c.i], next = enFresh()[0];
+  S.en.skip.push(w); delete S.en.st[w]; ui.eq = null;
+  if (next) S.en.cur[c.i] = next; else S.en.cur.splice(c.i, 1);
+  if (!S.en.cur.length) { closeSheet(); commit(); return; }
+  c.i = Math.min(c.i, S.en.cur.length - 1);
+  commit(); updateSheet(enCardsHtml());
+}
+
+/* Вопросы: проверка за день, тест и сложные слова */
+const enSig = (mode, k) => (mode === 'day' ? S.en.cur.join() : mode === 'test' ? k + ':' + enBlockWords(k).join() : 'hard');
+const enLive = (mode, k) => !!(ui.eq && !ui.eq.done && ui.eq.mode === mode && ui.eq.k === k && ui.eq.sig === enSig(mode, k));
+const enNear = (a, b) => a.ru.split(', ').some((x) => b.ru.split(', ').includes(x)) || EN_GROUPS.some((g) => g.includes(a.w) && g.includes(b.w));
+function enOpts(w) { // верный ответ и три неверных: та же часть речи, без похожих значений
+  const x = EN_MAP.get(w), mine = new Set(enLearned()), out = [];
+  const pool = enShuffle(EN_LIST.filter((y) => y !== x && y.pos === x.pos && !enNear(x, y))).sort((a, b) => mine.has(b.w) - mine.has(a.w));
+  for (const strict of [true, false]) {
+    for (const y of pool) if (out.length < 3 && !out.includes(y) && (!strict || !out.some((z) => enNear(y, z)))) out.push(y);
+  }
+  return enShuffle([x, ...out]).map((y) => y.w);
+}
+function enStart(mode, k = 0) {
+  if (!enLive(mode, k)) {
+    let list = mode === 'day' ? enShuffle(S.en.cur.filter((w) => EN_MAP.has(w))) : mode === 'hard' ? enShuffle(enHard().slice(0, EN_HARD)) : [];
+    if (mode === 'test') { // сначала слова, в которых были ошибки, остальные случайные
+      const err = (w) => (S.en.st[w] || [0])[0];
+      list = enShuffle(enShuffle(enBlockWords(k)).sort((a, b) => err(b) - err(a)).slice(0, EN_TEST));
+    }
+    if (!list.length) return;
+    // dir 0 — с английского на русский, 1 — наоборот
+    ui.eq = { mode, k, sig: enSig(mode, k), list: list.map((w, i) => ({ w, dir: mode === 'day' ? 0 : i % 2 })), all: list.length, i: 0, ok: 0, miss: [], pick: '', done: false };
+    ui.eq.opts = enOpts(list[0]);
+  }
+  openSheet(ui.eq.done ? enResultHtml() : enQuizHtml());
+}
+function enQuizHtml() {
+  const q = ui.eq, { w, dir } = q.list[q.i], x = EN_MAP.get(w), right = q.pick === w;
+  const label = (o) => (dir ? EN_MAP.get(o).w : esc(EN_MAP.get(o).ru));
+  return `<div class="en-q"><div class="sheet-head"><button class="link" data-action="close-sheet">Закрыть</button>
+      <div class="sheet-title">${q.mode === 'test' ? `Тест ${q.k}` : q.mode === 'hard' ? 'Сложные слова' : 'Проверка'}</div><span class="en-gap">${q.i + 1} из ${q.list.length}</span></div>
+    <div class="bar"><i style="width:${Math.round(q.i / q.list.length * 100)}%"></i></div>
+    <div class="en-ask"><span>${dir ? 'Как это по-английски?' : 'Как переводится?'}</span>
+      <div class="en-word"><b ${dir ? 'class="ru"' : 'lang="en"'}>${dir ? esc(x.ru) : x.w}</b>${dir && !q.pick ? '' : enSayBtn(x.w, 'Произнести слово')}</div></div>
+    <div class="en-opts">${q.opts.map((o) => `<button class="${q.pick ? (o === w ? 'good' : o === q.pick ? 'bad' : 'dim') : ''}" data-action="en-pick" data-w="${o}" ${q.pick ? 'disabled' : ''} ${dir ? 'lang="en"' : ''}>${label(o)}</button>`).join('')}</div>
+    <div class="en-said ${q.pick ? (right ? 'good' : 'bad') : ''}" role="status">${!q.pick ? '' : right ? 'Верно!' : `Правильно: ${x.w} — ${esc(x.ru)}${q.mode === 'test' ? '' : '. Слово появится ещё раз'}`}</div>
+    <button class="btn primary" data-action="en-go" ${q.pick ? '' : 'disabled'}>${q.i === q.list.length - 1 ? 'Завершить' : 'Дальше'}</button></div>`;
+}
+function enPick(o) {
+  const q = ui.eq;
+  if (!q || q.done || q.pick || !q.opts.includes(o)) return;
+  const it = q.list[q.i], first = !q.list.slice(0, q.i).some((y) => y.w === it.w), st = S.en.st[it.w];
+  q.pick = o;
+  if (o === it.w) {
+    if (first) q.ok++;
+    if (first && q.mode === 'hard' && st && st[1]) { st[1]--; save(); }
+  } else {
+    if (first) {
+      q.miss.push(it.w);
+      S.en.st[it.w] = [Math.min(999, ((st || [0])[0]) + 1), EN_AGAIN];
+      save();
+    }
+    if (q.mode !== 'test') q.list.push({ ...it });
+  }
+  updateSheet(enQuizHtml());
+  if (o === it.w && q.i < q.list.length - 1) { // верный ответ — дальше само
+    const at = q.i;
+    setTimeout(() => { if (ui.eq === q && q.i === at && q.pick && $('#sheet-root.show .en-q')) enGo(); }, 900);
+  }
+}
+function enGo() {
+  const q = ui.eq;
+  if (!q || q.done || !q.pick) return;
+  if (q.i < q.list.length - 1) {
+    q.i++; q.pick = ''; q.opts = enOpts(q.list[q.i].w);
+    updateSheet(enQuizHtml());
+    return;
+  }
+  // за время вопросов данные могли смениться (например, после входа в учётную запись)
+  if (q.sig !== enSig(q.mode, q.k) || (q.mode === 'day' && enDoneToday())) { ui.eq = null; closeSheet(); render(); toast('Слова изменились, начните ещё раз'); return; }
+  q.done = true; q.paid = 0;
+  const t = todayKey();
+  const pay = (ref, amount, note) => { if (!S.ledger.some((l) => l.ref === ref)) { addLedger({ kind: 'en', ref, date: t, amount, note }); q.paid = amount; } };
+  if (q.mode === 'day') {
+    S.en.days.push({ d: t, w: S.en.cur.slice() });
+    S.en.cur = []; ui.ec = null;
+    pay('en|' + t, EN_POINTS, 'Английский: 10 слов');
+  } else if (q.mode === 'test') {
+    const old = enTest(q.k);
+    if (old) Object.assign(old, { d: t, ok: q.ok, all: q.all, best: Math.max(Math.min(old.best, q.all), q.ok) });
+    else S.en.tests.push({ k: q.k, d: t, ok: q.ok, all: q.all, best: q.ok });
+    pay('ent|' + q.k, EN_TEST_POINTS, 'Английский: тест ' + q.k);
+  }
+  commit();
+  updateSheet(enResultHtml());
+}
+function enResultHtml() {
+  const q = ui.eq, due = enDue();
+  return `<div class="sheet-head"><span class="en-gap"></span><div class="sheet-title">${q.mode === 'test' ? `Тест ${q.k}` : q.mode === 'hard' ? 'Сложные слова' : 'На сегодня всё'}</div><button class="link strong" data-action="close-sheet">Готово</button></div>
+    <div class="en-res"><b>${q.ok} из ${q.all}</b><span>верно с первого раза</span>${q.paid ? `<i>+${q.paid} очков</i>` : ''}</div>
+    ${q.miss.length ? `<div class="group-title">Ошибки</div><div class="group">${q.miss.map((w) => enRow(w)).join('')}</div>
+      <div class="hint">Эти слова добавлены в «Повторить сложные». Слово уйдёт оттуда после двух верных ответов с первого раза в этом повторении.</div>` : '<div class="hint en-mid">Без ошибок!</div>'}
+    ${q.mode === 'day' && due ? `<button class="btn primary" data-action="en-test" data-k="${due}">Пройти тест ${due}</button>` : ''}
+    ${q.mode === 'test' ? `<button class="btn plain" data-action="en-test" data-k="${q.k}">Пройти ещё раз</button>` : ''}
+    ${enHard().length ? '<button class="btn plain" data-action="en-hard">Повторить сложные</button>' : ''}`;
+}
+
+/* Мои слова */
+function enRow(w, known) {
+  const x = EN_MAP.get(w);
+  return x ? `<div class="en-row" data-q="${esc((x.w + ' ' + x.ru).toLowerCase())}"><div><b lang="en">${x.w}</b><span>${esc(x.ru)}</span></div>
+    ${known ? `<button class="link" data-action="en-back" data-w="${x.w}">Учить</button>` : enSayBtn(x.w, 'Произнести слово')}</div>` : '';
+}
+function enListHtml() {
+  const learned = enLearned().reverse(), known = S.en.skip.filter((w) => EN_MAP.has(w)).reverse();
+  return `<div class="sheet-head"><span class="en-gap"></span><div class="sheet-title">Мои слова</div><button class="link strong" data-action="close-sheet">Готово</button></div>
+    ${learned.length || known.length ? `<div class="group"><input id="en-search" class="field" type="search" placeholder="Найти слово или перевод" aria-label="Найти слово" autocomplete="off" autocapitalize="off"></div>` : '<div class="hint en-mid">Здесь появятся слова, когда вы пройдёте первый день.</div>'}
+    ${learned.length ? `<div class="en-sec"><div class="group-title">Пройдено · ${learned.length}</div><div class="group">${learned.map((w) => enRow(w)).join('')}</div></div>` : ''}
+    ${known.length ? `<div class="en-sec"><div class="group-title">Уже знаю · ${known.length}</div><div class="group">${known.map((w) => enRow(w, true)).join('')}</div>
+      <div class="hint">Нажмите «Учить», если слово всё-таки нужно пройти: оно появится в одном из следующих дней.</div></div>` : ''}
+    <div id="en-none" class="hint en-mid" hidden>Ничего не найдено</div>`;
+}
+function enFilter(text) {
+  const q = text.trim().toLowerCase();
+  let n = 0;
+  document.querySelectorAll('.en-sec').forEach((s) => {
+    let k = 0;
+    s.querySelectorAll('.en-row').forEach((r) => { const ok = r.dataset.q.includes(q); r.hidden = !ok; if (ok) k++; });
+    s.hidden = !k; n += k;
+  });
+  const none = $('#en-none'); if (none) none.hidden = n > 0;
+}
+
 // Раздел «Мои планы»: задания и большие цели
 function renderPlans() {
+  if (ui.planView === 'en') return renderEn();
   const goals = ui.planView === 'goals';
   return `<header class="lg-header"><div><div class="eyebrow">${goals ? `Цели на ${new Date().getFullYear()} год` : 'Разовые задачи'}</div><h1>Мои планы</h1></div>
       <div class="hdr-actions"><button class="icon-btn" data-action="${goals ? 'g-new' : 'tk-new'}" aria-label="${goals ? 'Новая цель' : 'Новое задание'}">${ICON_PLUS}</button></div></header>
@@ -1911,10 +2174,10 @@ function weightSettingsHtml() {
   const days = DAY_NAMES.map((n, i) => `<button class="day ${ws.rDay === i + 1 ? 'on' : ''}" data-action="w-rday" data-d="${i + 1}">${n}</button>`).join('');
   return `<div class="group" style="margin-top:12px">
       <label class="cell">Целевой вес, кг<input id="w-goal" type="text" inputmode="decimal" placeholder="не задан" value="${ws.goal ? fmtKg(ws.goal) : ''}"></label>
-      <label class="cell">Напомнить взвеситься<input id="w-rtime" type="time" value="${ws.rTime}"></label>
+      ${remindRows('Напомнить взвеситься', 'w', 'w-rtime', ws.rTime)}
     </div>
     ${ws.rTime ? `<div class="days" style="margin-top:8px">${days}</div>` : ''}
-    <div class="hint">${ws.rTime ? `Напоминание придёт в ${ws.rTime} (${WEEKDAYS[ws.rDay - 1]}), если в этот день вес ещё не записан. Чтобы выключить — сотрите время.` : 'Напоминание взвеситься выключено. Укажите время, чтобы включить (раз в неделю).'}</div>`;
+    <div class="hint">${ws.rTime ? `Напоминание придёт в ${ws.rTime} (${WEEKDAYS[ws.rDay - 1]}), если в этот день вес ещё не записан.` : 'Выключено. Если включить, Ежедневник будет напоминать раз в неделю.'}</div>`;
 }
 
 function weightEditorHtml() {
@@ -2582,9 +2845,9 @@ function filterExSearch() {
 function sportSettingsHtml() {
   const sr = S.settings.sport;
   return `<div class="sheet-head"><span></span><div class="sheet-title">Напоминание</div><button class="link strong" data-action="close-sheet">Готово</button></div>
-    <div class="group" style="margin-top:8px"><label class="cell">Напомнить о тренировке<input id="sp-rtime" type="time" value="${sr.rTime}"></label></div>
+    <div class="group" style="margin-top:8px">${remindRows('Напомнить о тренировке', 'sp', 'sp-rtime', sr.rTime)}</div>
     ${sr.rTime ? `<div class="days" style="margin-top:8px">${DAY_NAMES.map((n, i) => `<button class="day ${sr.rDays.includes(i + 1) ? 'on' : ''}" data-action="sp-rday" data-d="${i + 1}">${n}</button>`).join('')}</div>` : ''}
-    <div class="hint">${sr.rTime ? 'Если в этот день тренировка или зарядка уже сделана — напоминание не придёт. Чтобы выключить, сотрите время.' : 'Выключено. Укажите время и дни, чтобы Ежедневник напоминал о тренировке.'}
+    <div class="hint">${!sr.rTime ? 'Выключено. Если включить, можно выбрать время и дни.' : sr.rDays.length ? 'Если в этот день тренировка или зарядка уже сделана — напоминание не придёт.' : 'Выберите хотя бы один день, иначе напоминание не придёт.'}
     ${S.settings.push.on ? '' : ' Нужны включённые уведомления: профиль (кружок вверху справа) → «Напоминания».'}</div>`;
 }
 function renderJournal() {
@@ -3262,6 +3525,18 @@ function openHabitEditor(id, part) {
 function seg(name, opts, cur) {
   return `<div class="seg">${opts.map(([v, l]) => `<button class="${v === cur ? 'on' : ''}" data-action="seg" data-name="${name}" data-v="${v}">${l}</button>`).join('')}</div>`;
 }
+/* Напоминание: переключатель и время под ним. Прежнее время хранится рядом (remindWas, rTimeWas) и возвращается при включении. */
+function remindSet(o, key, v) {
+  v = v || '';
+  if (v === (o[key] || '')) return;
+  if (o[key]) o[key + 'Was'] = o[key];
+  o[key] = v;
+}
+const remindFlip = (o, key) => remindSet(o, key, o[key] ? '' : o[key + 'Was'] || '09:00');
+function remindRows(label, what, inputId, time) {
+  return `<button class="set-row" data-action="remind-tog" data-w="${what}" role="switch" aria-checked="${!!time}"><span class="lbl">${label}</span><span class="switch ${time ? 'on' : ''}"></span></button>
+      ${time ? `<label class="cell">Время<input id="${inputId}" type="time" value="${time}"></label>` : ''}`;
+}
 function habitEditorHtml() {
   const h = ui.edit;
   return `
@@ -3296,9 +3571,9 @@ function habitEditorHtml() {
 
     <div class="group" style="margin-top:22px">
       <div class="cell">Очки за выполнение<div class="stepper"><button data-action="pts" data-d="-5" aria-label="Меньше">−</button><b>${h.points}</b><button data-action="pts" data-d="5" aria-label="Больше">+</button></div></div>
-      <label class="cell">Напоминание<input id="f-remind" type="time" value="${h.remind || ''}"></label>
+      ${remindRows('Напоминание', 'habit', 'f-remind', h.remind)}
     </div>
-    <div class="hint">В это время придёт уведомление, если дело ещё не отмечено. Чтобы не напоминать — сотрите время.</div>
+    <div class="hint">${h.remind ? `В это время придёт уведомление, если дело ещё не отмечено.${S.settings.push.on ? '' : ' Нужны включённые уведомления: профиль (кружок вверху справа) → «Напоминания».'}` : 'Выключено: об этом деле Ежедневник напоминать не будет.'}</div>
     ${h.id ? '<button class="danger-btn" data-action="delete-habit">Удалить дело</button>' : ''}`;
 }
 function syncHabitFields() {
@@ -3308,7 +3583,7 @@ function syncHabitFields() {
   if (v('f-target') !== null) h.target = Math.max(1, Math.min(999, parseInt(v('f-target'), 10) || 1));
   if (v('f-unit') !== null) h.unit = v('f-unit').trim();
   if (v('f-min') !== null) h.target = Math.max(1, Math.min(240, parseInt(v('f-min'), 10) || 1)) * 60;
-  if (v('f-remind') !== null) h.remind = v('f-remind');
+  if (v('f-remind') !== null) remindSet(h, 'remind', v('f-remind'));
 }
 function saveHabit() {
   syncHabitFields();
@@ -3605,6 +3880,7 @@ function replaceState(data) {
 function accEmpty() {
   const d = defaultState(), names = (a) => JSON.stringify(a.map((x) => [x.name, x.points, x.price, x.part, x.remind]));
   return !S.ledger.length && !S.bp.length && !S.weight.length && !S.workouts.length && !S.goals.length && !S.tasks.length && !Object.keys(S.log).length
+    && !S.en.days.length && !S.en.cur.length && !S.en.skip.length
     && names(S.habits) === names(d.habits) && names(S.rewards) === names(d.rewards);
 }
 
@@ -4059,7 +4335,7 @@ document.addEventListener('click', (ev) => {
 
   switch (a) {
     /* навигация */
-    case 'tab': ui.tab = el.dataset.tab; if (ui.tab === 'progress') ui.tab = 'goals';
+    case 'tab': ui.tab = el.dataset.tab; if (ui.tab === 'progress') ui.tab = 'goals'; if (ui.tab === 'goals' && ui.planView === 'en') ui.planView = 'tasks';
       if (ui.tab === 'bp') { ui.tab = 'health'; ui.healthView = 'bp'; } else if (ui.tab === 'health') ui.healthView = 'main'; if (ui.tab === 'today') { ui.day = todayKey(); ui.part = null; } ui.spPicking = false; ui.sportView = 'main'; ui.planView = 'tasks'; showPage(); break;
     case 'pick-day': ui.day = el.dataset.day; ui.part = null; closeSheet(); render(); break;
     case 'part-pick': ui.part = el.dataset.v; render(); break;
@@ -4157,6 +4433,17 @@ document.addEventListener('click', (ev) => {
       updateSheet(habitEditorHtml()); break;
     }
     case 'pts': syncHabitFields(); ui.edit.points = Math.max(0, Math.min(500, ui.edit.points + Number(el.dataset.d))); updateSheet(habitEditorHtml()); break;
+    case 'remind-tog': {
+      const w = el.dataset.w, st = S.settings;
+      if (w === 'habit') { syncHabitFields(); remindFlip(ui.edit, 'remind'); updateSheet(habitEditorHtml()); break; }
+      if (w === 'en') remindFlip(S.en, 'remind');
+      else if (w === 'bp') remindFlip(st.bp, 'remind');
+      else if (w === 'w') remindFlip(st.weight, 'rTime');
+      else remindFlip(st.sport, 'rTime');
+      save(); render();
+      if (w === 'sp') updateSheet(sportSettingsHtml());
+      break;
+    }
     case 'save-habit': saveHabit(); break;
     case 'delete-habit': {
       const hid = ui.edit && ui.edit.id; if (!hid) break;
@@ -4234,6 +4521,19 @@ document.addEventListener('click', (ev) => {
     case 'prog-view': ui.progView = el.dataset.v; showPage(); break;
     case 'health-view': ui.tab = 'health'; ui.healthView = el.dataset.v; showPage(); break;
     case 'plan-view': ui.planView = el.dataset.v; showPage(); break;
+    case 'en-learn': enLearn(); break;
+    case 'en-view': enView(); break;
+    case 'en-prev': if (ui.ec && ui.ec.i > 0) { ui.ec.i--; updateSheet(enCardsHtml()); } break;
+    case 'en-next': if (ui.ec && ui.ec.i < (ui.ec.view || S.en.cur).length - 1) { ui.ec.i++; updateSheet(enCardsHtml()); } break;
+    case 'en-known': enKnown(); break;
+    case 'en-check': enStart('day'); break;
+    case 'en-test': enStart('test', Number(el.dataset.k)); break;
+    case 'en-hard': enStart('hard'); break;
+    case 'en-pick': enPick(el.dataset.w); break;
+    case 'en-go': enGo(); break;
+    case 'en-say': enSay(el.dataset.t); break;
+    case 'en-list': openSheet(enListHtml()); break;
+    case 'en-back': S.en.skip = S.en.skip.filter((w) => w !== el.dataset.w); commit(); updateSheet(enListHtml()); break;
     case 'tk-new': openTask(null); break;
     case 'tk-edit': if (findTask(id)) openTask(id); break;
     case 'tk-done': { const x = findTask(id); if (x) { x.doneAt = x.doneAt ? null : Date.now(); commit(); } break; }
@@ -4441,17 +4741,19 @@ document.addEventListener('click', (ev) => {
   }
 });
 
-document.addEventListener('input', (ev) => { if (ev.target.id === 'ex-search') { ui.exQuery = ev.target.value; filterExSearch(); } });
+document.addEventListener('input', (ev) => { if (ev.target.id === 'en-search') enFilter(ev.target.value); if (ev.target.id === 'ex-search') { ui.exQuery = ev.target.value; filterExSearch(); } });
 
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 'tk-due') { const b = $('#tk-nodue'); if (b) b.hidden = !ev.target.value; }
+  if (ev.target.id === 'f-remind' && !ev.target.value && ui.edit) { syncHabitFields(); updateSheet(habitEditorHtml()); }
   if (ev.target.id === 's-name') { S.settings.name = ev.target.value.trim().slice(0, 20); save(); }
   const pp = S.settings.push;
   if (ev.target.id === 'p-summary') { pp.summary = ev.target.value || ''; save(); }
   if (ev.target.id === 'w-goal') setWeightGoal(ev.target.value || '');
-  if (ev.target.id === 'sp-rtime') { S.settings.sport.rTime = ev.target.value || ''; save(); render(); if ($('#sheet-root.open')) updateSheet(sportSettingsHtml()); }
-  if (ev.target.id === 'w-rtime') { S.settings.weight.rTime = ev.target.value || ''; save(); render(); }
-  if (ev.target.id === 'bp-remind') { S.settings.bp.remind = ev.target.value || ''; save(); render(); }
+  if (ev.target.id === 'sp-rtime') { remindSet(S.settings.sport, 'rTime', ev.target.value); save(); render(); if ($('#sheet-root.open')) updateSheet(sportSettingsHtml()); }
+  if (ev.target.id === 'w-rtime') { remindSet(S.settings.weight, 'rTime', ev.target.value); save(); render(); }
+  if (ev.target.id === 'en-remind') { remindSet(S.en, 'remind', ev.target.value); save(); render(); }
+  if (ev.target.id === 'bp-remind') { remindSet(S.settings.bp, 'remind', ev.target.value); save(); render(); }
   if (ev.target.id === 'p-qfrom' && ev.target.value) { pp.quiet.from = ev.target.value; save(); }
   if (ev.target.id === 'p-qto' && ev.target.value) { pp.quiet.to = ev.target.value; save(); }
 });

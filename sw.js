@@ -4,9 +4,9 @@
 // Стратегия: сначала пробуем сеть (свежая версия), если её нет — берём из памяти.
 // Запрос в сеть идёт мимо кэша браузера (cache: 'no-cache'), чтобы новая версия
 // с GitHub приходила сразу, а не через 10 минут.
-const CACHE = 'kachalka-v54';
+const CACHE = 'kachalka-v55';
 const ASSETS = [
-  './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
+  './', './index.html', './styles.css', './app.js', './words-en.js', './manifest.webmanifest',
   './icons/icon-v4-64.png', './icons/icon-v4-180.png', './icons/icon-v4-192.png', './icons/icon-v4-512.png', './icons/icon-v4-mask-512.png'
 
 ];
