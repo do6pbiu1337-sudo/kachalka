@@ -9,7 +9,7 @@ const DAY_NAMES = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const WEEKDAYS = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'];
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 // Разделы на «Сегодня» (раньше это были плитки). Хранятся в S.parts: их можно добавлять, переименовывать, двигать и удалять.
-// from — с какого времени раздел идёт в ленте ('' — без времени, такой раздел стоит над лентой), full — полное название
+// from — с какого времени раздел идёт в ленте ('' — без времени, такой раздел стоит под лентой), full — полное название
 const MAX_PARTS = 8;
 const defaultParts = () => [
   { id: 'morning', name: 'Утро', from: '00:00' },
@@ -648,7 +648,7 @@ const timedParts = () => S.parts.filter((p) => p.from).sort((a, b) => a.from.loc
 const clockNow = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 
 /* ----- Лента дня -----
-   Разделы без времени стоят сверху, остальные идут в ленте по порядку.
+   Разделы со временем идут в ленте по порядку, остальные стоят под ней.
    Дело с напоминанием стоит на своём времени, даже если выбран другой раздел; сам раздел дела (h.part) не меняется.
    Дело без напоминания остаётся в своём разделе: сегодня — сразу после линии текущего времени,
    в прошедших разделах — в конце, в будущих — в начале. Отметка место дела не меняет. */
@@ -675,7 +675,7 @@ function tapeSections(k) {
     const at = x.now ? x.line : now && now < x.from ? 0 : withTime.length;
     x.items = [...withTime.slice(0, at), ...rest, ...withTime.slice(at)];
   });
-  return [...free, ...tape.filter((x) => x.p || x.now || x.items.length)];
+  return [...tape.filter((x) => x.p || x.now || x.items.length), ...free];
 }
 // Дела, которые видны под заголовком раздела
 const partItems = (id, k) => (tapeSections(k).find((x) => x.p && x.p.id === id) || { items: [] }).items;
@@ -707,13 +707,92 @@ function tapeRow(h, k, x, now) {
       ${when}<span class="tp-ic">${glyph(h.emoji)}</span>
       <div class="row-main"><div class="tp-name">${esc(h.name)}</div><div class="row-sub">${sub.join(' · ')}</div></div>${habitCtrl(h, k)}</div></div>`;
 }
+/* Сворачивание разделов. Нажатия на стрелку хранятся только в этом телефоне и только до конца дня:
+   kachalka.folds = { d: сегодня, m: { 'день|раздел': 1 или [номера дел] } }.
+   1 — готовый раздел открыли, сам он больше не свернётся. Список — раздел свернули, в нём были эти невыполненные дела:
+   если появится другое (добавили дело или отменили отметку), раздел откроется.
+   Без нажатий свёрнут тот раздел, где всё выполнено или пропущено. */
+const FOLDS_KEY = 'kachalka.folds', FOLD_WAIT = 1000;
+let folds = null, foldTimer = 0;
+const foldSeen = {}; // что было в разделе в прошлый раз: true — всё готово
+const foldWait = {}; // раздел только что выполнили: до этого времени он ещё открыт
+const foldKey = (x, k) => `${k}|${x.p ? x.p.id : ''}`;
+function foldsNow() {
+  if (!folds) { try { folds = JSON.parse(localStorage.getItem(FOLDS_KEY) || 'null'); } catch (e) { folds = null; } }
+  if (!folds || folds.d !== todayKey() || !folds.m || typeof folds.m !== 'object') folds = { d: todayKey(), m: {} };
+  return folds.m;
+}
+function foldSet(key, v) {
+  const m = foldsNow();
+  if (v) m[key] = v; else delete m[key];
+  try { localStorage.setItem(FOLDS_KEY, JSON.stringify(folds)); } catch (e) { /* запомним до закрытия приложения */ }
+}
+function foldOf(x, k) {
+  if (!x.items.length) return false;
+  const key = foldKey(x, k), open = x.items.filter((h) => !habitClosed(h, k)).map((h) => h.id), all = !open.length;
+  if (all && foldSeen[key] === false) {
+    foldWait[key] = Date.now() + FOLD_WAIT;
+    clearTimeout(foldTimer);
+    foldTimer = setTimeout(foldTick, FOLD_WAIT + 50);
+  } else if (!all) delete foldWait[key];
+  foldSeen[key] = all;
+  const v = foldsNow()[key];
+  if (v === 1) return false;
+  if (Array.isArray(v)) {
+    if (open.every((id) => v.includes(id))) {
+      if (open.length !== v.length) foldSet(key, open); // выполненное убираем: отменят отметку — раздел откроется
+      return true;
+    }
+    foldSet(key, null);
+  }
+  return all && !(foldWait[key] > Date.now());
+}
+function foldToggle(id) {
+  const k = ui.day, x = tapeSections(k).find((q) => (q.p ? q.p.id : '') === id);
+  if (!x) return;
+  const key = foldKey(x, k), open = x.items.filter((h) => !habitClosed(h, k)).map((h) => h.id);
+  const was = foldOf(x, k);
+  delete foldWait[key];
+  if (was) foldSet(key, open.length ? null : 1); else foldSet(key, open);
+  tapePaint();
+  const b = [...document.querySelectorAll('#tape .tp-fold')].find((el) => el.dataset.v === id);
+  if (b) b.focus({ preventScroll: true });
+}
+// Обновить ленту так, чтобы экран не прыгнул: верхняя видимая строка остаётся на месте.
+// Если её спрятали вместе с разделом, показываем заголовок этого раздела
+function tapePaint() {
+  const el = $('#tape'), sc = $('#scroll');
+  if (!el) return;
+  const top = sc.getBoundingClientRect().top + 60, y = (n) => n.getBoundingClientRect().top;
+  const all = () => [...el.querySelectorAll('.tp-head,.sw')];
+  const name = (n) => (n.classList.contains('sw') ? 'd' + n.dataset.id : 'p' + n.dataset.part);
+  const old = all(), i = old.findIndex((n) => n.getBoundingClientRect().bottom > top);
+  const mark = y(el) < top && i >= 0 ? old[i] : null; // лента ещё не ушла под верхний край — двигать нечего
+  const head = mark && old.slice(0, i + 1).reverse().find((n) => n.classList.contains('tp-head'));
+  const at = mark && { name: name(mark), y: y(mark), head: head && name(head) };
+  el.innerHTML = tapeHtml(ui.day);
+  if (!at) return;
+  const same = all().find((n) => name(n) === at.name), h = all().find((n) => name(n) === at.head);
+  if (same) sc.scrollTop += y(same) - at.y;
+  else if (h && y(h) < top) sc.scrollTop += y(h) - top;
+}
+// Свернуть выполненные разделы. Пока строку держат или сдвигают, ждём
+function foldTick() {
+  clearTimeout(foldTimer);
+  const el = $('#tape');
+  if (!el || document.hidden) return;
+  if (el.querySelector('.drag,.open,:active')) { foldTimer = setTimeout(foldTick, 500); return; }
+  tapePaint();
+}
+const foldBtn = (x, k, name) => (x.items.length ? `<button class="tp-fold ${foldOf(x, k) ? 'off' : ''}" data-action="fold" data-v="${x.p ? esc(x.p.id) : ''}" aria-expanded="${!foldOf(x, k)}" aria-label="${name}: показать дела">${ICON_CHEV}</button>` : '');
+
 function tapeHead(x, k) {
-  if (!x.p) return x.items.length ? `<div class="tp-head"><div class="tp-title"><b>До ${x.to}</b></div></div>` : '';
+  if (!x.p) return x.items.length ? `<div class="tp-head" data-part=""><div class="tp-title"><b>До ${x.to}</b></div>${foldBtn(x, k, 'До ' + x.to)}</div>` : '';
   const done = x.items.filter((h) => isDone(h, k)).length;
   const total = x.items.filter((h) => isDone(h, k) || !habitClosed(h, k)).length; // пропущенные не считаем
   const name = esc(partFull(x.p)), state = !x.items.length ? 'дел нет' : !total ? 'пропущено' : `${done} из ${total}`;
   return `<div class="tp-head" data-part="${esc(x.p.id)}"><button class="tp-title" data-action="part-menu" data-v="${esc(x.p.id)}" aria-label="${name}: ${state}. Настроить"><b>${name}</b><span>${state}</span></button>
-    <button class="tp-add" data-action="new-habit" data-part="${esc(x.p.id)}" aria-label="Новое дело: ${name}">${ICON_PLUS}</button></div>`;
+    ${foldBtn(x, k, name)}<button class="tp-add" data-action="new-habit" data-part="${esc(x.p.id)}" aria-label="Новое дело: ${name}">${ICON_PLUS}</button></div>`;
 }
 let tapeClock = ''; // какое время сейчас показывает линия
 function tapeHtml(k) {
@@ -721,12 +800,12 @@ function tapeHtml(k) {
   const line = `<div class="tp-now" role="img" aria-label="Сейчас ${now}"><span>${now}</span></div>`;
   tapeClock = now;
   const sec = (x) => {
-    const rows = x.items.map((h) => tapeRow(h, k, x, now));
-    if (x.now) rows.splice(x.line, 0, line);
+    const fold = foldOf(x, k), rows = fold ? [] : x.items.map((h) => tapeRow(h, k, x, now));
+    if (x.now) rows.splice(fold ? 0 : x.line, 0, line); // линия видна и в свёрнутом разделе
     return `${tapeHead(x, k)}<div class="tp-list ${x.free ? 'free' : ''}">${rows.join('')}</div>`;
   };
   const tape = all.filter((x) => !x.free);
-  return `${all.filter((x) => x.free).map(sec).join('')}${tape.length ? `<div class="tape">${tape.map(sec).join('')}</div>` : ''}`;
+  return `${tape.length ? `<div class="tape">${tape.map(sec).join('')}</div>` : ''}${all.filter((x) => x.free).map(sec).join('')}`;
 }
 // Линия двигается сама. Пока строку держат, сдвигают или у неё открыта кнопка «Удалить», ленту не трогаем
 function tapeTick() {
@@ -806,16 +885,15 @@ function renderToday() {
   return `
     <div id="acc-slot">${accBannerHtml()}</div>
     <div class="hello">${avatarBtn()}<div class="hello-t" id="hello-t">${helloHtml()}</div>
-      <button class="pill" data-action="tab" data-tab="rewards"><span class="star">★</span>${fmtNum(balance())}</button></div>
+      ${fresh ? `<div id="steps-pill">${stepsPillHtml(k)}</div>` : `<button class="pill" data-action="tab" data-tab="rewards"><span class="star">★</span>${fmtNum(balance())}</button>`}</div>
     ${fresh ? '' : fact}
     ${install}
     <header class="lg-header day-head"><h1>${title}</h1>
       <button class="pill day-btn" data-action="day-open" aria-label="Выбрать день: ${fmtDayFull(k)}">${dt.getDate()} ${MONTHS[dt.getMonth()]}${ICON_CHEV}</button></header>
     ${!isToday ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
-    <div id="steps-slot">${stepsRowHtml(k)}</div>
+    ${fresh ? fact : `<div id="steps-slot">${stepsRowHtml(k)}</div>`}
     ${!fresh ? tilesHtml(k) : `${empty ? `<div class="card empty"><div class="e">${ico('cloudsun')}</div>${empty}</div>` : ''}
-    <div id="tape">${tapeHtml(k)}</div>
-    ${fact}`}`;
+    <div id="tape">${tapeHtml(k)}</div>`}`;
 }
 
 /* ----- Настройка раздела (нажатие на заголовок) ----- */
@@ -830,7 +908,7 @@ function partMenuHtml() {
   const item = (a, label, cls = '') => `<button class="menu-item ${cls}" data-action="${a}">${label}</button>`;
   return `
     <div class="menu-head"><div class="menu-title">${esc(partFull(p))}</div>
-      <div class="menu-sub">${!fresh ? (p.from ? `Открывается сама с ${p.from}` : 'Без времени') : p.from ? `В ленте с ${p.from}` : 'Без времени, стоит над лентой'}</div></div>
+      <div class="menu-sub">${!fresh ? (p.from ? `Открывается сама с ${p.from}` : 'Без времени') : p.from ? `В ленте с ${p.from}` : 'Без времени, стоит под лентой'}</div></div>
     <div class="menu-list">
       ${item('pt-add', 'Добавить дело')}
       ${n ? item('pt-all', `Отметить всё (${n})`) : ''}
@@ -870,7 +948,7 @@ function partFormHtml() {
     ${e.mode === 'name' ? '' : `<div class="group" style="margin-top:12px">
       <button class="set-row" data-action="pt-timed"><span class="ic">${ico('clock')}</span><span class="lbl">${isNewLook() ? 'Показывать в ленте' : 'Открывать по времени'}</span><span class="switch ${e.timed ? 'on' : ''}"></span></button>
       ${e.timed ? `<label class="cell">С какого времени<input id="pt-from" type="time" value="${e.from}"></label>` : ''}</div>
-      <div class="hint">${!isNewLook() ? (e.timed ? 'С этого времени плитка будет открываться сама, пока не начнётся следующая.' : 'Плитка не привязана ко времени.') : e.timed ? 'Раздел будет в ленте с этого времени до начала следующего.' : 'Раздел будет над лентой, без времени.'} Напоминания о делах не изменятся.</div>`}`;
+      <div class="hint">${!isNewLook() ? (e.timed ? 'С этого времени плитка будет открываться сама, пока не начнётся следующая.' : 'Плитка не привязана ко времени.') : e.timed ? 'Раздел будет в ленте с этого времени до начала следующего.' : 'Раздел будет под лентой, без времени.'} Напоминания о делах не изменятся.</div>`}`;
 }
 function savePartForm() {
   syncPartForm();
@@ -2786,6 +2864,11 @@ function stepsRowHtml(k) {
   // предлагаем подключить, только если сервер это умеет и шаги не отключали
   return acc && stp.got && stpErr !== 'old' && !stp.hide ? row('<b>Подключить шаги</b><span class="steps-w">Их считает айфон</span>') : '';
 }
+// В новом оформлении шаги стоят справа вверху, на месте очков
+function stepsPillHtml(k) {
+  const n = stepsOf(k);
+  return `<button class="pill steps-pill" data-action="steps-open" aria-label="Шаги, ${fmtDayFull(k)}: ${n === undefined ? 'нет данных' : fmtNum(n)}">${ico('shoe')}${n === undefined ? '—' : fmtNum(n)}</button>`;
+}
 function stepsCardHtml() {
   const t = todayKey(), n = stepsOf(t), on = stepsOn(), goal = stepsSaved().goal, at = (stepsRow(t) || {}).at;
   return `<div class="h-card" data-action="steps-open">
@@ -2878,6 +2961,7 @@ function openSteps(setup) {
 function stepsPaint() {
   const put = (el, html) => { if (el && el.stepsHtml !== html) { el.innerHTML = html; el.stepsHtml = html; } };
   put($('#steps-slot'), stepsRowHtml(ui.day));
+  put($('#steps-pill'), stepsPillHtml(ui.day));
   put($('#steps-card'), stepsCardHtml());
   const box = $('#steps-box');
   if (!box || (document.activeElement && document.activeElement.id === 'steps-goal')) return;
@@ -5195,6 +5279,7 @@ document.addEventListener('click', (ev) => {
       if (ui.tab === 'bp') { ui.tab = 'health'; ui.healthView = 'bp'; } else if (ui.tab === 'health') ui.healthView = 'main'; if (ui.tab === 'today') { ui.day = todayKey(); ui.part = null; } ui.spPicking = false; ui.sportView = 'main'; ui.planView = 'tasks'; showPage(); break;
     case 'pick-day': ui.day = el.dataset.day; ui.part = null; closeSheet(); render(); break;
     case 'part-pick': ui.part = el.dataset.v; render(); break;
+    case 'fold': foldToggle(el.dataset.v); break;
     case 'part-menu': openPartMenu(el.dataset.v); break;
     case 'pt-add': openHabitEditor(null, ui.pm); break;
     case 'pt-rename': openPartForm('name'); break;
