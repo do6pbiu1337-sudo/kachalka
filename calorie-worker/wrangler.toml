@@ -1,0 +1,8 @@
+name = "kachalka-calorie-ai"
+main = "worker.mjs"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+FOOD_AI_ORIGINS = "https://do6pbiu1337-sudo.github.io"
