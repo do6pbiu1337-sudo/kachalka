@@ -2370,7 +2370,8 @@ function renderHealth() {
               days: { день: [{ id, k: ключ еды, n: название своей еды, kc: ккал за одну порцию, q: сколько порций,
                                g: граммы, c: ккал на 100 г }] } }
    Запись в граммах: kc — калории за весь вес, q всегда 1. Если g и c потеряются в старой версии, сумма останется верной.
-   Калории хранятся в самой записи, поэтому при изменении списка прошлые дни не меняются. Очков за еду нет. */
+   Калории хранятся в самой записи, поэтому при изменении списка прошлые дни не меняются.
+   В шаблоне по весу и записи по граммам macros — необязательные БЖУ на 100 г. Очков за еду нет. */
 const FOOD_MAXQ = 20, FOOD_MAXKC = 5000, FOOD_MAXG = 5000, FOOD_MAXPER = 900, FOOD_NAME = 40, FOOD_GOAL = [1000, 6000], FOOD_TOP = 12;
 // Что показать сверху, пока своей истории мало
 const FOOD_START = ['coffeemilk', 'teasugar', 'egg', 'cheesebread', 'oat', 'banana', 'apple', 'borsch', 'chicken', 'buckwheat', 'pelmeni', 'candy', 'bread', 'cutlet', 'pasta', 'vegsalad', 'yogurt', 'potato', 'kefir', 'cookie', 'sausage', 'rice', 'curd', 'orange'];
@@ -2395,6 +2396,16 @@ const food1 = (v) => Math.round(v * 10) / 10; // один знак после з
 const foodOkPer = (v) => Number.isFinite(v) && v >= 0 && v <= FOOD_MAXPER;
 const foodOkG = (v) => Number.isFinite(v) && v > 0 && v <= FOOD_MAXG;
 const foodGramKc = (g, c) => Math.round(g * c / 100);
+const FOOD_MACROS = { protein: 'Белки', fat: 'Жиры', carbs: 'Углеводы' };
+function foodMacros(values) {
+  if (!values) return null;
+  const keys = Object.keys(FOOD_MACROS);
+  const amounts = keys.map((key) => values[key]);
+  if (!amounts.every((v) => Number.isFinite(v) && v >= 0 && v <= 100) || amounts.reduce((a, b) => a + b, 0) > 100.2) return null;
+  return Object.fromEntries(keys.map((key) => [key, food1(values[key])]));
+}
+const foodMacrosText = (macros, g) => Object.entries({ protein: 'Б', fat: 'Ж', carbs: 'У' })
+  .map(([key, label]) => `${label} ${foodQ(food1(macros[key] * g / 100))} г`).join(' · ');
 function defaultFood() { return { goal: 0, my: [], per: {}, days: {} }; }
 function cleanFood(x) {
   x = x && typeof x === 'object' ? x : {};
@@ -2403,7 +2414,10 @@ function cleanFood(x) {
   const name = (v) => (typeof v === 'string' ? v.trim().slice(0, FOOD_NAME) : '');
   const seen = new Set();
   const my = (Array.isArray(x.my) ? x.my : []).filter((m) => m && okId(m.id) && name(m.n) && okKc(m.kc) && !seen.has(m.id) && seen.add(m.id))
-    .map((m) => (m.w && foodOkPer(m.kc) ? { id: m.id, n: name(m.n), kc: food1(m.kc), w: 1 } : { id: m.id, n: name(m.n), kc: Math.round(m.kc) }));
+    .map((m) => {
+      const w = m.w && foodOkPer(m.kc), macros = w && foodMacros(m.macros);
+      return { id: m.id, n: name(m.n), kc: w ? food1(m.kc) : Math.round(m.kc), ...(w ? { w: 1 } : {}), ...(macros ? { macros } : {}) };
+    });
   const per = {};
   Object.entries(x.per && typeof x.per === 'object' ? x.per : {}).forEach(([k, v]) => { if (okId(k) && foodOkPer(v)) per[k] = food1(v); });
   const days = {};
@@ -2414,7 +2428,8 @@ function cleanFood(x) {
       const id = okId(e.id) && !ids.has(e.id) ? e.id : uid();
       ids.add(id);
       const gr = e.q === 1 && foodOkG(e.g) && foodOkPer(e.c) && Math.abs(e.kc - e.g * e.c / 100) <= 1 ? { g: e.g, c: e.c } : {};
-      return { id, k: e.k, ...(name(e.n) ? { n: name(e.n) } : {}), kc: Math.round(e.kc), q: clampN(Math.round(e.q * 2) / 2, 0.5, FOOD_MAXQ), ...gr };
+      const macros = gr.g && foodMacros(e.macros);
+      return { id, k: e.k, ...(name(e.n) ? { n: name(e.n) } : {}), kc: Math.round(e.kc), q: clampN(Math.round(e.q * 2) / 2, 0.5, FOOD_MAXQ), ...gr, ...(macros ? { macros } : {}) };
     });
     if (ok.length) days[d] = ok;
   });
@@ -2424,7 +2439,7 @@ function cleanFood(x) {
 const foodDay = (d) => S.food.days[d] || [];
 const foodSum = (d) => Math.round(foodDay(d).reduce((s, e) => s + e.kc * e.q, 0));
 const foodQ = (q) => String(q).replace('.', ',');
-const foodMy = () => S.food.my.map((m) => ({ k: m.id, n: m.n, u: 'порция', note: '', g: 'my', syn: '', kc: m.kc, w: !!m.w, per: m.w ? m.kc : null }));
+const foodMy = () => S.food.my.map((m) => ({ k: m.id, n: m.n, u: 'порция', note: '', g: 'my', syn: '', kc: m.kc, w: !!m.w, per: m.w ? m.kc : null, macros: m.macros }));
 const foodItem = (k) => FOOD_MAP.get(k) || foodMy().find((x) => x.k === k);
 // Калории на 100 г: своё число с упаковки, а если его нет — из списка. null — считать по граммам нельзя
 const foodPer = (it) => (it.g !== 'my' && it.per !== null && S.food.per[it.k] !== undefined ? S.food.per[it.k] : it.per);
@@ -2543,6 +2558,7 @@ function foodBodyHtml() {
 // Новый поиск: список каждый раз начинается сверху, сразу под полем
 function foodFind(q) {
   ui.fa.q = q; ui.fa.picked = false;
+  foodAiReset();
   $('#fd-tip').hidden = !!q.trim();
   $('#fd-body').innerHTML = foodBodyHtml();
   const s = $('#sheet-root .sheet'); if (s) s.scrollTop = 0;
@@ -2558,6 +2574,8 @@ function openFood(d, back) { // back — вернуться к прежнему 
   ui.fa = was || { d, q: '', often: foodOften(), picked: false };
   foodSheet(`<div class="fd-top"><div class="sheet-head"><span class="en-gap"></span><div class="sheet-title fd-title">Добавить еду<span id="fd-sum">${foodSumText(d)}</span></div><button class="link strong" data-action="close-sheet">Готово</button></div>
     <div class="group"><input id="fd-search" class="field" type="search" placeholder="Найти еду" aria-label="Найти еду" autocomplete="off" autocorrect="off" enterkeyhint="search" value="${esc(ui.fa.q)}"></div></div>
+    <button id="fai-run" class="btn fd-ai-run" type="button" data-action="food-ai" ${ui.fa.q.trim() ? '' : 'hidden'}>Рассчитать с ИИ</button>
+    <div id="fai-status" class="fd-ai-status" aria-live="polite"></div><div id="fai-card"></div>
     <div class="hint fd-tip" id="fd-tip" ${ui.fa.q.trim() ? 'hidden' : ''}>Нажмите на еду — добавится порция. «−» и «+» меняют её на половину. «г» — ввести вес в граммах.</div>
     <div id="fd-body" class="${ui.fa.kb ? 'kb' : ''}">${foodBodyHtml()}</div>`, true);
   if (!was) return;
@@ -2574,14 +2592,130 @@ function foodAdd(k) {
   if (f && f.value) { ui.fa.picked = true; f.blur(); }
 }
 
+/* Оценка КБЖУ по названию. Вес и дневник остаются на устройстве. */
+const FOOD_AI_ACCESS = 'kachalka.food-ai.access';
+const FOOD_AI_QUERY_MAX = 180;
+let foodAiRequest = null;
+function foodAiReset() {
+  foodAiRequest?.abort();
+  foodAiRequest = null;
+  $('#fai-card').replaceChildren();
+  $('#fai-status').textContent = '';
+  const button = $('#fai-run');
+  button.disabled = false;
+  button.hidden = !ui.fa.q.trim();
+}
+function foodAiAccess(token) {
+  try {
+    if (token === undefined) return sessionStorage.getItem(FOOD_AI_ACCESS) || '';
+    if (token) sessionStorage.setItem(FOOD_AI_ACCESS, token);
+    else sessionStorage.removeItem(FOOD_AI_ACCESS);
+  } catch { /* Ручной ввод и текущий запрос доступны без хранилища. */ }
+  return '';
+}
+function foodAiAskAccess(card) {
+  card.innerHTML = `<div class="group fd-ai-access"><label class="cell">Код доступа к ИИ<input id="fai-access" type="password" autocomplete="off" maxlength="128"></label>
+    <button type="button" class="btn plain" data-action="food-ai">Продолжить</button></div>`;
+  $('#fai-access').focus();
+}
+function foodMacroInputs(macros, cells = false) {
+  return Object.entries(FOOD_MACROS).map(([key, label]) => `<label class="${cells ? 'cell' : ''}">${label}, г<input id="fm-${key}" type="text" inputmode="decimal" autocomplete="off" placeholder="—" value="${esc(macros ? foodQ(macros[key]) : '')}"></label>`).join('');
+}
+function foodReadMacros() {
+  const keys = Object.keys(FOOD_MACROS);
+  if (keys.every((key) => !$(`#fm-${key}`)?.value.trim())) return { macros: null, err: '' };
+  const macros = foodMacros(Object.fromEntries(keys.map((key) => [key, foodDec(`#fm-${key}`)])));
+  return { macros, err: macros ? '' : 'Введите белки, жиры и углеводы. Их сумма должна быть не больше 100 г на 100 г блюда.' };
+}
+function foodAiCard(card, name, result) {
+  card.innerHTML = `<div class="group fd-ai-card"><div class="fd-ai-heading"><b>${esc(name)}</b>${result ? '<span>Оценка ИИ</span>' : ''}</div>
+    <div class="fd-ai-values"><label>Ккал<input id="fai-kcal" type="text" inputmode="decimal" autocomplete="off" placeholder="—" value="${result ? foodQ(result.kcal) : ''}"></label>${foodMacroInputs(result)}</div>
+    <div class="fd-ai-caption">Пищевая ценность на 100 г готового блюда</div>
+    <label class="cell fd-ai-weight">Вес порции, г<input id="fai-weight" type="text" inputmode="decimal" autocomplete="off" placeholder="сколько"></label>
+    <div class="fd-ai-portion"><div>Калорийность порции</div><b id="fai-total" aria-live="polite">—</b></div>
+    <div class="fd-ai-caption" id="fai-macros-total"></div>
+    <label class="fd-ai-remember"><input id="fai-remember" type="checkbox">Сохранить в «Свою еду»</label>
+    <button type="button" class="btn primary" data-action="food-ai-save">Добавить в дневник</button></div>`;
+}
+async function foodAiEstimate() {
+  const name = ui.fa?.q.trim().slice(0, FOOD_AI_QUERY_MAX), card = $('#fai-card'), status = $('#fai-status'), button = $('#fai-run');
+  if (!name || !card || button.disabled) return;
+  const endpoint = $('meta[name="food-ai-endpoint"]')?.content;
+  if (!endpoint) {
+    status.textContent = 'ИИ пока не подключён. Можно заполнить поля вручную.';
+    if (!$('#fai-kcal')) foodAiCard(card, name);
+    return;
+  }
+  const entered = $('#fai-access'), token = entered?.value.trim() || foodAiAccess();
+  if (!token) { if (!entered) foodAiAskAccess(card); return; }
+  document.activeElement?.blur();
+  const request = new AbortController(), timeout = setTimeout(() => request.abort(), 20000);
+  foodAiRequest = request;
+  const active = () => card.isConnected && foodAiRequest === request;
+  button.disabled = true;
+  const continueButton = card.querySelector('button[data-action="food-ai"]');
+  if (continueButton) continueButton.disabled = true;
+  status.textContent = 'Считаю КБЖУ…';
+  try {
+    const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ name }), signal: request.signal });
+    if (!active()) return;
+    if (response.status === 401) {
+      foodAiAccess('');
+      status.textContent = 'Проверьте код доступа к ИИ.';
+      foodAiAskAccess(card);
+      return;
+    }
+    if (!response.ok) throw new Error(String(response.status));
+    const result = await response.json();
+    if (!active()) return;
+    const macros = foodMacros(result);
+    if (!macros || !foodOkPer(result.kcal)) throw new Error('format');
+    foodAiAccess(token);
+    status.textContent = '';
+    foodAiCard(card, name, { kcal: food1(result.kcal), ...macros });
+  } catch (error) {
+    if (!active()) return;
+    const message = { 429: 'Лимит ИИ исчерпан. Попробуйте позже.', 422: 'Не получилось оценить блюдо по этому названию.' }[error.message] || 'ИИ сейчас недоступен.';
+    status.textContent = `${message} Можно заполнить поля вручную.`;
+    if (!$('#fai-kcal')) foodAiCard(card, name);
+  } finally {
+    clearTimeout(timeout);
+    if (active()) { button.disabled = false; foodAiRequest = null; }
+  }
+}
+function foodAiValues() {
+  const x = foodGrams('#fai-weight', '#fai-kcal'), { macros, err } = foodReadMacros();
+  return { ...x, macros, err: x.err || err };
+}
+function foodAiPreview() {
+  const x = foodAiValues();
+  $('#fai-total').textContent = x.err ? '—' : foodKc(x.kc);
+  $('#fai-macros-total').textContent = !x.err && x.macros ? foodMacrosText(x.macros, x.g) : '';
+}
+function foodAiSave() {
+  const name = ui.fa.q.trim().slice(0, FOOD_NAME), d = ui.fa.d, x = foodAiValues();
+  if (!name || x.err) { toast(x.err || 'Введите название'); return; }
+  const remember = $('#fai-remember').checked;
+  if (remember && S.food.my.some((m) => m.n.toLowerCase() === name.toLowerCase())) {
+    toast('Такая еда уже есть. Снимите галочку, чтобы записать только порцию.');
+    return;
+  }
+  const id = (remember ? 'my-' : 'meal-') + uid();
+  if (remember) S.food.my.push({ id, n: name, kc: x.c, w: 1, ...(x.macros ? { macros: x.macros } : {}) });
+  foodPutGrams(d, { k: id, n: name, g: 'my' }, x);
+  foodSaved(d);
+  openFood(d);
+  toast(`Добавлено: ${name}, ${foodQ(x.g)} г`);
+}
+
 /* Еда по весу: граммы × ккал на 100 г */
 const foodDec = (id) => {
   const v = (($(id) || {}).value || '').replace(/\s/g, '').replace(',', '.');
   return /^\d+(\.\d*)?$/.test(v) ? food1(Number(v)) : NaN;
 };
 // Поля с весом есть в трёх окнах: «граммы», правка записи и новая своя еда
-function foodGrams() {
-  const g = foodDec('#fg-g'), c = foodDec($('#fg-c') ? '#fg-c' : '#fo-kc');
+function foodGrams(weight = '#fg-g', calories = $('#fg-c') ? '#fg-c' : '#fo-kc') {
+  const g = foodDec(weight), c = foodDec(calories);
   const err = !foodOkG(g) ? `Вес: больше 0 и до ${fmtNum(FOOD_MAXG)} г` : !foodOkPer(c) ? `Калории на 100 г: от 0 до ${FOOD_MAXPER}`
     : foodGramKc(g, c) > FOOD_MAXKC ? `В одной записи — до ${fmtNum(FOOD_MAXKC)} ккал` : '';
   return { g, c, kc: foodGramKc(g, c), err };
@@ -2590,14 +2724,16 @@ function foodGramsSum() {
   const el = $('#fg-sum');
   if (el) {
     const x = foodGrams();
-    el.innerHTML = x.err ? '<b class="dim">—</b><span>Введите вес и калории на 100 г</span>' : `<b>${foodKc(x.kc)}</b><span>${foodQ(x.g)} г × ${foodQ(x.c)} ккал на 100 г</span>`;
+    const { macros } = foodReadMacros();
+    el.innerHTML = x.err ? '<b class="dim">—</b><span>Введите вес и калории на 100 г</span>' : `<b>${foodKc(x.kc)}</b><span>${foodQ(x.g)} г × ${foodQ(x.c)} ккал на 100 г</span>${macros ? `<span>${foodMacrosText(macros, x.g)}</span>` : ''}`;
   }
   const def = $('#fg-def');
   if (def) def.hidden = foodDec('#fg-c') === foodItem(ui.fg).per;
 }
 const foodGramsCell = (g) => `<label class="cell">Вес, г<input id="fg-g" type="text" inputmode="decimal" autocomplete="off" placeholder="сколько" value="${g}"></label>`;
-const foodGramsHtml = (g, c) => `<div class="group">${foodGramsCell(g)}
-      <label class="cell">Ккал на 100 г<input id="fg-c" type="text" inputmode="decimal" autocomplete="off" value="${foodQ(c)}"></label></div>
+const foodGramsHtml = (g, c, macros) => `<div class="group">${foodGramsCell(g)}
+      <label class="cell">Ккал на 100 г<input id="fg-c" type="text" inputmode="decimal" autocomplete="off" value="${foodQ(c)}"></label>
+      ${macros ? `<div class="fd-ai-caption">БЖУ на 100 г</div>${foodMacroInputs(macros, true)}` : ''}</div>
     <div id="fg-sum" class="fd-sum" aria-live="polite"></div>`;
 function foodWhat(it) {
   return `${it && it.what ? `Взвешивайте ${it.what}. ` : ''}${it && (it.g === 'drink' && it.k !== 'protein' || ['milk', 'kefir'].includes(it.k)) ? 'Если на упаковке указано «на 100 мл», введите это число, а вместо граммов — миллилитры. ' : ''}`;
@@ -2608,7 +2744,7 @@ function openFoodGrams(k) {
   foodKeep();
   ui.fg = k;
   foodSheet(`<div class="sheet-head"><button class="link" data-action="food-back">Отмена</button><div class="sheet-title">${esc(it.n)}</div><button class="link strong" data-action="food-gr-save">Добавить</button></div>
-    ${foodGramsHtml('', foodPer(it))}
+    ${foodGramsHtml('', foodPer(it), it.macros)}
     <div class="hint">${foodWhat(it)}Можно ввести калории с упаковки — они запомнятся для этой еды.</div>
     ${it.g === 'my' ? '' : `<button id="fg-def" class="pg-link fd-def" data-action="food-gr-def">Вернуть из списка: ${it.per} ккал</button>`}`, true);
   foodGramsSum();
@@ -2622,15 +2758,21 @@ function foodGramsDef() {
   $('#fg-c').value = foodQ(it.per);
   foodGramsSum();
 }
-const foodPutGrams = (d, it, x) => (S.food.days[d] ||= []).push({ id: uid(), k: it.k, ...(it.g === 'my' ? { n: it.n } : {}), kc: x.kc, q: 1, g: x.g, c: x.c });
+const foodPutGrams = (d, it, x) => (S.food.days[d] ||= []).push({ id: uid(), k: it.k, ...(it.g === 'my' ? { n: it.n } : {}), kc: x.kc, q: 1, g: x.g, c: x.c, ...(x.macros ? { macros: x.macros } : {}) });
 function saveFoodGrams() {
   const it = foodItem(ui.fg), x = foodGrams(), d = ui.fa.d;
   if (!it) return;
   if (x.err) { toast(x.err); return; }
-  if (it.g === 'my') S.food.my.find((m) => m.id === it.k).kc = x.c;
+  const { macros, err } = foodReadMacros();
+  if (err) { toast(err); return; }
+  if (it.g === 'my') {
+    const item = S.food.my.find((m) => m.id === it.k);
+    item.kc = x.c;
+    if (macros) item.macros = macros; else delete item.macros;
+  }
   else if (x.c === it.per) delete S.food.per[it.k];
   else S.food.per[it.k] = x.c;
-  foodPutGrams(d, it, x);
+  foodPutGrams(d, it, { ...x, macros });
   foodSaved(d);
   ui.fa.picked = !!ui.fa.q; // как после обычного добавления: следующий поиск начнётся заново
   openFood(d, true);
@@ -2639,9 +2781,9 @@ function saveFoodGrams() {
 
 /* Своя еда: название и калории на 100 г или за порцию */
 function ownFoodBox() {
-  const { id, w, v } = ui.fo;
+  const { id, w, v, macros } = ui.fo;
   return `<div class="group"><label class="cell">${w ? 'Ккал на 100 г' : 'Ккал за порцию'}<input id="fo-kc" type="text" inputmode="${w ? 'decimal' : 'numeric'}" autocomplete="off" placeholder="сколько" value="${esc(v[w ? 1 : 0])}"></label>
-      ${w && !id ? foodGramsCell(esc(ui.fo.g)) : ''}</div>
+      ${w && !id ? foodGramsCell(esc(ui.fo.g)) : ''}${w && macros ? `<div class="fd-ai-caption">БЖУ на 100 г</div>${foodMacroInputs(macros, true)}` : ''}</div>
     ${w && !id ? '<div id="fg-sum" class="fd-sum" aria-live="polite"></div>' : ''}
     <div class="hint">${id ? 'Прошлые записи не изменятся.' : w ? 'Калории на 100 г написаны на упаковке. В следующий раз понадобится только вес. Если указано «на 100 мл», вводите миллилитры.' : 'Добавится одна порция. В следующий раз вводить ничего не нужно.'}</div>`;
 }
@@ -2649,6 +2791,7 @@ function ownFoodMode(w) {
   const fo = ui.fo;
   if (fo.w === w) return;
   fo.v[fo.w ? 1 : 0] = $('#fo-kc').value;
+  if (fo.w && fo.macros) fo.macros = Object.fromEntries(Object.keys(FOOD_MACROS).map((key) => [key, $(`#fm-${key}`).value]));
   if ($('#fg-g')) fo.g = $('#fg-g').value;
   fo.w = w;
   document.querySelectorAll('#fo-mode button').forEach((b) => { const on = (b.dataset.v === '1') === w; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
@@ -2660,7 +2803,7 @@ function openOwnFood(k) {
   foodKeep();
   const w = m ? !!m.w : true;
   ui.fg = '';
-  ui.fo = { id: m ? m.id : '', d: ui.fa.d, w, g: '', v: m ? (w ? ['', foodQ(m.kc)] : [String(m.kc), '']) : ['', ''] };
+  ui.fo = { id: m ? m.id : '', d: ui.fa.d, w, g: '', macros: m?.macros, v: m ? (w ? ['', foodQ(m.kc)] : [String(m.kc), '']) : ['', ''] };
   foodSheet(`<div class="sheet-head"><button class="link" data-action="food-back">Отмена</button><div class="sheet-title">Своя еда</div><button class="link strong" data-action="food-own-save">Готово</button></div>
     <div class="group"><input id="fo-name" class="field" placeholder="Название" aria-label="Название" maxlength="${FOOD_NAME}" value="${esc(m ? m.n : ui.fa.q.trim().slice(0, FOOD_NAME))}"></div>
     <div class="seg fd-mode" id="fo-mode">${[[1, 'На 100 г'], [0, 'На порцию']].map(([v, t]) => `<button class="${w === !!v ? 'on' : ''}" data-action="food-own-mode" data-v="${v}" aria-pressed="${w === !!v}">${t}</button>`).join('')}</div>
@@ -2676,11 +2819,14 @@ function saveOwnFood() {
   if (w && !foodOkPer(kc)) { toast(`Калории на 100 г: от 0 до ${FOOD_MAXPER}`); return; }
   if (x && x.err) { toast(x.err); return; }
   if (!w && !(kc >= 0 && kc <= FOOD_MAXKC)) { toast(`Калории: от 0 до ${fmtNum(FOOD_MAXKC)}`); return; }
+  const { macros, err } = foodReadMacros();
+  if (err) { toast(err); return; }
   if (S.food.my.some((o) => o.id !== id && o.n.toLowerCase() === n.toLowerCase())) { toast('Такая еда уже есть'); return; }
   if (id) {
     const m = S.food.my.find((o) => o.id === id);
     Object.assign(m, { n, kc });
     if (w) m.w = 1; else delete m.w;
+    if (macros) m.macros = macros; else delete m.macros;
   } else {
     const m = { id: 'my-' + uid(), n, kc, ...(w ? { w: 1 } : {}) };
     S.food.my.push(m);
@@ -2698,7 +2844,7 @@ function openFoodEdit(d, id) {
   ui.fe = { d, id, day: !!$('#fd-day') };
   ui.fg = '';
   foodSheet(`<div id="fd-edit" class="sheet-head"><button class="link" data-action="food-edit-end">Отмена</button><div class="sheet-title">${esc(foodName(e))}</div><button class="link strong" data-action="food-edit-save">Готово</button></div>
-    ${e.g ? foodGramsHtml(foodQ(e.g), e.c) : `<div class="group"><label class="cell">Ккал за 1 ${{ порция: 'порцию', тарелка: 'тарелку', чашка: 'чашку', ложка: 'ложку', банка: 'банку', бутылка: 'бутылку', рюмка: 'рюмку', упаковка: 'упаковку' }[foodUnit(e.k, 1)] || foodUnit(e.k, 1)}<input id="fe-kc" type="text" inputmode="numeric" value="${e.kc}"></label></div>`}
+    ${e.g ? foodGramsHtml(foodQ(e.g), e.c, e.macros) : `<div class="group"><label class="cell">Ккал за 1 ${{ порция: 'порцию', тарелка: 'тарелку', чашка: 'чашку', ложка: 'ложку', банка: 'банку', бутылка: 'бутылку', рюмка: 'рюмку', упаковка: 'упаковку' }[foodUnit(e.k, 1)] || foodUnit(e.k, 1)}<input id="fe-kc" type="text" inputmode="numeric" value="${e.kc}"></label></div>`}
     <div class="hint">${e.g ? foodWhat(FOOD_MAP.get(e.k)) : ''}Изменится только эта запись.</div>
     <button class="danger-btn" data-action="food-del" data-d="${d}" data-id="${id}">Удалить запись</button>`, true);
   foodGramsSum();
@@ -2713,7 +2859,10 @@ function saveFoodEdit() {
   if (e && e.g) {
     const x = foodGrams();
     if (x.err) { toast(x.err); return; }
+    const { macros, err } = foodReadMacros();
+    if (err) { toast(err); return; }
     Object.assign(e, { g: x.g, c: x.c, kc: x.kc });
+    if (macros) e.macros = macros; else delete e.macros;
     foodSaved(d);
     foodEditEnd();
     return;
@@ -2729,7 +2878,7 @@ function saveFoodEdit() {
 function foodListHtml(d) {
   return `<div class="list hist-list">${foodDay(d).map((e) => `<div class="sw"><button class="sw-del" data-action="food-del" data-d="${d}" data-id="${e.id}" aria-label="Удалить: ${esc(foodName(e))}">${ico('trash')}<span>Удалить</span></button>
       <div class="row fd-e"><button class="fd-t" data-action="food-edit" data-d="${d}" data-id="${e.id}" aria-label="Исправить: ${esc(foodName(e))}"><b>${esc(foodName(e))}</b>
-        <span>${foodAmount(e)} ${foodKc(e.kc * e.q)}</span></button>${e.g ? '<span class="chev">›</span>' : foodStepper(d, e)}</div></div>`).join('')}</div>`;
+        <span>${foodAmount(e)} ${foodKc(e.kc * e.q)}</span><span>${e.macros ? foodMacrosText(e.macros, e.g) : 'БЖУ —'}</span></button>${e.g ? '<span class="chev">›</span>' : foodStepper(d, e)}</div></div>`).join('')}</div>`;
 }
 function foodDayHtml(d) {
   return `<div id="fd-day" class="sheet-head"><span class="en-gap"></span><div class="sheet-title fd-title">${fmtDayTitle(d)}<span>${foodDay(d).length ? foodKc(foodSum(d)) : 'Записей нет'}</span></div><button class="link strong" data-action="close-sheet">Готово</button></div>
@@ -5715,6 +5864,8 @@ document.addEventListener('click', (ev) => {
       confirmSheet({ emoji: 'warn', title: 'Отключить шаги?', text: 'Ключ перестанет работать, а шаги удалятся с сервера. Полученные шаги останутся в «Ежедневнике». Автоматизацию в «Быстрых командах» выключите сами.', ok: 'Отключить', danger: true }, () => { stepsDisconnect(); });
       break;
     case 'food-open': openFood(el.dataset.d); break;
+    case 'food-ai': foodAiEstimate(); break;
+    case 'food-ai-save': foodAiSave(); break;
     case 'food-add': foodAdd(el.dataset.k); break;
     case 'food-step': foodStep(el.dataset.d, id, Number(el.dataset.v)); break;
     case 'food-own': openOwnFood(el.dataset.k); break;
@@ -5894,6 +6045,11 @@ document.addEventListener('focusin', (ev) => {
   if (ui.fa.picked) { ev.target.value = ''; foodFind(''); }
 });
 document.addEventListener('input', (ev) => { if (ev.target.id === 'fd-search' && ui.fa) foodFind(ev.target.value); if (['fg-g', 'fg-c', 'fo-kc'].includes(ev.target.id)) foodGramsSum(); if (ev.target.id === 'en-search') enFilter(ev.target.value); if (ev.target.id === 'ex-search') { ui.exQuery = ev.target.value; filterExSearch(); } });
+document.addEventListener('input', ({ target }) => {
+  if (['fai-weight', 'fai-kcal'].includes(target.id) || target.id.startsWith('fm-')) {
+    if ($('#fai-total')) foodAiPreview(); else foodGramsSum();
+  }
+});
 
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 'tk-due') { const b = $('#tk-nodue'); if (b) b.hidden = !ev.target.value; }
@@ -5922,6 +6078,7 @@ document.addEventListener('keydown', (ev) => {
   if (ev.target.id === 'w-kg') { ev.preventDefault(); $('[data-action="w-save"]').click(); }
   if (['w-goal', 'food-goal', 'fd-search', 'steps-goal'].includes(ev.target.id)) { ev.preventDefault(); ev.target.blur(); }
   if (ev.target.id === 'fo-name') { ev.preventDefault(); $('#fo-kc').focus(); }
+  if (ev.target.id === 'fai-access') { ev.preventDefault(); foodAiEstimate(); }
   if (ev.target.id === 'fo-kc' && $('#fg-g')) { ev.preventDefault(); $('#fg-g').focus(); }
   else if (['fo-kc', 'fg-g', 'fg-c'].includes(ev.target.id)) { ev.preventDefault(); $('#sheet-root .sheet-head .strong').click(); }
   if (ev.target.id === 'fe-kc') { ev.preventDefault(); saveFoodEdit(); }
