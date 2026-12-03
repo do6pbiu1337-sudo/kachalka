@@ -1183,7 +1183,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 63</div>
+    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 64</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -2536,6 +2536,8 @@ function foodSearch(text) {
   }
   return [];
 }
+// Списки еды («Популярное», «Своя еда», «Весь список») с версии 64 не показываются: еда добавляется только через ИИ.
+// Функция оставлена, чтобы списки было легко вернуть
 function foodBodyHtml() {
   const rows = (list, own) => `<div class="group">${list.map((it) => foodRowHtml(it, own)).join('')}</div>`;
   const text = ui.fa.q.trim();
@@ -2560,8 +2562,6 @@ function foodBodyHtml() {
 function foodFind(q) {
   ui.fa.q = q; ui.fa.picked = false;
   foodAiReset();
-  $('#fd-tip').hidden = !!q.trim();
-  $('#fd-body').innerHTML = foodBodyHtml();
   const s = $('#sheet-root .sheet'); if (s) s.scrollTop = 0;
 }
 // Запомнить место в списке перед переходом в другое окно
@@ -2574,11 +2574,10 @@ function openFood(d, back) { // back — вернуться к прежнему 
   const was = back && ui.fa && ui.fa.d === d ? ui.fa : null;
   ui.fa = was || { d, q: '', often: foodOften(), picked: false };
   foodSheet(`<div class="fd-top"><div class="sheet-head"><span class="en-gap"></span><div class="sheet-title fd-title">Добавить еду<span id="fd-sum">${foodSumText(d)}</span></div><button class="link strong" data-action="close-sheet">Готово</button></div>
-    <div class="group"><input id="fd-search" class="field" type="search" placeholder="Найти еду" aria-label="Найти еду" autocomplete="off" autocorrect="off" enterkeyhint="search" value="${esc(ui.fa.q)}"></div></div>
+    <div class="group"><input id="fd-search" class="field" type="search" placeholder="Что съели? Например, плов" aria-label="Что съели" autocomplete="off" autocorrect="off" enterkeyhint="go" value="${esc(ui.fa.q)}"></div></div>
     <div class="fd-ai"><button id="fai-run" class="btn fd-ai-run" type="button" data-action="food-ai" ${ui.fa.q.trim() ? '' : 'hidden'}>Рассчитать с ИИ</button>
     <div id="fai-status" class="fd-ai-status" aria-live="polite"></div><div id="fai-card"></div></div>
-    <div class="hint fd-tip" id="fd-tip" ${ui.fa.q.trim() ? 'hidden' : ''}>Нажмите на еду — добавится порция. «−» и «+» меняют её на половину. «г» — ввести вес в граммах.</div>
-    <div id="fd-body" class="${ui.fa.kb ? 'kb' : ''}">${foodBodyHtml()}</div>`, true);
+    <div id="fd-body" class="${ui.fa.kb ? 'kb' : ''}"></div>`, true);
   if (!was) return;
   document.querySelectorAll('#fd-body .fd-g').forEach((x, i) => { x.open = !!(was.open || [])[i]; });
   $('#sheet-root .sheet').scrollTop = was.top || 0;
@@ -2664,7 +2663,6 @@ function foodAiCard(card, q, result) {
     <div class="fd-ai-portion"><div>Калорийность порции</div><b id="fai-total" aria-live="polite">—</b></div>
     <div class="fd-ai-caption" id="fai-macros-total"></div>
     <div class="fd-ai-check" id="fai-check" aria-live="polite"></div>
-    <label class="fd-ai-remember"><input id="fai-remember" type="checkbox">Сохранить в «Свою еду»</label>
     <button type="button" class="btn primary" data-action="food-ai-save">Добавить в дневник</button></div>`;
   foodAiPreview();
 }
@@ -2721,7 +2719,7 @@ function foodAiPreview() {
 function foodAiSave() {
   const q = ui.fa.q.trim().slice(0, FOOD_NAME), name = q.charAt(0).toUpperCase() + q.slice(1), d = ui.fa.d, x = foodAiValues();
   if (!name || x.err) { toast(x.err || 'Введите название'); return; }
-  const remember = $('#fai-remember').checked;
+  const remember = !!$('#fai-remember')?.checked;
   if (remember && S.food.my.some((m) => m.n.toLowerCase() === name.toLowerCase())) {
     toast('Такая еда уже есть. Снимите галочку, чтобы записать только порцию.');
     return;
@@ -6103,7 +6101,8 @@ document.addEventListener('keydown', (ev) => {
   if (ev.target.id === 'tk-name') { ev.preventDefault(); saveTask(); }
   if (ev.target.id === 'g-name') { ev.preventDefault(); saveGoal(); }
   if (ev.target.id === 'w-kg') { ev.preventDefault(); $('[data-action="w-save"]').click(); }
-  if (['w-goal', 'food-goal', 'fd-search', 'steps-goal'].includes(ev.target.id)) { ev.preventDefault(); ev.target.blur(); }
+  if (['w-goal', 'food-goal', 'steps-goal'].includes(ev.target.id)) { ev.preventDefault(); ev.target.blur(); }
+  if (ev.target.id === 'fd-search') { ev.preventDefault(); ev.target.blur(); if (ev.target.value.trim()) foodAiEstimate(); }
   if (ev.target.id === 'fo-name') { ev.preventDefault(); $('#fo-kc').focus(); }
   if (ev.target.id === 'fo-kc' && $('#fg-g')) { ev.preventDefault(); $('#fg-g').focus(); }
   else if (['fo-kc', 'fg-g', 'fg-c'].includes(ev.target.id)) { ev.preventDefault(); $('#sheet-root .sheet-head .strong').click(); }
