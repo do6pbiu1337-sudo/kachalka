@@ -1255,6 +1255,13 @@ html[data-theme="night"] .fd-top{background:var(--sheet)}
 .fd-ai-basis{margin:-2px 0 8px;font-size:14px;line-height:1.35;color:var(--text2)}
 .fd-ai-check{font-size:14px;line-height:1.35;color:var(--text)}
 .fd-ai-check:empty{display:none}
+.fd-ai-items{display:grid;gap:8px}
+.fd-ai-item{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fd-ai-item>div{min-width:0;display:flex;flex-direction:column;gap:1px}
+.fd-ai-item span{font-size:15px}
+.fd-ai-item small{font-size:12px;line-height:1.3;color:var(--text2);overflow-wrap:anywhere}
+.fd-ai-item label{flex:none;display:flex;align-items:center;gap:4px;font-size:13px;color:var(--text2)}
+.fd-ai-item input{width:54px;padding:4px;border-radius:8px;background:var(--fill);color:var(--text);text-align:center;font-size:16px}
 
 /* ---------- версия 55: лента дня ---------- */
 html[data-theme="night"][data-skin="tape"]{

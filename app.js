@@ -1183,7 +1183,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 61</div>
+    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 62</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -2599,6 +2599,7 @@ let foodAiRequest = null;
 function foodAiReset() {
   foodAiRequest?.abort();
   foodAiRequest = null;
+  foodAiItems = null;
   $('#fai-card').replaceChildren();
   $('#fai-status').textContent = '';
   const button = $('#fai-run');
@@ -2616,9 +2617,45 @@ function foodReadMacros() {
   const macros = foodMacros(Object.fromEntries(keys.map((key) => [key, foodDec(`#fm-${key}`)])));
   return { macros, err: macros ? '' : 'Введите белки, жиры и углеводы. Их сумма должна быть не больше 100 г на 100 г блюда.' };
 }
+// Состав блюда от сервера: продукты с граммами и числами на 100 г из справочника USDA
+let foodAiItems = null;
+const FOOD_AI_SRC = { usda: 'USDA', zero: '0 ккал', ai: 'оценка ИИ' };
+function foodAiParseItems(list) {
+  if (!Array.isArray(list) || !list.length || list.length > 8) return null;
+  const num = (v, max) => (v === null ? null : Number.isFinite(v) && v >= 0 && v <= max ? v : undefined);
+  const items = list.map((x) => {
+    const it = { name: typeof x?.name === 'string' ? x.name.trim().slice(0, 40) : '', g: Number(x?.g), kcal: num(x?.kcal, 900), protein: num(x?.protein, 100), fat: num(x?.fat, 100), carbs: num(x?.carbs, 100),
+      src: Object.hasOwn(FOOD_AI_SRC, x?.src) ? x.src : 'ai', usda: typeof x?.usda === 'string' ? x.usda.trim().slice(0, 160) : '' };
+    return it.name && it.g > 0 && it.g <= 100 && [it.kcal, it.protein, it.fat, it.carbs].every((v) => v !== undefined) ? it : null;
+  });
+  return items.every(Boolean) ? items : null;
+}
+function foodAiItemsHtml(items) {
+  return `<div class="fd-ai-items">${items.map((x, k) => `<div class="fd-ai-item"><div><span>${esc(x.name)}</span>
+    <small>${x.src === 'zero' ? 'без калорий' : `${x.kcal === null ? 'нет данных' : `${foodQ(x.kcal)} ккал на 100 г`} · ${x.src === 'usda' ? `USDA: ${esc(x.usda)}` : FOOD_AI_SRC[x.src]}`}</small></div>
+    <label><input class="fai-g" data-k="${k}" type="text" inputmode="decimal" autocomplete="off" value="${foodQ(x.g)}" aria-label="${esc(x.name)}, граммов">г</label></div>`).join('')}</div>
+    <div class="fd-ai-caption">Состав на 100 г блюда — граммы можно поправить. Числа продуктов: USDA FoodData Central.</div>`;
+}
+// Поменяли граммы продукта — пересчитываем КБЖУ на 100 г блюда
+function foodAiRecalc() {
+  if (!foodAiItems) return;
+  const sum = { kcal: 0, protein: 0, fat: 0, carbs: 0 };
+  let weight = 0;
+  document.querySelectorAll('.fai-g').forEach((input) => {
+    const x = foodAiItems[input.dataset.k], g = Number(input.value.trim().replace(',', '.'));
+    if (!x || x.kcal === null || !input.value.trim() || !(g >= 0 && g <= 1000)) return;
+    weight += g;
+    for (const key of Object.keys(sum)) sum[key] += (x[key] ?? 0) * g;
+  });
+  if (!weight) return;
+  $('#fai-kcal').value = foodQ(Math.round(sum.kcal / weight));
+  for (const key of Object.keys(FOOD_MACROS)) $(`#fm-${key}`).value = foodQ(food1(sum[key] / weight));
+}
 function foodAiCard(card, q, result) {
   const name = q.charAt(0).toUpperCase() + q.slice(1);
-  card.innerHTML = `<div class="group fd-ai-card"><div class="fd-ai-heading"><b>${esc(name)}</b>${result ? '<span>Оценка ИИ</span>' : ''}</div>${result?.basis ? `
+  foodAiItems = result?.items || null;
+  const tag = !result ? '' : !foodAiItems ? 'Оценка ИИ' : result.source === 'usda' ? 'По справочнику USDA' : 'USDA и оценка ИИ';
+  card.innerHTML = `<div class="group fd-ai-card"><div class="fd-ai-heading"><b>${esc(name)}</b>${tag ? `<span>${tag}</span>` : ''}</div>${foodAiItems ? foodAiItemsHtml(foodAiItems) : result?.basis ? `
     <div class="fd-ai-basis">За основу взято: ${esc(result.basis)}</div>` : ''}
     <div class="fd-ai-values"><label>Ккал<input id="fai-kcal" type="text" inputmode="decimal" autocomplete="off" placeholder="—" value="${result ? foodQ(result.kcal) : ''}"></label>${foodMacroInputs(result)}</div>
     <div class="fd-ai-caption">Пищевая ценность на 100 г готового блюда</div>
@@ -2644,7 +2681,7 @@ async function foodAiEstimate() {
   foodAiRequest = request;
   const active = () => card.isConnected && foodAiRequest === request;
   button.disabled = true;
-  status.textContent = 'Считаю КБЖУ… Иногда это занимает до полуминуты.';
+  status.textContent = 'Раскладываю блюдо на продукты и ищу их в справочнике… Обычно 5–15 секунд.';
   try {
     const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }), signal: request.signal });
     if (!active()) return;
@@ -2655,7 +2692,8 @@ async function foodAiEstimate() {
     if (!macros || !foodOkPer(result.kcal)) throw new Error('format');
     status.textContent = '';
     const basis = typeof result.basis === 'string' ? result.basis.trim().slice(0, 120) : '';
-    foodAiCard(card, name, { kcal: food1(result.kcal), ...macros, basis });
+    const items = foodAiParseItems(result.items), source = result.source === 'usda' ? 'usda' : 'mixed';
+    foodAiCard(card, name, { kcal: food1(result.kcal), ...macros, basis, ...(items ? { items, source } : {}) });
   } catch (error) {
     if (!active()) return;
     const message = { 429: 'Лимит ИИ исчерпан. Попробуйте позже.', 422: 'Не получилось оценить блюдо по этому названию.' }[error.message] || 'ИИ сейчас недоступен.';
@@ -6033,6 +6071,7 @@ document.addEventListener('focusin', (ev) => {
 });
 document.addEventListener('input', (ev) => { if (ev.target.id === 'fd-search' && ui.fa) foodFind(ev.target.value); if (['fg-g', 'fg-c', 'fo-kc'].includes(ev.target.id)) foodGramsSum(); if (ev.target.id === 'en-search') enFilter(ev.target.value); if (ev.target.id === 'ex-search') { ui.exQuery = ev.target.value; filterExSearch(); } });
 document.addEventListener('input', ({ target }) => {
+  if (target.classList.contains('fai-g')) { foodAiRecalc(); foodAiPreview(); return; }
   if (['fai-weight', 'fai-kcal'].includes(target.id) || target.id.startsWith('fm-')) {
     if ($('#fai-total')) foodAiPreview(); else foodGramsSum();
   }
