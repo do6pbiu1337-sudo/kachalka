@@ -1183,7 +1183,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 64</div>
+    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 65</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -2572,7 +2572,7 @@ function foodKeep() {
 }
 function openFood(d, back) { // back — вернуться к прежнему поиску и месту в списке
   const was = back && ui.fa && ui.fa.d === d ? ui.fa : null;
-  ui.fa = was || { d, q: '', often: foodOften(), picked: false };
+  ui.fa = was || { d, q: '', often: foodOften(), picked: false, fromDay: !!$('#fd-day') };
   foodSheet(`<div class="fd-top"><div class="sheet-head"><span class="en-gap"></span><div class="sheet-title fd-title">Добавить еду<span id="fd-sum">${foodSumText(d)}</span></div><button class="link strong" data-action="close-sheet">Готово</button></div>
     <div class="group"><input id="fd-search" class="field" type="search" placeholder="Что съели? Например, плов" aria-label="Что съели" autocomplete="off" autocorrect="off" enterkeyhint="go" value="${esc(ui.fa.q)}"></div></div>
     <div class="fd-ai"><button id="fai-run" class="btn fd-ai-run" type="button" data-action="food-ai" ${ui.fa.q.trim() ? '' : 'hidden'}>Рассчитать с ИИ</button>
@@ -2727,9 +2727,11 @@ function foodAiSave() {
   const id = (remember ? 'my-' : 'meal-') + uid();
   if (remember) S.food.my.push({ id, n: name, kc: x.c, w: 1, ...(x.macros ? { macros: x.macros } : {}) });
   foodPutGrams(d, { k: id, n: name, g: 'my' }, x);
+  const fromDay = ui.fa.fromDay;
   foodSaved(d);
-  openFood(d);
-  toast(`Добавлено: ${name}, ${foodQ(x.g)} г`);
+  // Окно не остаётся висеть: возвращаемся туда, откуда открыли, и показываем, что записалось
+  if (fromDay) foodSheet(foodDayHtml(d)); else closeSheet();
+  toast(`Добавлено: ${name}, ${foodQ(x.g)} г · ${foodKc(x.kc)}`);
 }
 
 /* Еда по весу: граммы × ккал на 100 г */
@@ -5498,6 +5500,87 @@ document.addEventListener('submit', (ev) => { if (ev.target.id === 'acc-form') {
   document.addEventListener('click', (e) => {
     if (Date.now() - block < 350 && !e.target.closest('.sw-del')) { e.stopPropagation(); e.preventDefault(); }
   }, true);
+})();
+
+/* Свайп вниз по окну — закрыть его, как нажатие на тёмный фон или «Отмена».
+   Работает, только когда окно прокручено до верха: иначе свайп просто листает содержимое. */
+(function swipeSheetDown() {
+  let st = null;
+  const scrolled = (el, sheet) => { for (let n = el; n && n !== sheet.parentElement; n = n.parentElement) if (n.scrollTop > 0) return true; return false; };
+  document.addEventListener('touchstart', (e) => {
+    st = null;
+    const sheet = e.target.closest('#sheet-root.show .sheet');
+    if (!sheet || e.touches.length > 1 || e.target.closest('.sw, .pt, input[type="range"]') || scrolled(e.target, sheet)) return;
+    const t = e.touches[0];
+    st = { sheet, x0: t.clientX, y0: t.clientY, t0: Date.now(), dy: 0, mode: null };
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!st) return;
+    const t = e.touches[0], dx = t.clientX - st.x0, dy = t.clientY - st.y0;
+    if (!st.mode) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      st.mode = dy > 0 && dy > Math.abs(dx) * 1.2 ? 'down' : 'no';
+      if (st.mode === 'down') st.sheet.style.transition = 'none'; // окно едет за пальцем без задержки
+    }
+    if (st.mode !== 'down') return;
+    if (e.cancelable) e.preventDefault();
+    st.dy = Math.max(0, dy);
+    st.sheet.style.transform = `translateY(${st.dy}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (!st || st.mode !== 'down') { st = null; return; }
+    const { sheet, dy, t0 } = st;
+    st = null;
+    // Закрываем, если протянули на четверть окна или быстро смахнули; иначе окно возвращается на место
+    const fast = dy > 40 && dy / Math.max(1, Date.now() - t0) > 0.6;
+    sheet.style.transition = '';
+    sheet.style.transform = '';
+    if (dy > sheet.offsetHeight * 0.25 || fast) closeSheet();
+  };
+  document.addEventListener('touchend', end);
+  document.addEventListener('touchcancel', end);
+})();
+
+/* Свайп вправо — «назад»: нажимает видимую кнопку «‹ …» в окне или на экране.
+   Если такой кнопки нет, ничего не происходит. На строках со свайпом «Удалить» и в полях ввода не срабатывает */
+(function swipeBack() {
+  let st = null;
+  const visible = (b) => b && b.offsetParent !== null && !b.disabled;
+  const backButton = () => {
+    const sheet = $('#sheet-root.show .sheet');
+    if (sheet) return [...sheet.querySelectorAll('.sheet-head .link')].find((b) => visible(b) && b.textContent.trim().startsWith('‹')) || null;
+    if ($('#sheet-root.open')) return null;
+    return [...document.querySelectorAll('.sub-header .back')].find(visible) || null;
+  };
+  // Полосы, которые сами листаются вбок, свайп «назад» не перехватывает
+  const sideScroll = (el) => {
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
+    }
+    return false;
+  };
+  document.addEventListener('touchstart', (e) => {
+    st = null;
+    if (e.touches.length > 1 || e.target.closest('.sw, .pt, input, textarea, select, [contenteditable]') || sideScroll(e.target)) return;
+    const t = e.touches[0];
+    st = { x0: t.clientX, y0: t.clientY, t0: Date.now(), dx: 0, mode: null };
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!st) return;
+    const t = e.touches[0], dx = t.clientX - st.x0, dy = t.clientY - st.y0;
+    if (!st.mode) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      st.mode = dx > 0 && dx > Math.abs(dy) * 1.5 ? 'back' : 'no';
+    }
+    if (st.mode === 'back') st.dx = dx;
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (!st || st.mode !== 'back') { st = null; return; }
+    const { dx, t0 } = st;
+    st = null;
+    if (dx > 80 || (dx > 40 && dx / Math.max(1, Date.now() - t0) > 0.5)) backButton()?.click();
+  });
+  document.addEventListener('touchcancel', () => { st = null; });
 })();
 
 /* Удержали плитку полсекунды — она приподнимается.
