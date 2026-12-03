@@ -1183,7 +1183,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 62</div>
+    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 63</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -2520,7 +2520,7 @@ function foodSearch(text) {
     : syn.some((x) => x.startsWith(w)) ? 3 : loose && [...name, ...syn].some((x) => form(w, x)) ? 4 : -1);
   const find = (loose, every) => {
     const out = [];
-    [...foodMy(), ...FOOD_LIST, ...FOOD_SIZES].forEach((it) => {
+    [...foodMy(), ...FOOD_LIST].forEach((it) => {
       const name = foodNorm(it.n), syn = foodNorm(it.syn);
       const got = words.map((w) => score(w, name, syn, loose)), hit = got.filter((v) => v >= 0);
       if (!hit.length || (every && hit.length < got.length)) return;
@@ -2544,14 +2544,15 @@ function foodBodyHtml() {
     return `${found.length ? rows(found) : '<div class="hint en-mid">Ничего не найдено</div>'}
       <button class="btn plain fd-new" data-action="food-own">${found.length ? 'Нет в списке? Добавить свою' : `Добавить «${esc(text.slice(0, FOOD_NAME))}»`}</button>`;
   }
-  const often = ui.fa.often.map(foodItem).filter(Boolean), my = foodMy();
+  const often = ui.fa.often.map(foodItem).filter((it) => it && it.g !== 'size'), my = foodMy();
   const pop = FOOD_START.filter((k) => !ui.fa.often.includes(k)).map(foodItem).filter(Boolean).slice(0, FOOD_TOP - often.length);
   const sec = (t, html) => `<div class="group-title">${t}</div>${html}`;
-  return `${often.length ? sec('Вы часто едите', rows(often)) : ''}
+  // Свёрнутый раздел: открывается нажатием, при каждом открытии окна снова свёрнут
+  const fold = (t, list, own) => `<details class="group fd-g fd-fold"><summary>${t}<span class="chev">›</span></summary>${list.map((it) => foodRowHtml(it, own)).join('')}</details>`;
+  return `${often.length ? fold('Вы часто едите', often) : ''}
     ${pop.length ? sec('Популярное', rows(pop)) : ''}
-    ${my.length ? sec('Своя еда', rows(my, true)) : ''}
+    ${my.length ? fold('Своя еда', my, true) : ''}
     <button class="btn plain fd-new" data-action="food-own">Добавить свою еду</button>
-    ${sec('Не знаю калории', rows(FOOD_SIZES))}
     ${sec('Весь список', FOOD_GROUPS.map(([g, t]) => `<details class="group fd-g"><summary>${t}<span class="chev">›</span></summary>${FOOD_LIST.filter((x) => x.g === g).map((it) => foodRowHtml(it)).join('')}</details>`).join(''))}
     <div class="hint">Калории примерные: они зависят от размера порции и рецепта.</div>`;
 }
@@ -2632,9 +2633,9 @@ function foodAiParseItems(list) {
 }
 function foodAiItemsHtml(items) {
   return `<div class="fd-ai-items">${items.map((x, k) => `<div class="fd-ai-item"><div><span>${esc(x.name)}</span>
-    <small>${x.src === 'zero' ? 'без калорий' : `${x.kcal === null ? 'нет данных' : `${foodQ(x.kcal)} ккал на 100 г`} · ${x.src === 'usda' ? `USDA: ${esc(x.usda)}` : FOOD_AI_SRC[x.src]}`}</small></div>
+    <small>${x.src === 'zero' ? 'без калорий' : `${x.kcal === null ? 'нет данных' : `${foodQ(x.kcal)} ккал на 100 г`}${x.src === 'ai' ? ' · оценка ИИ' : ''}`}</small></div>
     <label><input class="fai-g" data-k="${k}" type="text" inputmode="decimal" autocomplete="off" value="${foodQ(x.g)}" aria-label="${esc(x.name)}, граммов">г</label></div>`).join('')}</div>
-    <div class="fd-ai-caption">Состав на 100 г блюда — граммы можно поправить. Числа продуктов: USDA FoodData Central.</div>`;
+    <div class="fd-ai-caption">Состав на 100 г блюда — граммы можно поправить. Числа продуктов — из справочника USDA.</div>`;
 }
 // Поменяли граммы продукта — пересчитываем КБЖУ на 100 г блюда
 function foodAiRecalc() {

@@ -1215,6 +1215,7 @@ html:is([data-skin="light"],[data-skin="tape"]){--m-beer:#B26A00;--m-weed:#1F8A4
 .fd-g summary::-webkit-details-marker{display:none}
 .fd-g summary .chev{color:var(--text3);font-size:20px;transition:transform .15s}
 .fd-g[open] summary .chev{transform:rotate(90deg)}
+.fd-fold{margin-top:12px}
 
 /* ---------- версия 55: калории по граммам, поиск не прячется за клавиатурой ---------- */
 .sheet.fd-tall{height:100vh;height:100dvh;max-height:none;border-radius:0;padding-top:var(--safe-t)}
