@@ -1183,7 +1183,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 60</div>
+    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 61</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -2574,10 +2574,10 @@ function openFood(d, back) { // back — вернуться к прежнему 
   ui.fa = was || { d, q: '', often: foodOften(), picked: false };
   foodSheet(`<div class="fd-top"><div class="sheet-head"><span class="en-gap"></span><div class="sheet-title fd-title">Добавить еду<span id="fd-sum">${foodSumText(d)}</span></div><button class="link strong" data-action="close-sheet">Готово</button></div>
     <div class="group"><input id="fd-search" class="field" type="search" placeholder="Найти еду" aria-label="Найти еду" autocomplete="off" autocorrect="off" enterkeyhint="search" value="${esc(ui.fa.q)}"></div></div>
-    <div class="hint fd-tip" id="fd-tip" ${ui.fa.q.trim() ? 'hidden' : ''}>Нажмите на еду — добавится порция. «−» и «+» меняют её на половину. «г» — ввести вес в граммах.</div>
-    <div id="fd-body" class="${ui.fa.kb ? 'kb' : ''}">${foodBodyHtml()}</div>
     <div class="fd-ai"><button id="fai-run" class="btn fd-ai-run" type="button" data-action="food-ai" ${ui.fa.q.trim() ? '' : 'hidden'}>Рассчитать с ИИ</button>
-    <div id="fai-status" class="fd-ai-status" aria-live="polite"></div><div id="fai-card"></div></div>`, true);
+    <div id="fai-status" class="fd-ai-status" aria-live="polite"></div><div id="fai-card"></div></div>
+    <div class="hint fd-tip" id="fd-tip" ${ui.fa.q.trim() ? 'hidden' : ''}>Нажмите на еду — добавится порция. «−» и «+» меняют её на половину. «г» — ввести вес в граммах.</div>
+    <div id="fd-body" class="${ui.fa.kb ? 'kb' : ''}">${foodBodyHtml()}</div>`, true);
   if (!was) return;
   document.querySelectorAll('#fd-body .fd-g').forEach((x, i) => { x.open = !!(was.open || [])[i]; });
   $('#sheet-root .sheet').scrollTop = was.top || 0;
@@ -2605,22 +2605,8 @@ function foodAiReset() {
   button.disabled = false;
   button.hidden = !ui.fa.q.trim();
 }
-function foodAiAccess(token) {
-  try {
-    // Код хранится только на этом устройстве, отдельно от записей: в копии и синхронизацию не попадает
-    if (token === undefined) return localStorage.getItem(FOOD_AI_ACCESS) || sessionStorage.getItem(FOOD_AI_ACCESS) || '';
-    sessionStorage.removeItem(FOOD_AI_ACCESS);
-    if (token) localStorage.setItem(FOOD_AI_ACCESS, token);
-    else localStorage.removeItem(FOOD_AI_ACCESS);
-  } catch { /* Ручной ввод и текущий запрос доступны без хранилища. */ }
-  return '';
-}
-function foodAiAskAccess(card) {
-  card.innerHTML = `<div class="group fd-ai-access"><label class="cell">Код доступа к ИИ<input id="fai-access" type="password" autocomplete="off" maxlength="128"></label>
-    <button type="button" class="btn plain" data-action="food-ai">Продолжить</button></div>`;
-  $('#fai-access').focus({ preventScroll: true });
-  foodAiShow(card);
-}
+// Код доступа к ИИ больше не нужен: стираем тот, что могла сохранить версия 60
+try { localStorage.removeItem(FOOD_AI_ACCESS); sessionStorage.removeItem(FOOD_AI_ACCESS); } catch { /* хранилище недоступно */ }
 function foodMacroInputs(macros, cells = false) {
   return Object.entries(FOOD_MACROS).map(([key, label]) => `<label class="${cells ? 'cell' : ''}">${label}, г<input id="fm-${key}" type="text" inputmode="decimal" autocomplete="off" placeholder="—" value="${esc(macros ? foodQ(macros[key]) : '')}"></label>`).join('');
 }
@@ -2632,7 +2618,6 @@ function foodReadMacros() {
 }
 function foodAiCard(card, q, result) {
   const name = q.charAt(0).toUpperCase() + q.slice(1);
-  foodAiShow(card);
   card.innerHTML = `<div class="group fd-ai-card"><div class="fd-ai-heading"><b>${esc(name)}</b>${result ? '<span>Оценка ИИ</span>' : ''}</div>${result?.basis ? `
     <div class="fd-ai-basis">За основу взято: ${esc(result.basis)}</div>` : ''}
     <div class="fd-ai-values"><label>Ккал<input id="fai-kcal" type="text" inputmode="decimal" autocomplete="off" placeholder="—" value="${result ? foodQ(result.kcal) : ''}"></label>${foodMacroInputs(result)}</div>
@@ -2645,8 +2630,6 @@ function foodAiCard(card, q, result) {
     <button type="button" class="btn primary" data-action="food-ai-save">Добавить в дневник</button></div>`;
   foodAiPreview();
 }
-// Карточка стоит под списком: показываем её, не прокручивая лишнего
-const foodAiShow = (el) => requestAnimationFrame(() => el && el.isConnected && el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
 async function foodAiEstimate() {
   const name = ui.fa?.q.trim().slice(0, FOOD_AI_QUERY_MAX), card = $('#fai-card'), status = $('#fai-status'), button = $('#fai-run');
   if (!name || !card || button.disabled) return;
@@ -2656,32 +2639,20 @@ async function foodAiEstimate() {
     if (!$('#fai-kcal')) foodAiCard(card, name);
     return;
   }
-  const entered = $('#fai-access'), token = entered?.value.trim() || foodAiAccess();
-  if (!token) { if (!entered) foodAiAskAccess(card); return; }
   document.activeElement?.blur();
-  const request = new AbortController(), timeout = setTimeout(() => request.abort(), 30000);
+  const request = new AbortController(), timeout = setTimeout(() => request.abort(), 32000);
   foodAiRequest = request;
   const active = () => card.isConnected && foodAiRequest === request;
   button.disabled = true;
-  const continueButton = card.querySelector('button[data-action="food-ai"]');
-  if (continueButton) continueButton.disabled = true;
   status.textContent = 'Считаю КБЖУ… Иногда это занимает до полуминуты.';
-  foodAiShow(status);
   try {
-    const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ name }), signal: request.signal });
+    const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }), signal: request.signal });
     if (!active()) return;
-    if (response.status === 401) {
-      foodAiAccess('');
-      status.textContent = 'Проверьте код доступа к ИИ.';
-      foodAiAskAccess(card);
-      return;
-    }
     if (!response.ok) throw new Error(String(response.status));
     const result = await response.json();
     if (!active()) return;
     const macros = foodMacros(result);
     if (!macros || !foodOkPer(result.kcal)) throw new Error('format');
-    foodAiAccess(token);
     status.textContent = '';
     const basis = typeof result.basis === 'string' ? result.basis.trim().slice(0, 120) : '';
     foodAiCard(card, name, { kcal: food1(result.kcal), ...macros, basis });
@@ -6094,7 +6065,6 @@ document.addEventListener('keydown', (ev) => {
   if (ev.target.id === 'w-kg') { ev.preventDefault(); $('[data-action="w-save"]').click(); }
   if (['w-goal', 'food-goal', 'fd-search', 'steps-goal'].includes(ev.target.id)) { ev.preventDefault(); ev.target.blur(); }
   if (ev.target.id === 'fo-name') { ev.preventDefault(); $('#fo-kc').focus(); }
-  if (ev.target.id === 'fai-access') { ev.preventDefault(); foodAiEstimate(); }
   if (ev.target.id === 'fo-kc' && $('#fg-g')) { ev.preventDefault(); $('#fg-g').focus(); }
   else if (['fo-kc', 'fg-g', 'fg-c'].includes(ev.target.id)) { ev.preventDefault(); $('#sheet-root .sheet-head .strong').click(); }
   if (ev.target.id === 'fe-kc') { ev.preventDefault(); saveFoodEdit(); }

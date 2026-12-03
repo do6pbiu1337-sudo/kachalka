@@ -1217,7 +1217,8 @@ html:is([data-skin="light"],[data-skin="tape"]){--m-beer:#B26A00;--m-weed:#1F8A4
 .fd-g[open] summary .chev{transform:rotate(90deg)}
 
 /* ---------- версия 55: калории по граммам, поиск не прячется за клавиатурой ---------- */
-.sheet.fd-tall{height:92vh;height:92dvh}
+.sheet.fd-tall{height:100vh;height:100dvh;max-height:none;border-radius:0;padding-top:var(--safe-t)}
+html.ios-app .sheet.fd-tall{height:100vh}
 .fd-top{position:sticky;top:0;z-index:2;background:var(--bg);padding-bottom:6px}
 html[data-theme="night"] .fd-top{background:var(--sheet)}
 #fd-body.kb{padding-bottom:50vh}
@@ -1236,7 +1237,7 @@ html[data-theme="night"] .fd-top{background:var(--sheet)}
 .fd-ai-run[hidden],.fd-ai-status:empty{display:none}
 .fd-ai-run:disabled{opacity:.6}
 .fd-ai-status{padding:8px 4px;color:var(--text2);font-size:14px}
-.fd-ai-card,.fd-ai-access{margin:8px 0 16px;padding:14px;display:grid;gap:12px}
+.fd-ai-card{margin:8px 0 16px;padding:14px;display:grid;gap:12px}
 .fd-ai-card{font-variant-numeric:tabular-nums}
 .fd-ai-heading,.fd-ai-portion{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 10px}
 .fd-ai-heading b{overflow-wrap:anywhere}
@@ -1245,12 +1246,12 @@ html[data-theme="night"] .fd-top{background:var(--sheet)}
 .fd-ai-values label{display:flex;flex-direction:column-reverse;align-items:center;gap:4px;text-align:center;font-size:clamp(10px,3vw,13px)}
 .fd-ai-values input{width:100%;min-width:0;padding:4px;border-radius:8px;background:var(--fill);color:var(--text);text-align:center;font-size:20px;font-weight:650}
 .fd-ai-weight{padding:10px 0 0;border-top:1px solid var(--sep)}
-.fd-ai-weight input,.fd-ai-access input{min-width:0;width:min(130px,45%)}
+.fd-ai-weight input{min-width:0;width:min(130px,45%)}
 .fd-ai-portion b{font-size:23px;color:var(--accent)}
 .fd-ai-remember{display:flex;align-items:center;gap:8px;font-size:14px}
 .fd-ai-remember input{appearance:auto;width:18px;height:18px;accent-color:var(--accent)}
-.fd-ai-card .btn,.fd-ai-access .btn{margin:0}
-.fd-ai{margin-top:10px}
+.fd-ai-card .btn{margin:0}
+.fd-ai{margin:2px 0 4px}
 .fd-ai-basis{margin:-2px 0 8px;font-size:14px;line-height:1.35;color:var(--text2)}
 .fd-ai-check{font-size:14px;line-height:1.35;color:var(--text)}
 .fd-ai-check:empty{display:none}
