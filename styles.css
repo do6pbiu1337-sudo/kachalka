@@ -393,6 +393,15 @@ h1{font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:3
 .w-input{grid-template-columns:1fr}
 .w-input label{max-width:60%;margin:0 auto;width:100%}
 .bp-chart .goal{stroke:var(--green);stroke-width:1.5;stroke-dasharray:5 4}
+/* Сон */
+.sl-head{cursor:pointer}
+.sl-big b{font-size:40px}
+.bp-chart .sl-bar{fill:var(--bp-sys)}
+.bp-chart .sl-bar.low{fill:#FF9F0A}
+.bp-chart .ax.in{fill:#fff;font-weight:600}
+.bp-chart .ax.now{font-weight:700;fill:var(--text)}
+.sl-dur{text-align:center;font-size:17px;color:var(--text2);margin:14px 0 12px;min-height:34px}
+.sl-dur b{color:var(--text);font-size:28px}
 .goal-row .row-main .bar{height:5px;margin-top:6px}
 .goal-row .chev{color:var(--text3);font-size:20px}
 .step-row{min-height:54px;cursor:default}

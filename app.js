@@ -248,6 +248,7 @@ function defaultState() {
     ledger: [],
     bp: [],
     weight: [],
+    sleep: [],
     goals: [],
     tasks: [],
     workouts: [],
@@ -260,7 +261,7 @@ function defaultState() {
     ach: [],
     en: defaultEn(),
     food: defaultFood(),
-    settings: { theme: 'night', accent: 'aqua', design: 2, name: 'Босс', hideInstall: false, push: defaultPush(), bp: { remind: '' }, weight: defaultWeight(), sport: { rTime: '', rDays: [1, 3, 5], section: 'morning' } },
+    settings: { theme: 'night', accent: 'aqua', design: 2, name: 'Босс', hideInstall: false, push: defaultPush(), bp: { remind: '' }, weight: defaultWeight(), sleep: defaultSleep(), sport: { rTime: '', rDays: [1, 3, 5], section: 'morning' } },
   };
 }
 function defaultWeight() { return { goal: 0, goalStart: 0, rTime: '', rDay: 7 }; }
@@ -284,6 +285,7 @@ function normalize(data) {
   data.ach = Array.isArray(data.ach) ? data.ach : [];
   data.bp = Array.isArray(data.bp) ? data.bp : [];
   data.weight = Array.isArray(data.weight) ? data.weight : [];
+  data.sleep = cleanSleep(data.sleep);
   data.goals = Array.isArray(data.goals) ? data.goals : [];
   data.tasks = cleanTasks(data.tasks);
   data.en = cleanEn(data.en);
@@ -310,6 +312,7 @@ function normalize(data) {
   data.settings.push = { ...defaultPush(), ...p, quiet: { ...defaultPush().quiet, ...(p.quiet || {}) } };
   data.settings.bp = { remind: '', ...(data.settings.bp || {}) };
   data.settings.weight = { ...defaultWeight(), ...(data.settings.weight || {}) };
+  data.settings.sleep = { ...defaultSleep(), ...(data.settings.sleep || {}) };
   data.settings.sport = { rTime: '', rDays: [1, 3, 5], section: 'morning', ...(data.settings.sport || {}) };
   data.settings.collapsed = data.settings.collapsed || {};
   data.settings.skin = data.settings.skin || 'night';
@@ -1183,7 +1186,7 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 65</div>
+    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 66</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -2334,6 +2337,7 @@ function renderHealth() {
   const v = ui.healthView || 'main';
   if (v === 'bp') return renderBp();
   if (v === 'food') return renderFood();
+  if (v === 'sleep') return renderSleep();
   if (v === 'weight') {
     return `<header class="sub-header"><button class="link back" data-action="health-view" data-v="main">‹ Здоровье</button></header>
       <h1 class="sub-title">Вес</h1>${goalsHtml('weight')}`;
@@ -2357,8 +2361,16 @@ function renderHealth() {
         <div class="h-foot"><span class="h-sub">${w90.length > 1 ? `${wd > 0 ? '+' : wd < 0 ? '−' : ''}${fmtKg(Math.abs(wd))} кг за 3 мес.` : 'первая запись'}${goal ? ` · цель ${fmtKg(goal)}` : ''}</span></div>`
         : '<div class="h-val"><b class="dim">—</b><span>записей пока нет</span></div>'}
       <button class="btn primary h-add" data-action="w-new">Записать вес</button></div>`;
+  // сон
+  const sl = slSorted()[0], slAv = slAvg();
+  const slCard = `<div class="h-card" data-action="health-view" data-v="sleep">
+      <div class="h-top"><span class="h-ic">${ico('moon')}</span><span class="h-name">Сон</span><span class="h-when">${sl ? slDay(sl.d) : ''}</span><span class="chev">›</span></div>
+      ${sl ? `<div class="h-val"><b>${fmtSleep(slMin(sl.bed, sl.wake))}</b><span>${sl.bed} → ${sl.wake}</span></div>
+        <div class="h-foot"><span class="h-sub">${slAv ? `в среднем ${fmtSleep(slAv)} за неделю · ` : ''}цель ${fmtHours(S.settings.sleep.goal)} ч</span></div>`
+        : '<div class="h-val"><b class="dim">—</b><span>записей пока нет</span></div>'}
+      <button class="btn primary h-add" data-action="sl-new">Записать сон</button></div>`;
   return `<header class="lg-header"><div><div class="eyebrow">${WEEKDAYS[weekday(todayKey()) - 1]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>Здоровье</h1></div></header>
-    ${bpCrisisCard()}${bpCard}${wCard}${foodCardHtml()}<div id="steps-card">${stepsCardHtml()}</div>
+    ${bpCrisisCard()}${bpCard}${wCard}${slCard}${foodCardHtml()}<div id="steps-card">${stepsCardHtml()}</div>
     <div class="hint">Нажмите на карточку, чтобы открыть все записи, графики и настройки.</div>`;
 }
 
@@ -3340,6 +3352,141 @@ function setWeightGoal(raw) {
   ws.goal = g; ws.goalStart = wSorted()[0] ? wSorted()[0].kg : 0;
   save(); render(); toast(`🎯 Цель: ${fmtKg(g)} кг`);
 }
+
+/* ----- Сон -----
+   S.sleep = [{ id, d: день, когда проснулись 'ГГГГ-ММ-ДД', bed: 'ЧЧ:ММ' — лёг, wake: 'ЧЧ:ММ' — встал }]
+   Сколько спали, считается по времени: лёг в 23:40, встал в 07:00 — 7 ч 20 мин. На один день — одна запись.
+   S.settings.sleep = { goal: цель в часах } */
+const SLEEP_GOAL = [4, 12];
+function defaultSleep() { return { goal: 8 }; }
+const slTime = (t) => /^\d\d:\d\d/.test(t || '') ? String(t).slice(0, 5) : '';
+const slMin = (bed, wake) => {
+  const m = (t) => { const [h, mm] = t.split(':').map(Number); return h * 60 + mm; };
+  return slTime(bed) && slTime(wake) ? (m(slTime(wake)) - m(slTime(bed)) + 1440) % 1440 : 0;
+};
+const fmtSleep = (min) => min >= 60 ? `${Math.floor(min / 60)} ч${min % 60 ? ` ${min % 60} мин` : ''}` : `${min} мин`;
+const fmtHours = (h) => String(h).replace('.', ',');
+const slSorted = () => S.sleep.slice().sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0));
+const slDay = (d) => fmtDayTitle(d).toLowerCase();
+// Среднее за последние 7 дней (только дни, где есть запись)
+function slAvg() {
+  const from = addDays(todayKey(), -6), list = S.sleep.filter((e) => e.d >= from);
+  return list.length ? Math.round(list.reduce((s, e) => s + slMin(e.bed, e.wake), 0) / list.length) : 0;
+}
+function cleanSleep(list) {
+  const byDay = new Map();
+  (Array.isArray(list) ? list : []).forEach((e) => {
+    if (!e || !/^\d{4}-\d\d-\d\d$/.test(e.d || '') || !slTime(e.bed) || !slTime(e.wake)) return;
+    byDay.set(e.d, { id: String(e.id || uid()), d: e.d, bed: slTime(e.bed), wake: slTime(e.wake) });
+  });
+  return [...byDay.values()];
+}
+
+function renderSleep() {
+  const head = `<header class="sub-header"><button class="link back" data-action="health-view" data-v="main">‹ Здоровье</button></header>
+      <h1 class="sub-title">Сон</h1>`;
+  const all = slSorted(), cur = all[0];
+  if (!cur) {
+    return `${head}<div class="card empty"><div class="e">${ico('moon')}</div>Записывайте, во сколько легли и встали — здесь появятся график и среднее за неделю.
+      <button class="btn primary" data-action="sl-new">Записать сон</button></div>${sleepSettingsHtml()}`;
+  }
+  const avg = slAvg();
+  return `${head}<div class="card"><div class="sl-head" data-action="sl-edit" data-id="${cur.id}">
+        <div class="eyebrow">Сон · ${slDay(cur.d)}</div>
+        <div class="bp-big sl-big"><b>${fmtSleep(slMin(cur.bed, cur.wake))}</b></div>
+        <div class="row-sub">${cur.bed} → ${cur.wake}${avg ? ` · в среднем ${fmtSleep(avg)} за неделю` : ''}</div></div></div>
+    <button class="btn primary" data-action="sl-new">Записать сон</button>
+    <div class="card bp-chart-card">${sleepChart()}
+      <div class="bp-tip">Последние 7 дней. Пунктир — цель ${fmtHours(S.settings.sleep.goal)} ч, оранжевым — меньше цели.</div></div>
+    ${sleepSettingsHtml()}${sleepHistoryHtml(all)}`;
+}
+
+// Столбики за 7 дней: высота — сколько спали
+function sleepChart() {
+  const W = 340, H = 170, L = 6, R = 6, T = 20, B = 22, goal = S.settings.sleep.goal * 60;
+  const today = todayKey(), days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
+  const map = new Map(S.sleep.map((e) => [e.d, slMin(e.bed, e.wake)]));
+  const top = Math.ceil(Math.max(goal, 360, ...days.map((d) => map.get(d) || 0)) / 60 + 1) * 60;
+  const slot = (W - L - R) / 7, bw = slot * 0.56;
+  const y = (m) => T + (1 - m / top) * (H - T - B);
+  let out = `<line x1="${L}" x2="${W - R}" y1="${y(goal).toFixed(1)}" y2="${y(goal).toFixed(1)}" class="goal"/>`;
+  days.forEach((d, i) => {
+    const m = map.get(d), cx = L + slot * (i + 0.5);
+    if (m) {
+      out += `<rect class="sl-bar ${m < goal ? 'low' : ''}" x="${(cx - bw / 2).toFixed(1)}" y="${y(m).toFixed(1)}" width="${bw.toFixed(1)}" height="${(H - B - y(m)).toFixed(1)}" rx="5"/>
+        <text x="${cx.toFixed(1)}" y="${(H - B - y(m) >= 24 ? y(m) + 16 : y(m) - 5).toFixed(1)}" class="ax ${H - B - y(m) >= 24 ? 'in' : ''}" text-anchor="middle">${Math.floor(m / 60)}:${pad(m % 60)}</text>`;
+    }
+    out += `<text x="${cx.toFixed(1)}" y="${H - 6}" class="ax ${d === today ? 'now' : ''}" text-anchor="middle">${d === today ? 'сег.' : DAY_NAMES[weekday(d) - 1]}</text>`;
+  });
+  return `<svg class="bp-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Сон за неделю">${out}</svg>`;
+}
+
+function sleepSettingsHtml() {
+  return `<div class="group" style="margin-top:12px">
+      <label class="cell">Цель сна, часов<input id="sl-goal" type="text" inputmode="decimal" placeholder="8" value="${fmtHours(S.settings.sleep.goal)}"></label></div>`;
+}
+
+function sleepHistoryHtml(all) {
+  return `<div class="section-title">История · ${all.length}</div>
+    <div class="list">${all.map((e) => `
+      <div class="sw"><button class="sw-del" data-action="sl-del" data-id="${e.id}" aria-label="Удалить запись сна">${ico('trash')}<span>Удалить</span></button>
+      <div class="row" data-action="sl-edit" data-id="${e.id}">
+        <div class="row-main"><div class="row-title"><span class="t">${fmtSleep(slMin(e.bed, e.wake))}</span></div>
+          <div class="row-sub">${fmtDayFull(e.d)} · ${e.bed} → ${e.wake}</div></div>
+        <span class="chev">›</span></div></div>`).join('')}</div>
+    <div class="hint">Нажмите на запись, чтобы исправить. Чтобы удалить, сдвиньте её влево.</div>`;
+}
+
+const slDurText = (bed, wake) => { const m = slMin(bed, wake); return m ? `Сон: <b>${fmtSleep(m)}</b>` : ''; };
+function sleepEditorHtml() {
+  const e = ui.slEdit;
+  return `<div class="sheet-head"><button class="link" data-action="close-sheet">Отмена</button>
+      <div class="sheet-title">${e.id ? 'Сон' : 'Новая запись'}</div>
+      <button class="link strong" data-action="sl-save">Готово</button></div>
+    <div class="sl-dur" id="sl-dur">${slDurText(e.bed, e.wake)}</div>
+    <div class="group">
+      <label class="cell">Лёг<input id="sl-bed" type="time" value="${e.bed}"></label>
+      <label class="cell">Встал<input id="sl-wake" type="time" value="${e.wake}"></label>
+      <label class="cell">День, когда встал<input id="sl-day" type="date" max="${todayKey()}" value="${e.d}"></label></div>
+    <div class="hint">Если за этот день уже есть запись, она заменится.</div>
+    ${e.id ? '<button class="danger-btn" data-action="sl-delete">Удалить запись</button>' : ''}`;
+}
+// Новая запись: сегодня, время — как в прошлый раз
+function openSleepEditor(id) {
+  const e = id ? S.sleep.find((x) => x.id === id) : null, last = slSorted()[0];
+  ui.slEdit = e ? { ...e } : { id: '', d: todayKey(), bed: last ? last.bed : '23:00', wake: last ? last.wake : '07:00' };
+  openSheet(sleepEditorHtml());
+}
+function saveSleep() {
+  const bed = slTime(($('#sl-bed') || {}).value), wake = slTime(($('#sl-wake') || {}).value), d = ($('#sl-day') || {}).value || '';
+  if (!bed || !wake) { toast('Укажите, во сколько легли и встали'); return; }
+  if (!/^\d{4}-\d\d-\d\d$/.test(d)) { toast('Укажите день'); return; }
+  if (d > todayKey()) { toast('Этот день ещё не наступил'); return; }
+  const min = slMin(bed, wake);
+  if (min < 30 || min > 16 * 60) { toast('Сон: от 30 минут до 16 часов'); return; }
+  const id = ui.slEdit.id || uid();
+  S.sleep = S.sleep.filter((x) => x.id !== id && x.d !== d);
+  S.sleep.push({ id, d, bed, wake });
+  ui.slEdit = null; closeSheet(); commit(); toast(`Сон: ${fmtSleep(min)}`);
+}
+function deleteSleep(sid) {
+  const e = S.sleep.find((x) => x.id === sid); if (!e) return;
+  confirmSheet({ emoji: 'trash', title: 'Удалить запись сна?', text: `${fmtDayFull(e.d)}: ${fmtSleep(slMin(e.bed, e.wake))}.`, ok: 'Удалить', danger: true }, () => {
+    S.sleep = S.sleep.filter((x) => x.id !== sid); ui.slEdit = null; commit(); toast('Запись удалена');
+  });
+}
+function setSleepGoal(raw) {
+  const g = Math.round(parseKg(raw) * 2) / 2;
+  if (!String(raw).trim()) S.settings.sleep.goal = 8;
+  else if (!(g >= SLEEP_GOAL[0] && g <= SLEEP_GOAL[1])) { toast(`Цель сна: от ${SLEEP_GOAL[0]} до ${SLEEP_GOAL[1]} часов`); render(); return; }
+  else S.settings.sleep.goal = g;
+  save(); render();
+}
+// Пока меняют время в окне — сразу пересчитываем, сколько получилось
+document.addEventListener('input', (ev) => {
+  if (ev.target.id !== 'sl-bed' && ev.target.id !== 'sl-wake') return;
+  const f = $('#sl-dur'); if (f) f.innerHTML = slDurText(($('#sl-bed') || {}).value, ($('#sl-wake') || {}).value);
+});
 
 /* ----- Цели ----- */
 function goalsHtml(part = 'all') {
@@ -5149,7 +5296,7 @@ function replaceState(data) {
 // В приложении ещё ничего не делали? Сравниваем с тем, что бывает при первом запуске
 function accEmpty() {
   const d = defaultState(), names = (a) => JSON.stringify(a.map((x) => [x.name, x.points, x.price, x.part, x.remind]));
-  return !S.ledger.length && !S.bp.length && !S.weight.length && !S.workouts.length && !S.goals.length && !S.tasks.length && !Object.keys(S.log).length
+  return !S.ledger.length && !S.bp.length && !S.weight.length && !S.sleep.length && !S.workouts.length && !S.goals.length && !S.tasks.length && !Object.keys(S.log).length
     && !S.en.days.length && !S.en.cur.length && !S.en.skip.length
     && !S.food.my.length && !S.food.goal && !Object.keys(S.food.per).length && !Object.keys(S.food.days).length && !S.steps
     && names(S.habits) === names(d.habits) && names(S.rewards) === names(d.rewards);
@@ -5996,6 +6143,11 @@ document.addEventListener('click', (ev) => {
     case 'food-day': foodSheet(foodDayHtml(el.dataset.d)); break;
     case 'food-more': ui.foodN = (ui.foodN || 14) + 30; render(); break;
     case 'w-new': openWeightEditor(null); break;
+    case 'sl-new': openSleepEditor(null); break;
+    case 'sl-edit': openSleepEditor(id); break;
+    case 'sl-save': saveSleep(); break;
+    case 'sl-delete': deleteSleep(ui.slEdit && ui.slEdit.id); break;
+    case 'sl-del': deleteSleep(id); break;
     case 'w-edit': openWeightEditor(id); break;
     case 'w-save': saveWeight(lv); break;
     case 'w-delete': {
@@ -6168,6 +6320,7 @@ document.addEventListener('change', (ev) => {
   if (ev.target.id === 'food-goal') setFoodGoal();
   if (ev.target.id === 'steps-goal') setStepsGoal();
   if (ev.target.id === 'w-goal') setWeightGoal(ev.target.value || '');
+  if (ev.target.id === 'sl-goal') setSleepGoal(ev.target.value || '');
   if (ev.target.id === 'sp-rtime') { remindSet(S.settings.sport, 'rTime', ev.target.value); save(); render(); if ($('#sheet-root.open')) updateSheet(sportSettingsHtml()); }
   if (ev.target.id === 'w-rtime') { remindSet(S.settings.weight, 'rTime', ev.target.value); save(); render(); }
   if (ev.target.id === 'en-remind') { remindSet(S.en, 'remind', ev.target.value); save(); render(); }
@@ -6184,7 +6337,7 @@ document.addEventListener('keydown', (ev) => {
   if (ev.target.id === 'tk-name') { ev.preventDefault(); saveTask(); }
   if (ev.target.id === 'g-name') { ev.preventDefault(); saveGoal(); }
   if (ev.target.id === 'w-kg') { ev.preventDefault(); $('[data-action="w-save"]').click(); }
-  if (['w-goal', 'food-goal', 'steps-goal'].includes(ev.target.id)) { ev.preventDefault(); ev.target.blur(); }
+  if (['w-goal', 'food-goal', 'steps-goal', 'sl-goal'].includes(ev.target.id)) { ev.preventDefault(); ev.target.blur(); }
   if (ev.target.id === 'fd-search') { ev.preventDefault(); ev.target.blur(); if (ev.target.value.trim()) foodAiEstimate(); }
   if (ev.target.id === 'fo-name') { ev.preventDefault(); $('#fo-kc').focus(); }
   if (ev.target.id === 'fo-kc' && $('#fg-g')) { ev.preventDefault(); $('#fg-g').focus(); }
