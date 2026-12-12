@@ -931,13 +931,13 @@ function renderToday() {
   return `
     <div id="acc-slot">${accBannerHtml()}</div>
     <div class="hello">${avatarBtn()}<div class="hello-t" id="hello-t">${helloHtml()}</div>
-      ${fresh ? `<div id="steps-pill">${stepsPillHtml(k)}</div>` : `<button class="pill" data-action="tab" data-tab="rewards"><span class="star">★</span>${fmtNum(balance())}</button>`}</div>
+      ${fresh && SHOW_STEP_TRACKER ? `<div id="steps-pill">${stepsPillHtml(k)}</div>` : `<button class="pill" data-action="tab" data-tab="rewards"><span class="star">★</span>${fmtNum(balance())}</button>`}</div>
     ${fresh ? '' : fact}
     ${install}
     <header class="lg-header day-head"><h1>${title}</h1>
       <button class="pill day-btn" data-action="day-open" aria-label="Выбрать день: ${fmtDayFull(k)}">${dt.getDate()} ${MONTHS[dt.getMonth()]}${ICON_CHEV}</button></header>
     ${!isToday ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
-    ${fresh ? fact : `<div id="steps-slot">${stepsRowHtml(k)}</div>`}
+    ${fresh ? fact : SHOW_STEP_TRACKER ? `<div id="steps-slot">${stepsRowHtml(k)}</div>` : ''}
     ${!fresh ? tilesHtml(k) : `${empty ? `<div class="card empty"><div class="e">${ico('cloudsun')}</div>${empty}</div>` : ''}
     <div id="tape">${tapeHtml(k)}</div>`}`;
 }
@@ -1186,8 +1186,8 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 67</div>
-    <div class="about-src"><b>Что нового:</b> Из раздела «Здоровье» убрали учёт калорий.</div>
+    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 68</div>
+    <div class="about-src"><b>Что нового:</b> Шагомер временно скрыт. История шагов сохранена.</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -2369,7 +2369,7 @@ function renderHealth() {
         : '<div class="h-val"><b class="dim">—</b><span>записей пока нет</span></div>'}
       <button class="btn primary h-add" data-action="sl-new">Записать сон</button></div>`;
   return `<header class="lg-header"><div><div class="eyebrow">${WEEKDAYS[weekday(todayKey()) - 1]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>Здоровье</h1></div></header>
-    ${bpCrisisCard()}${bpCard}${wCard}${slCard}<div id="steps-card">${stepsCardHtml()}</div>
+    ${bpCrisisCard()}${bpCard}${wCard}${slCard}${SHOW_STEP_TRACKER ? `<div id="steps-card">${stepsCardHtml()}</div>` : ''}
     <div class="hint">Нажмите на карточку, чтобы открыть все записи, графики и настройки.</div>`;
 }
 
@@ -2970,6 +2970,8 @@ function setFoodGoal() {
      { login, on, created, list: [{ d, n, at }], got, key, hide }. key — ключ команды, только пока команда не прислала шаги.
    S.steps = { goal, days: { день: шаги } } — цель и прошлые дни, хранятся в общей копии. Появляется, только когда нужна:
    иначе обновление само меняло бы копию. Сегодня и вчера остаются в stp, более ранние дни переносятся сюда. Очков за шаги нет. */
+// Временно скрываем шагомер, не отключая синхронизацию и сохранение истории.
+const SHOW_STEP_TRACKER = false;
 const STEPS_KEY = 'kachalka.steps', STEPS_MAX = 200000, STEPS_GOAL = [1000, 100000];
 let stp = null, stpBusy = false, stpWork = false, stpTried = 0, stpErr = '', stpGen = 0; // stpGen растёт при подключении и отключении: старый ответ сервера уже не годится
 
@@ -3181,6 +3183,7 @@ function stepsSetupHtml() {
 }
 const stepsSheetHtml = () => `<div id="steps-box">${ui.stepsSetup ? stepsSetupHtml() : stepsMainHtml()}</div>`;
 function openSteps(setup) {
+  if (!SHOW_STEP_TRACKER) return;
   ui.stepsShow = '';
   ui.stepsSetup = setup !== undefined ? setup : !stepsOn() && stepsOf(todayKey()) === undefined && !Object.keys(stepsSaved().days).length;
   if ($('#steps-box') && $('#sheet-root.show')) { updateSheet(stepsSheetHtml()); $('#sheet-root .sheet').scrollTop = 0; } else openSheet(stepsSheetHtml());
@@ -3188,6 +3191,7 @@ function openSteps(setup) {
 }
 // Обновить то, что сейчас на экране. Во время ввода цели и если ничего не изменилось, окно не трогаем
 function stepsPaint() {
+  if (!SHOW_STEP_TRACKER) return;
   const put = (el, html) => { if (el && el.stepsHtml !== html) { el.innerHTML = html; el.stepsHtml = html; } };
   put($('#steps-slot'), stepsRowHtml(ui.day));
   put($('#steps-pill'), stepsPillHtml(ui.day));
