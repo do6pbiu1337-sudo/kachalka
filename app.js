@@ -1191,7 +1191,6 @@ function renderSettings() {
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
     <div class="about-src">Английские слова взяты из списка <a href="https://www.newgeneralservicelist.com/ngsl-spoken" target="_blank" rel="noopener">New General Service List – Spoken 1.2</a> (Browne, C. и Culligan, B.). Изменения: выбраны 600 слов, добавлены русские переводы, примеры и группы похожих слов. Всё это — по лицензии <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
-    <div class="about-src">Калории рассчитаны по данным <a href="https://fdc.nal.usda.gov" target="_blank" rel="noopener">FoodData Central</a>: U.S. Department of Agriculture, Agricultural Research Service, SR Legacy, 2018 (<a href="https://creativecommons.org/publicdomain/zero/1.0/deed.ru" target="_blank" rel="noopener">CC0 1.0</a>). Русские названия, порции и рецепты блюд составлены для «Ежедневника».</div>
     <div class="about-src">Ролики упражнений сделаны на основе моделей <a href="https://github.com/Z-Anatomy/The-blend" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0) и <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science (<a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" target="_blank" rel="noopener">CC BY-SA 2.1 Japan</a>). Изменения: части тела объединены, добавлены скелет, движения и цвет. Лицензия роликов — <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>`;
 }
 
@@ -2336,7 +2335,6 @@ function planGoalsHtml() {
 function renderHealth() {
   const v = ui.healthView || 'main';
   if (v === 'bp') return renderBp();
-  if (v === 'food') return renderFood();
   if (v === 'sleep') return renderSleep();
   if (v === 'weight') {
     return `<header class="sub-header"><button class="link back" data-action="health-view" data-v="main">‹ Здоровье</button></header>
@@ -2370,7 +2368,7 @@ function renderHealth() {
         : '<div class="h-val"><b class="dim">—</b><span>записей пока нет</span></div>'}
       <button class="btn primary h-add" data-action="sl-new">Записать сон</button></div>`;
   return `<header class="lg-header"><div><div class="eyebrow">${WEEKDAYS[weekday(todayKey()) - 1]}, ${d.getDate()} ${MONTHS[d.getMonth()]}</div><h1>Здоровье</h1></div></header>
-    ${bpCrisisCard()}${bpCard}${wCard}${slCard}${foodCardHtml()}<div id="steps-card">${stepsCardHtml()}</div>
+    ${bpCrisisCard()}${bpCard}${wCard}${slCard}<div id="steps-card">${stepsCardHtml()}</div>
     <div class="hint">Нажмите на карточку, чтобы открыть все записи, графики и настройки.</div>`;
 }
 
