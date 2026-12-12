@@ -1520,3 +1520,18 @@ html:is([data-skin="light"],[data-skin="tape"]) #workout:has(.wx-ex){background:
 #wk-menu .wk-lv button{flex:1;height:48px;border-radius:14px;font-size:17px}
 #wk-menu .wk-tech>b{display:block;margin-bottom:8px;font-size:17px}
 #wk-menu button:disabled{opacity:.5}
+
+/* Обязательные платежи */
+.pay-entry{margin:12px 0 16px}.pay-icon{display:grid;place-items:center;flex:0 0 42px;height:42px;border-radius:14px;background:var(--fill);color:var(--accent);font-weight:800;font-size:23px}
+.pay-late .pay-icon,.pay-status.late,.pay-danger{color:var(--red)}
+.pay-month{display:flex;align-items:center;justify-content:space-between;margin:12px 0}.pay-month b{text-transform:capitalize}.pay-month button{min-width:48px;min-height:44px;font-size:29px;font-weight:650}
+.pay-summary{padding:18px;border:1px solid var(--sep);border-radius:20px;background:var(--card);background:color-mix(in srgb,var(--accent) 12%,var(--card));margin-bottom:20px}
+.pay-summary>strong{display:block;font-size:clamp(32px,9vw,44px);line-height:1.15;overflow-wrap:anywhere;margin:7px 0 14px;font-variant-numeric:tabular-nums}
+.pay-summary .bar{height:7px;border-radius:8px;background:var(--fill);overflow:hidden}.pay-summary .bar i{display:block;height:100%;background:var(--accent);border-radius:inherit}
+.pay-totals{display:flex;justify-content:space-between;gap:12px;margin-top:12px}.pay-totals>div:last-child{text-align:right}
+.pay-totals small,.pay-row-info small{display:block;font-size:13px;color:var(--text2);margin-top:4px}.pay-totals b{display:block;font-variant-numeric:tabular-nums}
+.pay-list{overflow:hidden}.pay-row{padding:12px 14px}.pay-row+.pay-row{border-top:1px solid var(--sep)}
+.pay-row-info{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;background:none;border:0;padding:2px 0 5px;text-align:left;color:var(--text);font:inherit}
+.pay-row-info span:first-child{min-width:0;overflow-wrap:anywhere}.pay-row-info strong{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:16px}.pay-status.paid{color:var(--green)}
+.pay-mark{display:block;min-height:42px;width:100%;margin-top:4px;border-radius:12px;background:var(--fill);font-size:14px;font-weight:650}
+.pay-add{display:block;width:100%;margin-top:12px}.pay-form input{min-width:0}.pay-form input[type=date]{max-width:60%;text-align:right}

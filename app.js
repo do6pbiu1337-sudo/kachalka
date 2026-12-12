@@ -288,6 +288,7 @@ function normalize(data) {
   data.sleep = cleanSleep(data.sleep);
   data.goals = Array.isArray(data.goals) ? data.goals : [];
   data.tasks = cleanTasks(data.tasks);
+  { const p = cleanPayments(data.payments); if (p.length) data.payments = p; else delete data.payments; }
   data.en = cleanEn(data.en);
   data.food = cleanFood(data.food);
   { const st = cleanSteps(data.steps); if (st) data.steps = st; else delete data.steps; }
@@ -532,7 +533,7 @@ function render() {
 const PAGE_ORDER = ['today', 'goals', 'health', 'sport', 'rewards', 'settings'];
 let shownPage = null, pageFade = null, pageFadeEnd = 0;
 function pageNow() {
-  const sub = { goals: ['goals', 'en'].includes(ui.planView) ? ui.planView : 'main', health: ui.healthView, sport: ui.sportView }[ui.tab] || 'main';
+  const sub = { goals: ['goals', 'en', 'payments'].includes(ui.planView) ? ui.planView : 'main', health: ui.healthView, sport: ui.sportView }[ui.tab] || 'main';
   return { tab: ui.tab, sub };
 }
 function stopFade() {
@@ -937,6 +938,7 @@ function renderToday() {
     <header class="lg-header day-head"><h1>${title}</h1>
       <button class="pill day-btn" data-action="day-open" aria-label="Выбрать день: ${fmtDayFull(k)}">${dt.getDate()} ${MONTHS[dt.getMonth()]}${ICON_CHEV}</button></header>
     ${!isToday ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
+    ${isToday ? (() => { const p = payAlert(t); return p ? payCard(p) : ''; })() : ''}
     ${fresh ? fact : SHOW_STEP_TRACKER ? `<div id="steps-slot">${stepsRowHtml(k)}</div>` : ''}
     ${!fresh ? tilesHtml(k) : `${empty ? `<div class="card empty"><div class="e">${ico('cloudsun')}</div>${empty}</div>` : ''}
     <div id="tape">${tapeHtml(k)}</div>`}`;
@@ -1186,8 +1188,8 @@ function renderSettings() {
       ${[['camera', 'Фото тонометра', 'цифры заполнятся сами по фото экрана']]
         .map(([i, n, d]) => `<div class="soon"><span class="ic">${ico(i)}</span><div><div>${n}</div><div class="st">${d}</div></div></div>`).join('')}
     </div>
-    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 68</div>
-    <div class="about-src"><b>Что нового:</b> Шагомер временно скрыт. История шагов сохранена.</div>
+    <div class="about"><img src="icons/icon-v5-180.png" alt="">Ежедневник · версия 69</div>
+    <div class="about-src"><b>Что нового:</b> В «Планах» появились обязательные платежи: график, суммы и отметки оплаты.</div>
     <div class="about-src">${screenInfo()}</div>
     <div class="about-src">Большинство значков — <a href="https://github.com/phosphor-icons/core" target="_blank" rel="noopener">Phosphor Icons</a>, © 2023 Phosphor Icons, лицензия <a href="https://github.com/phosphor-icons/core/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>. Линии сделаны чуть толще, часть значков нарисована отдельно.</div>
     <div class="about-src">Факты взяты из рубрики «Знаете ли вы?» <a href="https://ru.wikipedia.org/wiki/Проект:Знаете_ли_вы/Архив_рубрики" target="_blank" rel="noopener">русской Википедии</a>, тексты обработаны. Лицензия <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ru" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</div>
@@ -2307,15 +2309,140 @@ function enFilter(text) {
   const none = $('#en-none'); if (none) none.hidden = n > 0;
 }
 
+/* ----- Обязательные платежи ----- */
+function cleanPayments(raw) {
+  const seen = new Set(), rows = [];
+  for (const x of Array.isArray(raw) ? raw : []) {
+    if (!x || typeof x.id !== 'string' || !/^[a-z0-9-]{1,60}$/i.test(x.id) || seen.has(x.id) || !goodDay(x.due) ||
+        !Number.isSafeInteger(x.cents) || x.cents < 1 || x.cents > 1e11 || typeof x.name !== 'string' || !x.name.trim()) continue;
+    seen.add(x.id);
+    rows.push({ id: x.id, series: typeof x.series === 'string' && /^[a-z0-9-]{1,60}$/i.test(x.series) ? x.series : x.id,
+      name: x.name.trim().slice(0, 80), due: x.due, cents: x.cents, paid: goodDay(x.paid) ? x.paid : '' });
+  }
+  return rows;
+}
+const paymentList = () => S.payments || [];
+const paymentCash = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const payMoney = (cents) => paymentCash.format(cents / 100) + ' ₽';
+const payMonth = (d) => d.slice(0, 7);
+const paySort = (a, b) => a.due.localeCompare(b.due) || a.name.localeCompare(b.name, 'ru') || a.id.localeCompare(b.id);
+function payDue(first, offset) {
+  const d = parseKey(first), day = d.getDate();
+  const base = new Date(d.getFullYear(), d.getMonth() + offset, 1);
+  const max = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
+  base.setDate(Math.min(day, max));
+  return dkey(base);
+}
+function paySummary(month) {
+  const rows = paymentList().filter((p) => payMonth(p.due) === month).sort(paySort);
+  const total = rows.reduce((a, p) => a + p.cents, 0);
+  const paid = rows.reduce((a, p) => a + (p.paid ? p.cents : 0), 0);
+  return { rows, total, paid, left: total - paid };
+}
+function payAlert(day = todayKey()) {
+  return paymentList().filter((p) => !p.paid && p.due <= addDays(day, 3)).sort(paySort)[0];
+}
+function payCard(p = null) {
+  const { left } = paySummary(payMonth(todayKey()));
+  const late = p && p.due < todayKey();
+  return `<button class="gal-open pay-entry ${late ? 'pay-late' : ''}" data-action="pay-open" ${p ? `data-day="${p.due}"` : ''}>
+    <span class="pay-icon" aria-hidden="true">₽</span><span class="gal-t">
+    <b>${p ? (late ? 'Просрочен платёж' : 'Ближайший платёж') : 'Платежи'}</b>
+    <span>${p ? `${esc(p.name)} · ${payMoney(p.cents)} · ${fmtDayFull(p.due)}` : left ? `Осталось в этом месяце: ${payMoney(left)}` : 'Кредиты и рассрочки'}</span>
+    </span><span class="chev" aria-hidden="true">›</span></button>`;
+}
+function renderPayments() {
+  const month = ui.payMonth || payMonth(todayKey()), t = todayKey();
+  const { rows, total, paid, left } = paySummary(month);
+  const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(parseKey(month + '-01')).replace(/\s*г\.$/, '');
+  const overdue = rows.filter((p) => !p.paid && p.due < t).length;
+  return `<header class="sub-header"><button class="link back" data-action="plan-view" data-v="tasks">‹ Мои планы</button></header>
+    <div class="lg-header"><div><div class="eyebrow">Кредиты и рассрочки</div><h1>Платежи</h1></div></div>
+    <div class="pay-month group"><button class="link" data-action="pay-month" data-v="-1" aria-label="Предыдущий месяц">‹</button>
+    <b>${monthLabel}</b><button class="link" data-action="pay-month" data-v="1" aria-label="Следующий месяц">›</button></div>
+    <div class="pay-summary"><div class="eyebrow">Осталось оплатить</div><strong>${payMoney(left)}</strong>
+      <div class="bar" role="progressbar" aria-label="Оплачено за месяц" aria-valuenow="${total ? Math.round(100 * paid / total) : 0}"><i style="width:${total ? 100 * paid / total : 0}%"></i></div>
+      <div class="pay-totals"><div><small>Оплачено</small><b>${payMoney(paid)}</b></div><div><small>Всего за месяц</small><b>${payMoney(total)}</b></div></div></div>
+    <div class="section-title">График на месяц${overdue ? ` <span class="pay-status late">Просрочено: ${overdue}</span>` : ''}</div>
+    ${rows.length ? `<div class="group pay-list">${rows.map((p) => {
+      const cls = p.paid ? 'paid' : p.due < t ? 'late' : '';
+      return `<div class="pay-row"><button class="pay-row-info" data-action="pay-edit" data-id="${p.id}" aria-label="Изменить: ${esc(p.name)}"><span>
+        <b>${esc(p.name)}</b><small>${fmtDayFull(p.due)} · <span class="pay-status ${cls}">${p.paid ? 'Оплачено' : p.due < t ? 'Просрочен' : 'К оплате'}</span></small></span><strong>${payMoney(p.cents)}</strong></button>
+        <button class="link pay-mark" data-action="pay-toggle" data-id="${p.id}">${p.paid ? 'Отменить отметку' : 'Отметить оплачено'}</button></div>`;
+    }).join('')}</div>` : '<div class="card empty">На этот месяц платежей нет.</div>'}
+    <button class="btn primary pay-add" data-action="pay-edit">＋ Добавить платёж</button>`;
+}
+function payOpen(day) {
+  if (ui.tab === 'goals' && ui.planView === 'payments') return;
+  ui.payMonth = goodDay(day) ? payMonth(day) : payMonth(todayKey());
+  ui.tab = 'goals'; ui.planView = 'payments'; showPage();
+}
+function payEdit(id) {
+  const p = paymentList().find((x) => x.id === id);
+  ui.payEdit = p?.id || '';
+  const fallback = ui.payMonth && ui.payMonth !== payMonth(todayKey()) ? ui.payMonth + '-01' : todayKey();
+  openSheet(`<div class="sheet-head"><span class="en-gap"></span><div class="sheet-title">${p ? 'Изменить платёж' : 'Новый платёж'}</div>
+    <button class="link strong" data-action="close-sheet">Отмена</button></div>
+    <form id="pay-form" class="pay-form"><div class="group">
+      <label class="cell">Название<input id="pay-name" type="text" maxlength="80" placeholder="Например, автокредит" value="${esc(p?.name || '')}" required></label>
+      <label class="cell">Сумма, ₽<input id="pay-amount" type="text" inputmode="decimal" maxlength="16" placeholder="12 500" value="${p ? String(p.cents / 100).replace('.', ',') : ''}" required></label>
+      <label class="cell">${p ? 'Дата платежа' : 'Дата первого платежа'}<input id="pay-date" type="date" value="${p?.due || fallback}" required></label>
+      ${p ? '' : '<label class="cell">Платежей по месяцам<input id="pay-count" type="number" inputmode="numeric" min="1" max="120" value="1" required></label>'}
+    </div><div class="hint">${p ? 'Правка относится только к этому взносу.' : '1 — разовый платёж. Если в месяце нет нужного числа, срок будет в последний день.'}</div>
+    <button class="btn primary pay-add" type="submit">Сохранить</button>
+    ${p && !p.paid ? '<button class="btn plain pay-add pay-danger" type="button" data-action="pay-delete">Удалить этот платёж</button>' : ''}
+    ${p && paymentList().some((x) => x.series === p.series && !x.paid && x.due > p.due) ? '<button class="btn plain pay-add" type="button" data-action="pay-stop">Отменить последующие взносы</button>' : ''}</form>`);
+}
+function payParseMoney(raw) {
+  const s = String(raw).trim().replace(/[\s\u00a0\u202f]/g, '').replace(',', '.');
+  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(s)) return 0;
+  const [whole, fraction = ''] = s.split('.');
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  return cents > 0 && cents <= 1e11 ? cents : 0;
+}
+function paySave() {
+  const name = $('#pay-name').value.trim(), cents = payParseMoney($('#pay-amount').value), due = $('#pay-date').value;
+  const p = paymentList().find((x) => x.id === ui.payEdit), count = p ? 1 : Number($('#pay-count')?.value);
+  if (!name || !cents || !goodDay(due) || !Number.isInteger(count) || count < 1 || count > 120 || !goodDay(payDue(due, count - 1))) {
+    toast('Проверьте название, сумму, дату и число платежей'); return;
+  }
+  if (p) Object.assign(p, { name, cents, due });
+  else {
+    const series = uid();
+    (S.payments ||= []).push(...Array.from({ length: count }, (_, n) =>
+      ({ id: series + '-' + n, series, name, cents, due: payDue(due, n), paid: '' })));
+  }
+  ui.payMonth = payMonth(due);
+  save(); closeSheet(); render(); toast('Платёж сохранён');
+}
+function payToggle(id) {
+  const p = paymentList().find((x) => x.id === id);
+  if (!p) return;
+  p.paid = p.paid ? '' : todayKey();
+  save(); render();
+}
+function payRemove(future) {
+  const p = paymentList().find((x) => x.id === ui.payEdit);
+  if (!p || (!future && p.paid)) return;
+  const remove = (x) => future ? x.series === p.series && x.due > p.due && !x.paid : x.id === p.id && !x.paid;
+  confirmSheet({ title: future ? 'Отменить последующие взносы?' : 'Удалить этот платёж?',
+    text: 'Уже оплаченные взносы останутся в истории.', ok: future ? 'Отменить взносы' : 'Удалить', danger: true }, () => {
+    S.payments = paymentList().filter((x) => !remove(x));
+    if (!S.payments.length) delete S.payments;
+    save(); render();
+  });
+}
+
 // Раздел «Мои планы»: задания и большие цели
 function renderPlans() {
+  if (ui.planView === 'payments') return renderPayments();
   if (ui.planView === 'en') return renderEn();
   const goals = ui.planView === 'goals';
   return `<header class="lg-header"><div><div class="eyebrow">${goals ? `Цели на ${new Date().getFullYear()} год` : 'Разовые задачи'}</div><h1>Мои планы</h1></div>
       <div class="hdr-actions"><button class="icon-btn" data-action="${goals ? 'g-new' : 'tk-new'}" aria-label="${goals ? 'Новая цель' : 'Новое задание'}">${ICON_PLUS}</button></div></header>
     <div class="seg plan-seg"><button class="${goals ? '' : 'on'}" data-action="plan-view" data-v="tasks" aria-pressed="${!goals}">Задания</button>
       <button class="${goals ? 'on' : ''}" data-action="plan-view" data-v="goals" aria-pressed="${goals}">Цели</button></div>
-    ${goals ? planGoalsHtml() : tasksHtml()}`;
+    ${payCard()}${goals ? planGoalsHtml() : tasksHtml()}`;
 }
 function planGoalsHtml() {
   const active = S.goals.filter((g) => !g.doneAt), done = S.goals.filter((g) => g.doneAt).sort((a, b) => b.doneAt - a.doneAt);
@@ -5299,7 +5426,7 @@ function replaceState(data) {
 // В приложении ещё ничего не делали? Сравниваем с тем, что бывает при первом запуске
 function accEmpty() {
   const d = defaultState(), names = (a) => JSON.stringify(a.map((x) => [x.name, x.points, x.price, x.part, x.remind]));
-  return !S.ledger.length && !S.bp.length && !S.weight.length && !S.sleep.length && !S.workouts.length && !S.goals.length && !S.tasks.length && !Object.keys(S.log).length
+  return !S.ledger.length && !S.bp.length && !S.weight.length && !S.sleep.length && !S.workouts.length && !S.goals.length && !S.tasks.length && !paymentList().length && !Object.keys(S.log).length
     && !S.en.days.length && !S.en.cur.length && !S.en.skip.length
     && !S.food.my.length && !S.food.goal && !Object.keys(S.food.per).length && !Object.keys(S.food.days).length && !S.steps
     && names(S.habits) === names(d.habits) && names(S.rewards) === names(d.rewards);
@@ -5830,6 +5957,11 @@ document.addEventListener('submit', (ev) => { if (ev.target.id === 'acc-form') {
   }, true);
 })();
 
+document.addEventListener('submit', (ev) => {
+  if (ev.target.id !== 'pay-form') return;
+  ev.preventDefault(); paySave();
+});
+
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-action]');
   if (!el || el.disabled) return;
@@ -6031,6 +6163,16 @@ document.addEventListener('click', (ev) => {
     case 'ava-pick': pickAvatar(el.dataset.v); break;
     case 'prog-view': ui.progView = el.dataset.v; showPage(); break;
     case 'health-view': ui.tab = 'health'; ui.healthView = el.dataset.v; showPage(); break;
+    case 'pay-open': payOpen(el.dataset.day); break;
+    case 'pay-month': {
+      const current = (ui.payMonth || payMonth(todayKey())) + '-01', next = payDue(current, Number(el.dataset.v));
+      if (goodDay(next)) { ui.payMonth = payMonth(next); render(); }
+      break;
+    }
+    case 'pay-edit': payEdit(id); break;
+    case 'pay-toggle': payToggle(id); break;
+    case 'pay-delete': payRemove(false); break;
+    case 'pay-stop': payRemove(true); break;
     case 'plan-view': ui.planView = el.dataset.v; showPage(); break;
     case 'en-learn': enLearn(); break;
     case 'en-view': enView(); break;
