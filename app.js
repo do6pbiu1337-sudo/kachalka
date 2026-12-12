@@ -938,7 +938,6 @@ function renderToday() {
     <header class="lg-header day-head"><h1>${title}</h1>
       <button class="pill day-btn" data-action="day-open" aria-label="Выбрать день: ${fmtDayFull(k)}">${dt.getDate()} ${MONTHS[dt.getMonth()]}${ICON_CHEV}</button></header>
     ${!isToday ? '<button class="link today-link" data-action="go-today">Вернуться к сегодня</button>' : ''}
-    ${isToday ? (() => { const p = payAlert(t); return p ? payCard(p) : ''; })() : ''}
     ${fresh ? fact : SHOW_STEP_TRACKER ? `<div id="steps-slot">${stepsRowHtml(k)}</div>` : ''}
     ${!fresh ? tilesHtml(k) : `${empty ? `<div class="card empty"><div class="e">${ico('cloudsun')}</div>${empty}</div>` : ''}
     <div id="tape">${tapeHtml(k)}</div>`}`;
@@ -2339,16 +2338,12 @@ function paySummary(month) {
   const paid = rows.reduce((a, p) => a + (p.paid ? p.cents : 0), 0);
   return { rows, total, paid, left: total - paid };
 }
-function payAlert(day = todayKey()) {
-  return paymentList().filter((p) => !p.paid && p.due <= addDays(day, 3)).sort(paySort)[0];
-}
-function payCard(p = null) {
+function payCard() {
   const { left } = paySummary(payMonth(todayKey()));
-  const late = p && p.due < todayKey();
-  return `<button class="gal-open pay-entry ${late ? 'pay-late' : ''}" data-action="pay-open" ${p ? `data-day="${p.due}"` : ''}>
+  return `<button class="gal-open pay-entry" data-action="pay-open">
     <span class="pay-icon" aria-hidden="true">₽</span><span class="gal-t">
-    <b>${p ? (late ? 'Просрочен платёж' : 'Ближайший платёж') : 'Платежи'}</b>
-    <span>${p ? `${esc(p.name)} · ${payMoney(p.cents)} · ${fmtDayFull(p.due)}` : left ? `Осталось в этом месяце: ${payMoney(left)}` : 'Кредиты и рассрочки'}</span>
+    <b>Платежи</b>
+    <span>${left ? `Осталось в этом месяце: ${payMoney(left)}` : 'Кредиты и рассрочки'}</span>
     </span><span class="chev" aria-hidden="true">›</span></button>`;
 }
 function renderPayments() {
@@ -2372,9 +2367,9 @@ function renderPayments() {
     }).join('')}</div>` : '<div class="card empty">На этот месяц платежей нет.</div>'}
     <button class="btn primary pay-add" data-action="pay-edit">＋ Добавить платёж</button>`;
 }
-function payOpen(day) {
+function payOpen() {
   if (ui.tab === 'goals' && ui.planView === 'payments') return;
-  ui.payMonth = goodDay(day) ? payMonth(day) : payMonth(todayKey());
+  ui.payMonth = payMonth(todayKey());
   ui.tab = 'goals'; ui.planView = 'payments'; showPage();
 }
 function payEdit(id) {
@@ -6163,7 +6158,7 @@ document.addEventListener('click', (ev) => {
     case 'ava-pick': pickAvatar(el.dataset.v); break;
     case 'prog-view': ui.progView = el.dataset.v; showPage(); break;
     case 'health-view': ui.tab = 'health'; ui.healthView = el.dataset.v; showPage(); break;
-    case 'pay-open': payOpen(el.dataset.day); break;
+    case 'pay-open': payOpen(); break;
     case 'pay-month': {
       const current = (ui.payMonth || payMonth(todayKey())) + '-01', next = payDue(current, Number(el.dataset.v));
       if (goodDay(next)) { ui.payMonth = payMonth(next); render(); }
